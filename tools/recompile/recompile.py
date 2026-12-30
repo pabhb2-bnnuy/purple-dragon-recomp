@@ -300,7 +300,7 @@ class Translator:
         if extended in floats:
             return where + floats[extended] + tail
         if extended == 1014:
-            return f"memset(at(c, ({base} + {rb}) & ~31u, 32), 0, 32);"
+            return f"ZERO_BLOCK(c, {base} + {rb});"
         if extended == 19:
             return (f"{{ uint32_t v = 0, i; for (i = 0; i < 8; ++i) v = v << 4 | c->cr[i]; "
                     f"{rd} = v; }}")
@@ -347,7 +347,7 @@ class Translator:
                 i = extended >> 6
                 return f"c->cr[{d >> 2}] = compare_float(c->f[{a}][{i}], c->f[{b}][{i}]);"
             if extended == 1014:
-                return f"memset(at(c, ({base} + {rb}) & ~31u, 32), 0, 32);"
+                return f"ZERO_BLOCK(c, {base} + {rb});"
             if short in (12, 13, 14, 15):  # one number of the pair multiplies both
                 factor = {"c": f"c->f[{k}][{short & 1}]"}
                 template = FLOAT[25 if short < 14 else 29]
@@ -397,22 +397,14 @@ def write(program, translator, folder, files):
     size = len(order) // files + 1
     for i in range(files):
         parts = [translator.function(a) for a in order[i * size:(i + 1) * size]]
-        save(folder / f"game_{i:03}.c", '#include "ppc.h"\n\n' + "\n".join(parts))
+        save(folder / f"game_{i:03}.c", '#include "runtime/ppc.h"\n\n' + "\n".join(parts))
 
     declarations = "\n".join(f"void f_{a:08X}(Cpu*);" for a in order)
     rows = "\n".join(f"    {{0x{a:08X}u, f_{a:08X}}}," for a in order)
     save(folder / "table.c",
-         f'#include "table.h"\n\n{declarations}\n\n'
+         f'#include "runtime/table.h"\n\n{declarations}\n\n'
          f"const TableEntry k_functions[] = {{\n{rows}\n}};\n"
          f"const unsigned k_function_count = {len(order)};\n")
-    wanted = {n: a for n, a in program.symbols.items() if n.replace("_", "").isalnum()}
-    names = "\n".join(f"#define SYM_{n} 0x{a:08X}u" for n, a in sorted(wanted.items()))
-    save(folder / "symbols.h", names + "\n")
-    save(folder / "table.h",
-         '#pragma once\n#include "ppc.h"\n#ifdef __cplusplus\nextern "C" {\n#endif\n'
-         "typedef struct { uint32_t address; Function function; } TableEntry;\n"
-         "extern const TableEntry k_functions[];\nextern const unsigned k_function_count;\n"
-         "#ifdef __cplusplus\n}\n#endif\n")
 
 
 def main():

@@ -24,47 +24,76 @@ struct Cpu {
 #define TEXT_START 0x80003100u
 #define MEMORY_SIZE 0x01800000u
 
-/* Provided by the host. The first two report the problem and stop. */
+/* Provided by the host. bad_address and unsupported report the problem and do not return. */
 #ifdef __cplusplus
 extern "C" {
 #endif
 void bad_address(Cpu* c, uint32_t address);
 void unsupported(Cpu* c, uint32_t at, const char* what);
 void call_address(Cpu* c, uint32_t address);
+/* Addresses outside main memory: the graphics queue and the processor's scratch memory. */
+uint32_t load_device(Cpu* c, uint32_t address, uint32_t size);
+void store_device(Cpu* c, uint32_t address, uint32_t size, uint32_t value);
 #ifdef __cplusplus
 }
 #endif
 
+/* Clears a 32-byte block, which the game uses to fill memory quickly. */
+#define ZERO_BLOCK(c, a) zero_block(c, (a) & ~31u)
+
 #define CALL(address) c->functions[((address) - TEXT_START) >> 2](c)
 
+/* Main memory is seen twice, at 0x80000000 and 0xC0000000. */
+#define IN_MEMORY(address, size) (((address) & 0xBFFFFFFFu) - 0x80000000u <= MEMORY_SIZE - (size))
+
 static __inline uint8_t* at(Cpu* c, uint32_t address, uint32_t size) {
-    uint32_t offset = address & 0x3FFFFFFFu;
-    if (address < 0x80000000u || offset > MEMORY_SIZE - size) bad_address(c, address);
-    return c->memory + offset;
+    if (!IN_MEMORY(address, size)) bad_address(c, address);
+    return c->memory + (address & 0x3FFFFFFFu);
 }
 
 static __inline uint32_t swap32(uint32_t v) {
     return v >> 24 | (v >> 8 & 0xFF00u) | (v << 8 & 0xFF0000u) | v << 24;
 }
-static __inline uint32_t load8(Cpu* c, uint32_t a) { return *at(c, a, 1); }
+static __inline uint32_t load8(Cpu* c, uint32_t a) {
+    if (!IN_MEMORY(a, 1)) return load_device(c, a, 1);
+    return c->memory[a & 0x3FFFFFFFu];
+}
 static __inline uint32_t load16(Cpu* c, uint32_t a) {
-    uint8_t* p = at(c, a, 2);
+    uint8_t* p = c->memory + (a & 0x3FFFFFFFu);
+    if (!IN_MEMORY(a, 2)) return load_device(c, a, 2);
     return (uint32_t)p[0] << 8 | p[1];
 }
 static __inline uint32_t load32(Cpu* c, uint32_t a) {
     uint32_t v;
-    memcpy(&v, at(c, a, 4), 4);
+    if (!IN_MEMORY(a, 4)) return load_device(c, a, 4);
+    memcpy(&v, c->memory + (a & 0x3FFFFFFFu), 4);
     return swap32(v);
 }
-static __inline void store8(Cpu* c, uint32_t a, uint32_t v) { *at(c, a, 1) = (uint8_t)v; }
+static __inline void store8(Cpu* c, uint32_t a, uint32_t v) {
+    if (!IN_MEMORY(a, 1)) store_device(c, a, 1, v & 0xFFu);
+    else c->memory[a & 0x3FFFFFFFu] = (uint8_t)v;
+}
 static __inline void store16(Cpu* c, uint32_t a, uint32_t v) {
-    uint8_t* p = at(c, a, 2);
+    uint8_t* p = c->memory + (a & 0x3FFFFFFFu);
+    if (!IN_MEMORY(a, 2)) {
+        store_device(c, a, 2, v & 0xFFFFu);
+        return;
+    }
     p[0] = (uint8_t)(v >> 8);
     p[1] = (uint8_t)v;
 }
 static __inline void store32(Cpu* c, uint32_t a, uint32_t v) {
+    if (!IN_MEMORY(a, 4)) {
+        store_device(c, a, 4, v);
+        return;
+    }
     v = swap32(v);
-    memcpy(at(c, a, 4), &v, 4);
+    memcpy(c->memory + (a & 0x3FFFFFFFu), &v, 4);
+}
+static __inline void zero_block(Cpu* c, uint32_t a) {
+    uint32_t i;
+    if (IN_MEMORY(a, 32)) memset(c->memory + (a & 0x3FFFFFFFu), 0, 32);
+    else for (i = 0; i < 32; i += 4) store_device(c, a + i, 4, 0);
 }
 static __inline double loadf(Cpu* c, uint32_t a) {
     uint32_t v = load32(c, a);

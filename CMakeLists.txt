@@ -7,6 +7,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(EMBER_BUILD_APP "Build the game itself (downloads SDL3)" ON)
 
+set(EMBER_DISC "" CACHE FILEPATH "Your disc image. With it, the game itself is built")
+
 # Warnings for our own code only: third-party targets do not link this.
 add_library(ember_warnings INTERFACE)
 if(MSVC)
@@ -18,6 +20,13 @@ endif()
 add_subdirectory(src/core)
 add_subdirectory(src/formats)
 add_subdirectory(tools/extract)
+if(EMBER_DISC)
+  if(NOT EXISTS "${EMBER_DISC}")
+    message(FATAL_ERROR "EMBER_DISC: there is no file ${EMBER_DISC}")
+  endif()
+  add_subdirectory(src/runtime)
+  add_subdirectory(tools/run)
+endif()
 if(EMBER_BUILD_APP)
   include(cmake/SDL3.cmake)
   add_subdirectory(src/renderer)
