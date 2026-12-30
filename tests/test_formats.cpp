@@ -7,6 +7,7 @@
 #include "formats/crc32.h"
 #include "formats/gamecube_disc.h"
 #include "formats/rkv.h"
+#include "formats/safe_path.h"
 
 using namespace ember;
 using Bytes = std::vector<std::uint8_t>;
@@ -161,6 +162,26 @@ void test_rkv() {
     CHECK_THROWS(RkvArchive(memory(damaged)), FormatError);
 }
 
+void test_safe_join() {
+    const std::filesystem::path root("root");
+    CHECK(safe_join(root, "a/b.tex") == root / "a" / "b.tex");
+    CHECK(safe_join(root, "[_lastupdate_].tmp") == root / "[_lastupdate_].tmp");
+    for (const char* name : {"", "..", "../x", "a/../../x", "/x", "a//b", "C:x", "a\\b", "nul",
+                             "Con.txt", "com1", "x.", "x ", "a\nb"}) {
+        CHECK_THROWS(safe_join(root, name), FormatError);
+    }
+}
+
+void test_patterns() {
+    CHECK(matches_pattern("*", ""));
+    CHECK(matches_pattern("*.TEX", "a.b.tex"));
+    CHECK(matches_pattern("a*b*c", "aXbXbc"));
+    CHECK(matches_pattern("a?c", "abc"));
+    CHECK(!matches_pattern("*.tex", "a.texx"));
+    CHECK(!matches_pattern("a?c", "ac"));
+    CHECK(!matches_pattern("", "a"));
+}
+
 }  // namespace
 
 int main() {
@@ -169,5 +190,7 @@ int main() {
     test_ciso();
     test_disc();
     test_rkv();
+    test_safe_join();
+    test_patterns();
     return check::finish();
 }

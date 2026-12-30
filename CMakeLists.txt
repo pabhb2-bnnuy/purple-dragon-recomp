@@ -14,6 +14,7 @@ else()
 endif()
 
 add_subdirectory(src/formats)
+add_subdirectory(tools/extract)
 
 include(CTest)
 if(BUILD_TESTING)
