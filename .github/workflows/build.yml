@@ -1,0 +1,40 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  no-game-data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refuse game files and large files
+        run: |
+          if git ls-files | grep -iE '\.(iso|ciso|gcm|rvz|wbfs|rkv|dol|elf|thp|tex|mdl|mdg|gsb|anm|ang)$'; then
+            echo "::error::These look like game files"; exit 1
+          fi
+          if git ls-files -z | xargs -0 -I{} find {} -size +1M | grep .; then
+            echo "::error::These files are over 1 MB"; exit 1
+          fi
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test
+        run: ./tools/build.ps1
+
+  linux:
+    # The libraries and tools only: the game itself targets Windows for now.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - run: cmake --preset release -DEMBER_BUILD_APP=OFF
+      - run: cmake --build --preset release
+      - run: ctest --preset release
