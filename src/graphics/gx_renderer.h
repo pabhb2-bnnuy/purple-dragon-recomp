@@ -1,0 +1,42 @@
+#pragma once
+
+#include <SDL3/SDL_gpu.h>
+
+#include <memory>
+
+#include "formats/texture.h"
+#include "graphics/gx_commands.h"
+
+namespace ember {
+
+// Draws what GxCommands reads, with SDL_GPU (Direct3D 12).
+//
+// The game draws a picture of 640 pixels across. We draw the same shapes at the window's size,
+// so the picture is as sharp as the screen, not a small one made bigger.
+class GxRenderer final : public GxListener {
+public:
+    GxRenderer(SDL_Window* window, GxCommands::Memory memory);
+    ~GxRenderer() override;
+
+    void draw(const GxState& state, GxDraw&& draw) override;
+    void copy(const GxState& state) override;
+
+    // False if the display cannot do it.
+    bool set_vsync(bool enabled);
+
+    // Pictures finished since the start.
+    [[nodiscard]] std::uint64_t frames() const;
+    // What the last frame took to draw.
+    struct Stats {
+        std::size_t draws = 0, triangles = 0, textures = 0, copies = 0;
+    };
+    [[nodiscard]] Stats stats() const;
+    // Reads back the last finished picture.
+    [[nodiscard]] Image read_picture();
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace ember

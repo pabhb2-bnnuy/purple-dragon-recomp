@@ -1,4 +1,4 @@
-#include "app/game_files.h"
+#include "game_files.h"
 
 #include "formats/ciso.h"
 #include "formats/safe_path.h"

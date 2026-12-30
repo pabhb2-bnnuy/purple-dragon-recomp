@@ -1,0 +1,22 @@
+# Compiles shaders during the build with the compiler that comes with the Windows SDK.
+#   ember_add_shader(target file.hlsl entry_point vertex|pixel)
+# Then: #include "shaders/<file>_<entry_point>.h", which defines k_<file>_<entry_point>.
+find_program(DXC dxc REQUIRED)
+
+function(ember_add_shader target file entry kind)
+  cmake_path(GET file STEM name)
+  cmake_path(ABSOLUTE_PATH file NORMALIZE OUTPUT_VARIABLE source)
+  set(folder ${CMAKE_CURRENT_BINARY_DIR}/shaders)
+  file(MAKE_DIRECTORY ${folder})
+  string(SUBSTRING ${kind} 0 1 letter)
+  set(header ${folder}/${name}_${entry}.h)
+  add_custom_command(
+    OUTPUT ${header}
+    COMMAND ${DXC} -nologo -WX -T ${letter}s_6_0 -E ${entry} -Vn k_${name}_${entry} -Fh ${header}
+            ${source}
+    DEPENDS ${source}
+    VERBATIM
+  )
+  target_sources(${target} PRIVATE ${header})
+  target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+endfunction()

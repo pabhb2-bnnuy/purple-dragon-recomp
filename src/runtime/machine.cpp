@@ -14,7 +14,7 @@ namespace {
 
 constexpr std::uint32_t kScratchStart = 0xE0000000;  // the processor's locked cache
 constexpr std::uint32_t kScratchSize = 0x4000;
-constexpr std::uint32_t kGraphicsQueue = 0xCC008000;
+constexpr std::uint32_t kGraphicsQueue = 0xCC008000;  // 32 bytes; all of them add to its end
 Machine* g_machine = nullptr;
 
 bool is_one_of(char c, std::string_view options) { return options.find(c) != options.npos; }
@@ -230,7 +230,7 @@ std::uint32_t load_device(Cpu* c, std::uint32_t address, std::uint32_t size) {
 }
 
 void store_device(Cpu* c, std::uint32_t address, std::uint32_t size, std::uint32_t value) {
-    if (address == ember::kGraphicsQueue) {
+    if ((address & ~31u) == ember::kGraphicsQueue) {
         Machine::current().graphics_queue(size, value);
     } else if (std::uint8_t* p = ember::scratch_at(Machine::current(), address, size)) {
         for (std::uint32_t i = 0; i < size; ++i) {
