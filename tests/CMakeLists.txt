@@ -5,4 +5,5 @@ function(ember_add_test name)
 endfunction()
 
 ember_add_test(formats ember_formats)
+ember_add_test(models ember_formats)
 ember_add_test(timing ember_core)

@@ -11,8 +11,11 @@
 #include "formats/ciso.h"
 #include "formats/crc32.h"
 #include "formats/gamecube_disc.h"
+#include "formats/material.h"
+#include "formats/model.h"
 #include "formats/rkv.h"
 #include "formats/safe_path.h"
+#include "formats/texture.h"
 
 namespace fs = std::filesystem;
 using namespace ember;
@@ -24,7 +27,7 @@ constexpr const char* kUsage =
     "\n"
     "  ember-extract info    <image>                      which game it is, and its files\n"
     "  ember-extract list    <image> [pattern]            files inside the .rkv archives\n"
-    "  ember-extract verify  <image>                      check every archived file's CRC-32\n"
+    "  ember-extract verify  <image>                      check every file, and that we can read it\n"
     "  ember-extract extract <image> <folder> [pattern]   unpack the disc and its archives\n"
     "\n"
     "A pattern matches file names: *.tex, A001_*. Quote it. Without one, everything matches.\n"
@@ -83,20 +86,54 @@ int list(const GameCubeDisc& disc, std::string_view pattern) {
     return 0;
 }
 
+struct Decoded {
+    std::size_t textures = 0, materials = 0, models = 0, triangles = 0;
+};
+
+// Runs our readers on a file, if we have one for it. Throws FormatError if it is not understood.
+void decode(const RkvArchive& archive, const RkvEntry& entry, std::span<const std::uint8_t> data,
+            Decoded& decoded) {
+    if (matches_pattern("*.tex", entry.name)) {
+        decode_texture(data);
+        ++decoded.textures;
+    } else if (matches_pattern("*.min", entry.name)) {
+        parse_material(entry.name, data);
+        ++decoded.materials;
+    } else if (matches_pattern("*.mdl", entry.name)) {
+        const RkvEntry* geometry = archive.find(entry.name.substr(0, entry.name.size() - 1) + "g");
+        if (!geometry) throw FormatError("no .mdg file");
+        for (const ModelMesh& mesh : parse_model(data, archive.read(*geometry)).meshes) {
+            decoded.triangles += mesh.indices.size() / 3;
+        }
+        ++decoded.models;
+    }
+}
+
 int verify(const GameCubeDisc& disc) {
     std::size_t bad = 0;
+    Decoded decoded;
     for_each_archive(disc, [&](const DiscFile& file, const RkvArchive& archive) {
         std::size_t bad_here = 0;
         for (const RkvEntry& entry : archive.entries()) {
-            if (crc32(archive.read(entry)) != entry.crc32) {
+            const auto data = archive.read(entry);
+            if (crc32(data) != entry.crc32) {
                 std::printf("DAMAGED  %s/%s\n", file.path.c_str(), entry.name.c_str());
                 ++bad_here;
+                continue;
+            }
+            try {
+                decode(archive, entry, data, decoded);
+            } catch (const FormatError& error) {
+                std::printf("NOT UNDERSTOOD  %s: %s\n", entry.name.c_str(), error.what());
+                ++bad;
             }
         }
         std::printf("%s: %zu files, %zu damaged\n", file.path.c_str(), archive.entries().size(),
                     bad_here);
         bad += bad_here;
     });
+    std::printf("decoded %zu textures, %zu materials and %zu models (%zu triangles)\n",
+                decoded.textures, decoded.materials, decoded.models, decoded.triangles);
     return bad == 0 ? 0 : 1;
 }
 

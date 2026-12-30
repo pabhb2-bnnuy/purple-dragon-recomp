@@ -2,6 +2,7 @@
 #include <string>
 #include <utility>
 
+#include "bytes.h"
 #include "check.h"
 #include "formats/ciso.h"
 #include "formats/crc32.h"
@@ -10,23 +11,8 @@
 #include "formats/safe_path.h"
 
 using namespace ember;
-using Bytes = std::vector<std::uint8_t>;
 
 namespace {
-
-Bytes bytes(const std::string& s) { return {s.begin(), s.end()}; }
-
-void put_le(Bytes& b, std::size_t at, std::uint32_t v) {
-    for (std::size_t i = 0; i < 4; ++i) b[at + i] = static_cast<std::uint8_t>(v >> (8 * i));
-}
-
-void put_be(Bytes& b, std::size_t at, std::uint32_t v) {
-    for (std::size_t i = 0; i < 4; ++i) b[at + i] = static_cast<std::uint8_t>(v >> (24 - 8 * i));
-}
-
-void put(Bytes& b, std::size_t at, const std::string& s) {
-    std::copy(s.begin(), s.end(), b.begin() + static_cast<std::ptrdiff_t>(at));
-}
 
 SourcePtr memory(Bytes b) { return std::make_shared<MemorySource>(std::move(b)); }
 
