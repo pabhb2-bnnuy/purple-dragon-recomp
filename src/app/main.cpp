@@ -24,7 +24,8 @@ constexpr const char* kUsage =
     "  --size <w>x<h>         size of the window (1280x896)\n"
     "\n"
     "For development:\n"
-    "  --seconds <n>          close by itself\n"
+    "  --speed <n>            run the game's clock n times faster\n"
+    "  --seconds <n>          close by itself; these seconds are the game's\n"
     "  --shots <folder>       save a picture every so often, as .bmp\n"
     "  --every <n>            seconds between those pictures (2)\n"
     "  --press <text>         press buttons by itself: \"5:start 7.5:a\" presses Start at 5 s\n"
@@ -39,7 +40,7 @@ struct Press {
 
 struct Options {
     std::string disc, shots;
-    int width = 1280, height = 896;
+    int width = 1280, height = 896, speed = 1;
     bool fullscreen = false;
     double seconds = 0, every = 2;
     std::vector<Press> presses;
@@ -85,6 +86,8 @@ bool parse(int argc, char** argv, Options& options) {
             }
         } else if (name == "--seconds") {
             options.seconds = std::atof(argv[i]);
+        } else if (name == "--speed") {
+            options.speed = std::clamp(std::atoi(argv[i]), 1, 100);
         } else if (name == "--every") {
             options.every = std::atof(argv[i]);
         } else if (name == "--shots") {
@@ -134,13 +137,13 @@ void run(const Options& options) {
     };
 
     Input input;
-    const std::uint64_t start = SDL_GetTicksNS();
-    const auto elapsed = [&] { return static_cast<double>(SDL_GetTicksNS() - start) / 1e9; };
+    console.speed = options.speed;
     console.read_pad = [&](int port) {
         PadState state = input.read(port);
         if (port == 0) {
             for (const Press& press : options.presses) {
-                if (elapsed() >= press.at && elapsed() < press.at + 0.2) state.buttons |= press.button;
+                const double now = console.seconds();
+                if (now >= press.at && now < press.at + 0.2) state.buttons |= press.button;
             }
         }
         return state;
@@ -162,7 +165,7 @@ void run(const Options& options) {
                                         !(SDL_GetWindowFlags(window.get()) & SDL_WINDOW_FULLSCREEN));
             }
         }
-        const double now = elapsed();
+        const double now = console.seconds();
         if (now - title_time >= 1) {
             const std::string title =
                 "Emberwing - " +

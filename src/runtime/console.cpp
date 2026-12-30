@@ -73,9 +73,11 @@ Console::~Console() { g_console = nullptr; }
 
 std::uint64_t Console::ticks() const {
     // Started some time ago, so that nothing in the game sees a clock at zero.
-    const std::uint64_t ns = host_nanoseconds() - start_ + 10'000'000'000;
+    const std::uint64_t ns = (host_nanoseconds() - start_) * static_cast<std::uint64_t>(speed) + 10'000'000'000;
     return ns / 1000 * 81 / 2 + ns % 1000 * 81 / 2000;  // 40.5 ticks per microsecond
 }
+
+double Console::seconds() const { return static_cast<double>(ticks()) / kTicksPerSecond - 10; }
 
 void Console::run() {
     start_ = host_nanoseconds();

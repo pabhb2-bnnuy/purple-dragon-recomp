@@ -32,8 +32,6 @@ public:
     // Ends the game from one of the callbacks below.
     void stop();
 
-    // Called for each picture the game finishes.
-    std::function<void()> on_frame;
     // Called about 60 times a second, whatever the game is doing.
     std::function<void()> on_retrace;
     std::function<PadState(int)> read_pad;
@@ -44,6 +42,9 @@ public:
     [[nodiscard]] Threads& threads() { return *threads_; }
     [[nodiscard]] const GameCubeDisc& disc() const { return disc_; }
     [[nodiscard]] std::uint64_t ticks() const;  // the console's clock
+    [[nodiscard]] double seconds() const;       // since `run`, by that clock
+    // Makes that clock faster, to test without waiting. Set it before `run`.
+    int speed = 1;
     [[nodiscard]] std::uint32_t retraces() const { return retraces_; }
 
     // Runs a function of the game as an interrupt, soon.

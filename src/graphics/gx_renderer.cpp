@@ -18,6 +18,7 @@
 #include "shaders/copy_fill_main.h"
 #include "shaders/copy_pixel_main.h"
 #include "shaders/copy_vertex_main.h"
+#include "shaders/gx_logic_main.h"
 #include "shaders/gx_pixel_main.h"
 #include "shaders/gx_vertex_main.h"
 
@@ -31,6 +32,10 @@ constexpr float kCanvasWidth = 640, kCanvasHeight = 528;
 // A television shows 480 lines in a 4:3 picture; the game fills 448 of them.
 constexpr float kPictureShape = 640.0f / 448.0f;
 constexpr std::uint32_t kLargestSide = 8192;
+// Every shader takes this many textures, even if it uses one. SDL (3.4.22) writes them to lists of
+// 2048 and starts another when one is full, but does not see that a group does not fit. Groups of
+// 8 always do; with other sizes it writes past the end.
+constexpr Uint32 kTextureCount = 8;
 
 template <typename T>
 T* check(T* object, const char* what) {
@@ -100,12 +105,13 @@ struct Pixels {
     float fog_a, fog_b, fog_c;
     std::uint32_t has_alpha;
     std::int32_t fixed_alpha;
+    std::uint32_t logic_operation, padding[3];
     bool operator==(const Pixels&) const = default;
 };
 
 struct PipelineKey {
     std::uint32_t blend = 0, depth = 0, cull = 0;
-    bool lines = false, has_alpha = false;
+    bool lines = false, has_alpha = false, logic = false;
     auto operator<=>(const PipelineKey&) const = default;
 };
 
@@ -115,10 +121,11 @@ struct Item {
     enum Kind { Draw, Copy, Fill } kind = Draw;
     // Draw
     SDL_GPUGraphicsPipeline* pipeline = nullptr;
+    bool logic = false;
     Uint32 first_index = 0, index_count = 0;
     Sint32 first_vertex = 0;
     std::size_t matrices = 0, transform = 0, pixels = 0;
-    std::array<SDL_GPUTextureSamplerBinding, 8> textures{};
+    std::array<SDL_GPUTextureSamplerBinding, kTextureCount> textures{};
     SDL_GPUViewport viewport{};
     std::array<float, 4> area{};  // corner and size, in the game's pixels
     // Copy and Fill
@@ -142,7 +149,7 @@ struct GxRenderer::Impl {
     SDL_GPUDevice* device = nullptr;
     bool window_claimed = false;
 
-    SDL_GPUShader *gx_vertex = nullptr, *gx_pixel = nullptr;
+    SDL_GPUShader *gx_vertex = nullptr, *gx_pixel = nullptr, *gx_logic = nullptr;
     SDL_GPUShader *copy_vertex = nullptr, *copy_pixel = nullptr, *copy_fill = nullptr;
     std::map<PipelineKey, SDL_GPUGraphicsPipeline*> pipelines;
     std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> fills;  // by which parts they write
@@ -154,6 +161,7 @@ struct GxRenderer::Impl {
     float scale = 1;
     Uint32 width = 0, height = 0;
     SDL_GPUTexture *canvas = nullptr, *canvas_depth = nullptr;
+    SDL_GPUTexture* canvas_copy = nullptr;  // for drawings that need to know what is behind them
     bool canvas_is_new = true;
     SDL_GPUTexture* white = nullptr;
     SDL_GPUTexture* shown = nullptr;  // the last finished picture
@@ -196,14 +204,14 @@ struct GxRenderer::Impl {
         for (auto& [key, cached] : textures) SDL_ReleaseGPUTexture(device, cached.texture);
         for (auto& [address, copied] : copies) SDL_ReleaseGPUTexture(device, copied.texture);
         for (SDL_GPUTexture* t : discarded) SDL_ReleaseGPUTexture(device, t);
-        for (SDL_GPUTexture* t : {canvas, canvas_depth, white, shown}) SDL_ReleaseGPUTexture(device, t);
+        for (SDL_GPUTexture* t : {canvas, canvas_depth, canvas_copy, white, shown}) SDL_ReleaseGPUTexture(device, t);
         for (auto& [key, p] : pipelines) SDL_ReleaseGPUGraphicsPipeline(device, p);
         for (auto& [key, p] : fills) SDL_ReleaseGPUGraphicsPipeline(device, p);
         SDL_ReleaseGPUGraphicsPipeline(device, copy_pipeline);
         SDL_ReleaseGPUGraphicsPipeline(device, show_pipeline);
         for (auto& [key, s] : samplers) SDL_ReleaseGPUSampler(device, s);
         SDL_ReleaseGPUSampler(device, plain_sampler);
-        for (SDL_GPUShader* s : {gx_vertex, gx_pixel, copy_vertex, copy_pixel, copy_fill}) {
+        for (SDL_GPUShader* s : {gx_vertex, gx_pixel, gx_logic, copy_vertex, copy_pixel, copy_fill}) {
             SDL_ReleaseGPUShader(device, s);
         }
         SDL_ReleaseGPUBuffer(device, vertex_buffer);
@@ -297,11 +305,14 @@ struct GxRenderer::Impl {
         if (canvas && w == width && h == height) return;
         SDL_ReleaseGPUTexture(device, canvas);
         SDL_ReleaseGPUTexture(device, canvas_depth);
+        SDL_ReleaseGPUTexture(device, canvas_copy);
         scale = new_scale;
         width = w;
         height = h;
         canvas = create_texture(kColourFormat,
                                 SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h);
+        canvas_copy = create_texture(kColourFormat,
+                                     SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h);
         canvas_depth =
             create_texture(kDepthFormat, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, w, h);
         canvas_is_new = true;
@@ -378,7 +389,7 @@ struct GxRenderer::Impl {
 
         SDL_GPUGraphicsPipelineCreateInfo info{};
         info.vertex_shader = gx_vertex;
-        info.fragment_shader = gx_pixel;
+        info.fragment_shader = key.logic ? gx_logic : gx_pixel;
         info.vertex_input_state.vertex_buffer_descriptions = &buffer;
         info.vertex_input_state.num_vertex_buffers = 1;
         info.vertex_input_state.vertex_attributes = attributes.data();
@@ -562,7 +573,8 @@ struct GxRenderer::Impl {
         p.fog_c = short_float(fog, true);
         p.fog_colour = unpack_colour(state.bp[0xF2] << 8);
         p.has_alpha = bits(state.bp[0x43], 0, 3) == 1;
-        p.fixed_alpha = -1;
+        const std::uint32_t fixed = state.bp[0x42];
+        p.fixed_alpha = p.has_alpha && bits(fixed, 8, 1) ? static_cast<std::int32_t>(bits(fixed, 0, 8)) : -1;
         return p;
     }
 
@@ -570,9 +582,19 @@ struct GxRenderer::Impl {
         const std::uint32_t cull = bits(state.bp[0], 14, 2);
         if (cull == 3) return;
         Item item;
-        const PipelineKey key{state.bp[0x41] & 0xFF9, state.bp[0x40] & 0x1F, cull,
-                              draw.shape == GxShape::Lines, bits(state.bp[0x43], 0, 3) == 1};
+        const bool has_alpha = bits(state.bp[0x43], 0, 3) == 1;
+        PipelineKey key{state.bp[0x41] & 0xFF9, state.bp[0x40] & 0x1F, cull,
+                        draw.shape == GxShape::Lines, has_alpha};
+        const std::uint32_t logic_operation = bits(state.bp[0x41], 12, 4);
+        if (!(key.blend & 1) && bits(state.bp[0x41], 1, 1) && logic_operation != 3) {
+            key.logic = item.logic = true;
+        }
         if ((key.blend & 0x18) == 0 && (key.depth & 17) != 17) return;  // changes nothing
+        // Sometimes one alpha is used to mix the colours and another, always the same, is kept.
+        // Graphics cards can, but not SDL_GPU: a second drawing writes the one that is kept.
+        const bool blends = (key.blend & 0x801) != 0;
+        const bool second_alpha = has_alpha && bits(state.bp[0x42], 8, 1) && (key.blend & 16) && blends;
+        if (second_alpha) key.blend &= ~16u;
         item.pipeline = pipeline_for(key);
 
         Pixels p = read_pixels(state);
@@ -595,6 +617,9 @@ struct GxRenderer::Impl {
         }
         item.matrices = remember(matrices, read_matrices(state));
         item.transform = remember(transforms, read_transform(state));
+        p.logic_operation = logic_operation;
+        const std::int32_t fixed_alpha = p.fixed_alpha;
+        if (blends) p.fixed_alpha = -1;
         item.pixels = remember(pixels, p);
 
         // The chip counts from 342 pixels up and left of the corner.
@@ -626,6 +651,14 @@ struct GxRenderer::Impl {
         ++current.draws;
         current.triangles += draw.indices.size() / 3;
         items.push_back(item);
+        if (second_alpha) {
+            key.blend = 16;
+            if ((key.depth & 17) == 17) key.depth = 1 | 2 << 1;  // where the first one was drawn
+            item.pipeline = pipeline_for(key);
+            p.fixed_alpha = fixed_alpha;
+            item.pixels = remember(pixels, p);
+            items.push_back(item);
+        }
     }
 
     // ---- Drawing the frame ----
@@ -651,8 +684,10 @@ struct GxRenderer::Impl {
         if (from) {
             SDL_BindGPUGraphicsPipeline(pass, pipeline);
             if (place) SDL_SetGPUViewport(pass, place);
-            const SDL_GPUTextureSamplerBinding binding{from, plain_sampler};
-            SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
+            std::array<SDL_GPUTextureSamplerBinding, kTextureCount> bindings;
+            bindings.fill({white, plain_sampler});
+            bindings[0].texture = from;
+            SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), kTextureCount);
             const struct { Float4 source; float depth; } vertex{part, 0};
             const struct { Float4 colour; std::uint32_t channels; } pixel{{}, channels};
             SDL_PushGPUVertexUniformData(commands, 0, &vertex, sizeof vertex);
@@ -704,6 +739,7 @@ struct GxRenderer::Impl {
         constexpr std::size_t kNone = static_cast<std::size_t>(-1);
         std::size_t bound_matrices = kNone, bound_transform = kNone, bound_pixels = kNone;
         SDL_GPUGraphicsPipeline* bound_pipeline = nullptr;
+        bool shapes_bound = false;
         const auto begin = [&] {
             if (pass) return;
             SDL_GPUColorTargetInfo colour{};
@@ -718,11 +754,7 @@ struct GxRenderer::Impl {
             canvas_is_new = false;
             pass = SDL_BeginGPURenderPass(commands, &colour, 1, &depth);
             bound_pipeline = nullptr;
-            if (vertex_buffer) {
-                const SDL_GPUBufferBinding vertex{vertex_buffer, 0}, index{index_buffer, 0};
-                SDL_BindGPUVertexBuffers(pass, 0, &vertex, 1);
-                SDL_BindGPUIndexBuffer(pass, &index, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-            }
+            shapes_bound = false;
         };
         const auto end = [&] {
             if (pass) SDL_EndGPURenderPass(pass);
@@ -734,8 +766,13 @@ struct GxRenderer::Impl {
                 const Float4 part{item.area[0] / kCanvasWidth, item.area[1] / kCanvasHeight,
                                   item.area[2] / kCanvasWidth, item.area[3] / kCanvasHeight};
                 copy_picture(commands, copy_pipeline, canvas, part, item.target, item.channels, nullptr);
-                bound_matrices = bound_pixels = kNone;  // they share their places
+                bound_matrices = bound_transform = bound_pixels = kNone;
                 continue;
+            }
+            if (item.logic) {
+                end();
+                copy_picture(commands, copy_pipeline, canvas, {0, 0, 1, 1}, canvas_copy, 0, nullptr);
+                bound_matrices = bound_transform = bound_pixels = kNone;
             }
             begin();
             const SDL_Rect area = in_pixels(item.area);
@@ -746,12 +783,13 @@ struct GxRenderer::Impl {
                 SDL_SetGPUViewport(pass, &all);
                 SDL_BindGPUGraphicsPipeline(pass, item.pipeline);
                 bound_pipeline = item.pipeline;
+                shapes_bound = false;  // SDL sets them up for the pipeline that draws next
                 const struct { Float4 source; float depth; } vertex{{}, item.depth};
                 const struct { Float4 colour; std::uint32_t channels; } pixel{item.colour, 0};
                 SDL_PushGPUVertexUniformData(commands, 0, &vertex, sizeof vertex);
                 SDL_PushGPUFragmentUniformData(commands, 0, &pixel, sizeof pixel);
                 SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
-                bound_matrices = bound_pixels = kNone;
+                bound_matrices = bound_transform = bound_pixels = kNone;
                 continue;
             }
             SDL_GPUViewport viewport = item.viewport;
@@ -764,7 +802,15 @@ struct GxRenderer::Impl {
                 SDL_BindGPUGraphicsPipeline(pass, item.pipeline);
                 bound_pipeline = item.pipeline;
             }
-            SDL_BindGPUFragmentSamplers(pass, 0, item.textures.data(), 8);
+            if (!shapes_bound) {
+                const SDL_GPUBufferBinding vertex{vertex_buffer, 0}, index{index_buffer, 0};
+                SDL_BindGPUVertexBuffers(pass, 0, &vertex, 1);
+                SDL_BindGPUIndexBuffer(pass, &index, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+                shapes_bound = true;
+            }
+            auto bindings = item.textures;
+            if (item.logic) bindings[7] = {canvas_copy, plain_sampler};
+            SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), kTextureCount);
             if (bound_matrices != item.matrices) {
                 SDL_PushGPUVertexUniformData(commands, 0, &matrices[item.matrices], sizeof(Matrices));
             }
@@ -897,9 +943,10 @@ GxRenderer::GxRenderer(SDL_Window* window, GxCommands::Memory memory) : impl_(st
     check(SDL_ClaimWindowForGPUDevice(r.device, window), "Could not draw in the window");
     r.window_claimed = true;
     r.gx_vertex = r.load_shader(k_gx_vertex_main, "vertex_main", false, 0, 2);
-    r.gx_pixel = r.load_shader(k_gx_pixel_main, "pixel_main", true, 8, 1);
+    r.gx_pixel = r.load_shader(k_gx_pixel_main, "pixel_main", true, kTextureCount, 1);
+    r.gx_logic = r.load_shader(k_gx_logic_main, "logic_main", true, kTextureCount, 1);
     r.copy_vertex = r.load_shader(k_copy_vertex_main, "vertex_main", false, 0, 1);
-    r.copy_pixel = r.load_shader(k_copy_pixel_main, "pixel_main", true, 1, 1);
+    r.copy_pixel = r.load_shader(k_copy_pixel_main, "pixel_main", true, kTextureCount, 1);
     r.copy_fill = r.load_shader(k_copy_fill_main, "fill_main", true, 0, 1);
     constexpr SDL_GPUColorComponentFlags kAll = 15;
     r.copy_pipeline = r.create_simple_pipeline(r.copy_pixel, kColourFormat, kAll, false, false);

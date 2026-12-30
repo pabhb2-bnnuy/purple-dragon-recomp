@@ -168,6 +168,7 @@ cbuffer Pixels : register(b0, space3) {
     float fog_c;
     uint has_alpha;       // whether the picture being drawn keeps alpha
     int fixed_alpha;      // written instead of the result; -1 for none
+    uint logic_operation;
 };
 
 float4 sample_texture(uint map, float2 uv, float2 dx, float2 dy) {
@@ -226,7 +227,8 @@ bool passes(int value, uint test, int reference) {
     }
 }
 
-float4 pixel_main(PixelInput input) : SV_Target0 {
+// The colour of a pixel, before it is mixed with what is behind. Ends here if it is invisible.
+float4 shade(PixelInput input) {
     float2 uvs[8], dx[8], dy[8];
     for (uint i = 0; i < 8; ++i) {
         uvs[i] = input.uv[i].xy / (input.uv[i].z == 0 ? 1 : input.uv[i].z);
@@ -316,5 +318,22 @@ float4 pixel_main(PixelInput input) : SV_Target0 {
         else if (fog == 7) amount = exp2(-8 * (1 - amount) * (1 - amount));
         colour = lerp(colour, fog_colour.rgb, amount);
     }
-    return float4(colour, result.a / 255.0);
+    return float4(colour, (fixed_alpha >= 0 ? fixed_alpha : result.a) / 255.0);
+}
+
+float4 pixel_main(PixelInput input) : SV_Target0 { return shade(input); }
+
+// The chip can also combine the bits of a pixel with those behind it. Graphics cards no longer do
+// that, so this reads what is behind from a copy, which takes the place of the last texture.
+
+float4 logic_main(PixelInput input) : SV_Target0 {
+    int4 s = int4(round(shade(input) * 255));
+    int4 d = int4(round(textures[7].Load(int3(input.position.xy, 0)) * 255));
+    int4 result = 0;
+    // Each bit of the operation says the answer for one combination of the two bits.
+    if (logic_operation & 1) result |= s & d;
+    if (logic_operation & 2) result |= s & ~d;
+    if (logic_operation & 4) result |= ~s & d;
+    if (logic_operation & 8) result |= ~s & ~d;
+    return (result & 255) / 255.0;
 }
