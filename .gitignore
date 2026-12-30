@@ -1,0 +1,29 @@
+# Game data: never commit any of it, in any form.
+*.iso
+*.ciso
+*.gcm
+*.rvz
+*.wbfs
+*.rkv
+*.dol
+*.elf
+*.thp
+/game_data/
+/extracted/
+/texture_packs/
+
+# Build output
+/build/
+/out/
+CMakeUserPresets.json
+compile_commands.json
+
+# Editors, OS and Python
+.vs/
+.vscode/
+.idea/
+.cache/
+.claude/
+__pycache__/
+Thumbs.db
+.DS_Store
