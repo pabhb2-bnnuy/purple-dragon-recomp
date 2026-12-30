@@ -23,12 +23,10 @@ struct ModelVertex {
 
 struct ModelPart {
     std::string name;
-    std::uint8_t kind = 0;   // 0: rigid; 1, 2: moved by bones; 4, 5: also changes shape
+    std::uint8_t kind = 0;   // 0: rigid; 1, 2: moved by bones; 4, 5: also changes shape (faces)
     std::int16_t bone = -1;  // for rigid parts that follow a bone
 
     [[nodiscard]] bool has_bones() const { return kind != 0; }
-    // Variants for facial animation. They overlap the normal part.
-    [[nodiscard]] bool changes_shape() const { return kind == 4 || kind == 5; }
 };
 
 struct ModelMesh {

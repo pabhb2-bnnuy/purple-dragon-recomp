@@ -19,6 +19,8 @@ add_subdirectory(src/core)
 add_subdirectory(src/formats)
 add_subdirectory(tools/extract)
 if(EMBER_BUILD_APP)
+  include(cmake/SDL3.cmake)
+  add_subdirectory(src/renderer)
   add_subdirectory(src/app)
 endif()
 
