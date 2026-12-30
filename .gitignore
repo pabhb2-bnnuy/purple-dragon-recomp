@@ -8,6 +8,9 @@
 *.dol
 *.elf
 *.thp
+*.tex
+*.mdl
+*.mdg
 /game_data/
 /extracted/
 /texture_packs/
