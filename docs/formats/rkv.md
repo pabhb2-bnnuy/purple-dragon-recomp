@@ -47,10 +47,10 @@ By file extension. Meanings marked with ? are guesses from the name.
 | Extension | Files | Probably |
 |---|---:|---|
 | `.gsb` | 7,574 | Sound and speech ? |
-| `.mdl`, `.mdg` | 1,214 each | Models: description and geometry ? |
-| `.min` | 803 | Material settings ? |
+| `.mdl`, `.mdg` | 1,214 each | [Models](mdl.md): description and geometry |
+| `.min` | 803 | [Material settings](min.md) |
 | `.sub` | 704 | Subtitles ? |
-| `.tex` | 583 | Textures |
+| `.tex` | 583 | [Textures](tex.md) |
 | `.anm`, `.ang` | 531 each | Animations ? |
 | `.bbi` | 528 | Unknown |
 | `.cgr` | 482 | Unknown; collision ? |

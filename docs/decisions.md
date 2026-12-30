@@ -14,7 +14,7 @@ deleting it.
   [decompilation](https://github.com/OpenTLoS/ANB).
 
 GameCube is the slowest way to something playable, but the best way to code people can maintain.
-Phase 1 tests whether it is practical. If it is not, this is the decision to revisit.
+Phase 1 tested whether it is practical: see [feasibility](feasibility.md).
 
 ## 2. C++20, CMake and SDL3
 The original is C++, so its structure carries over. SDL3 covers windows, input and sound on every
@@ -32,3 +32,7 @@ See [timing](timing.md).
 
 ## 5. GPL-3.0
 Improvements to the port stay open for everybody.
+
+## 6. SDL_GPU for graphics
+It comes with SDL3, which we already use, and covers Direct3D 12, Vulkan and Metal with one set of
+code. We only build the Direct3D 12 shaders for now; Linux will need the Vulkan ones.

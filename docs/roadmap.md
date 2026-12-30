@@ -5,16 +5,14 @@ Each phase ends with something you can run. There are no dates: this is a hobby 
 ## ✅ Phase 0: Groundwork
 Build, tests, documentation, `ember-extract`, the frame clock and a first window.
 
-## Phase 1: Can it be done?
-The main risk is that the [decompilation](https://github.com/OpenTLoS/ANB) is far from complete:
-at the end of 2026, 104 files were listed as verified and about 5,000 spots were still unresolved.
-This phase finds out what finishing it takes.
+## ✅ Phase 1: Can it be done?
+Yes, with a change of plan. [What we found](feasibility.md).
 
-- [ ] Understand the texture (`.tex`, `.min`) and model (`.mdl`, `.mdg`) formats
-- [ ] Choose the graphics API and write the first real renderer
-- [ ] Show a character from the player's own disc in the window, with its textures
-- [ ] Get the engine's basics (memory, files, maths, clock) building and tested on PC
-- [ ] Decide, with those results, how to bring over the rest
+- [x] Understand the texture (`.tex`, `.min`) and model (`.mdl`, `.mdg`) formats
+- [x] Choose the graphics API and write the first real renderer
+- [x] Show a character from the player's own disc in the window, with its textures
+- [x] Run the first pieces of the original engine on PC: text, checksums, matrices and the clock
+- [ ] Decide how to bring over the rest: [proposal](feasibility.md#proposal)
 
 ## Phase 2: First level
 - [ ] Main menu

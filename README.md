@@ -12,8 +12,9 @@ An experiment in building a **native PC port** of *The Legend of Spyro: A New Be
 > explains how we work, and the [devlog](docs/devlog.md) records what went right and wrong.
 
 > ### 🚧 Not playable yet
-> What exists today is the groundwork: the build, a tool that reads the game disc, and the
-> clock that will drive the game. See the [roadmap](docs/roadmap.md).
+> What exists today is a viewer that shows the game's characters and scenery straight from your
+> disc, and the first pieces of the original engine running on PC. See
+> [what we found out](docs/feasibility.md) and the [roadmap](docs/roadmap.md).
 
 ## What we are aiming for
 
@@ -54,24 +55,27 @@ Check your disc image, then look inside it:
 .\build\release\tools\extract\ember-extract.exe extract "path\to\your image.ciso" extracted "*.tex"
 ```
 
-Open the test window. The square crosses it in two seconds at any frame rate:
+See Spyro, or any other of the 1,214 models:
 
 ```powershell
-.\build\release\src\app\emberwing.exe --limit 180
+.\build\release\src\app\emberwing.exe "path\to\your image.ciso"
+.\build\release\src\app\emberwing.exe "path\to\your image.ciso" --model A002_Sparx --limit 180
 ```
 
-`L` changes the frame limit, `V` toggles VSync, `F11` toggles fullscreen and `Esc` quits.
+Left and right change model, the mouse turns it, its wheel zooms and `Space` pauses. `L` changes the frame limit, `V` toggles VSync, `F11` toggles fullscreen and `Esc` quits.
 
 ## Find your way around
 
 | Where | What |
 |---|---|
-| `src/core` | Frame clock and frame limiter |
+| `src/core` | Frame clock, frame limiter and maths |
 | `src/formats` | Readers for the disc and Krome's file formats |
+| `src/renderer` | Graphics |
 | `src/app` | The game's executable |
 | `tools/extract` | `ember-extract`, the command-line extractor |
+| `tools/recompile` | Experiment that runs pieces of the original program on PC |
 | `tests` | Automated tests; they need no game files |
-| `docs` | [Architecture](docs/architecture.md), [decisions](docs/decisions.md), [roadmap](docs/roadmap.md), [timing](docs/timing.md), [RKV format](docs/formats/rkv.md), [devlog](docs/devlog.md) |
+| `docs` | [Architecture](docs/architecture.md), [decisions](docs/decisions.md), [roadmap](docs/roadmap.md), [timing](docs/timing.md), [feasibility](docs/feasibility.md), formats ([RKV](docs/formats/rkv.md), [TEX](docs/formats/tex.md), [MIN](docs/formats/min.md), [MDL](docs/formats/mdl.md)), [devlog](docs/devlog.md) |
 
 Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 

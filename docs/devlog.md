@@ -27,3 +27,26 @@ own menu, that others can maintain. First the plan, then the foundations.
 numbers: the odd timing only showed up because the program printed them.
 
 **Next:** phase 1, showing a character from the disc on screen.
+
+## 30 December 2026: can it be done?
+
+**Asked for:** proof that the project is possible: the base of the engine on PC, and a textured model
+in a window. Then stop and look at the results.
+
+**What worked**
+- Checking a format against the whole disc instead of one file. "All 1,214 models decode" says much
+  more than "Spyro looks right".
+- Looking at the pictures. The files decoded without an error, but Spyro had no snout: the AI had
+  decided to skip the parts used for talking, thinking they were duplicates.
+- Counting before choosing. The game uses only 153 kinds of processor instruction, which made
+  translating all of it by machine worth a try. The translator took one session.
+
+**What didn't**
+- The first plan, porting the decompiled source by hand, does not hold up: only one of the game's own
+  files is verified there.
+- A check failed on the matrix function and the translator looked guilty. It was the test, which gave
+  the function a kind of matrix it does not support.
+
+**Learned:** when a check fails, find out which side is wrong before changing either.
+
+**Next:** the person decides [how to bring over the rest](feasibility.md#proposal).

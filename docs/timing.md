@@ -4,7 +4,8 @@ Many old games advance a fixed amount per frame, so more frames mean a faster ga
 friendlier: it measures how long each frame took, and most of the code moves things by that amount.
 
 What follows was read in the [decompilation](https://github.com/OpenTLoS/ANB) of the GameCube
-version (November and December 2026). It has not yet been checked by running the game.
+version (November and December 2026). The clock itself has also been checked by running the
+original function on PC; the rest of the game has not.
 
 ## What the original does
 
@@ -27,7 +28,8 @@ The lost fraction is small on a console, but not at high frame rates:
 | 240 | 4.17 ms | 4 ms | 96% |
 | over 1000 | under 1 ms | 0 ms | stopped |
 
-`tests/test_timing.cpp` reproduces these numbers. They assume perfectly even frames.
+These are the numbers the original function gives when `tools/recompile` runs it with perfectly
+even frames, and `tests/test_timing.cpp` has them too.
 
 ## What we do
 

@@ -13,8 +13,9 @@ Un experimento para crear un **port nativo a PC** de *The Legend of Spyro: A New
 > y lo que sale mal.
 
 > ### 🚧 Todavía no se puede jugar
-> De momento están los cimientos: la compilación, una herramienta que lee el disco del juego y el
-> reloj que moverá la partida. Consulta la [hoja de ruta](docs/roadmap.md).
+> De momento hay un visor que enseña los personajes y escenarios directamente desde tu disco, y las
+> primeras piezas del motor original funcionando en PC. Consulta
+> [qué hemos averiguado](docs/feasibility.md) y la [hoja de ruta](docs/roadmap.md).
 
 ## Qué buscamos
 
@@ -55,19 +56,22 @@ Comprueba tu imagen y mira qué hay dentro:
 .\build\release\tools\extract\ember-extract.exe extract "ruta\a\tu imagen.ciso" extracted "*.tex"
 ```
 
-Abre la ventana de prueba. El cuadrado la cruza en dos segundos a cualquier tasa de FPS:
+Mira a Spyro, o cualquier otro de los 1.214 modelos:
 
 ```powershell
-.\build\release\src\app\emberwing.exe --limit 180
+.\build\release\src\app\emberwing.exe "ruta\a\tu imagen.ciso"
+.\build\release\src\app\emberwing.exe "ruta\a\tu imagen.ciso" --model A002_Sparx --limit 180
 ```
 
-`L` cambia el límite de FPS, `V` activa o quita el VSync, `F11` la pantalla completa y `Esc` cierra.
+Las flechas izquierda y derecha cambian de modelo, el ratón lo gira, su rueda acerca y aleja, y
+`Espacio` lo detiene. `L` cambia el límite de FPS, `V` activa o quita el VSync, `F11` la pantalla completa y `Esc` cierra.
 
 ## Más información
 
 La documentación técnica está en inglés para que pueda participar más gente:
 [arquitectura](docs/architecture.md), [decisiones](docs/decisions.md),
-[hoja de ruta](docs/roadmap.md), [reloj](docs/timing.md), [formato RKV](docs/formats/rkv.md) y
+[hoja de ruta](docs/roadmap.md), [reloj](docs/timing.md), [viabilidad](docs/feasibility.md),
+[formatos](docs/formats) y
 [diario](docs/devlog.md). Si quieres colaborar, empieza por [CONTRIBUTING.md](CONTRIBUTING.md);
 puedes escribir en español.
 
