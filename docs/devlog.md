@@ -50,3 +50,31 @@ in a window. Then stop and look at the results.
 **Learned:** when a check fails, find out which side is wrong before changing either.
 
 **Next:** the person decides [how to bring over the rest](feasibility.md#proposal).
+
+## 31 December 2026: the game starts
+
+**Asked for:** "you give it the ISO and the program makes it native". The person accepted the plan of
+translating the original first.
+
+**What worked**
+- Replacing the console's libraries by name. The game reached its main loop after about 300 functions
+  were dealt with, most of them in one line.
+- A way to play by script: `--press`, `--shots` and `--speed` let the AI go into the level, take
+  pictures and look at them, without a person at the keyboard each time.
+- Measuring before making it faster. A small profiler showed where the time went, and the level went
+  from about 18 fps to a steady 30.
+
+**What didn't**
+- The first level showed the sky and Spyro over a black floor. Four guesses were wrong: which side of
+  the triangles was hidden, depth, fog and the camera. What solved it was drawing only the first part
+  of the frame and seeing that everything after a clear was lost.
+- The program then crashed because of a limit inside SDL that it does not check. Reading SDL's source
+  was faster than trying things.
+- A new test found that the very first graphics setting was ignored. It had been there all along.
+
+**Learned:** when several guesses fail, stop guessing and cut the problem in half.
+
+**Not checked:** nobody has compared this with a real console. In one place Spyro sinks into the plants
+at the side of the path, and we do not know whether the original does that too.
+
+**Next:** sound, saved games and the first level from start to end.
