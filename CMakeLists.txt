@@ -5,6 +5,8 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+option(EMBER_BUILD_APP "Build the game itself (downloads SDL3)" ON)
+
 # Warnings for our own code only: third-party targets do not link this.
 add_library(ember_warnings INTERFACE)
 if(MSVC)
@@ -13,8 +15,12 @@ else()
   target_compile_options(ember_warnings INTERFACE -Wall -Wextra -Wpedantic -Werror)
 endif()
 
+add_subdirectory(src/core)
 add_subdirectory(src/formats)
 add_subdirectory(tools/extract)
+if(EMBER_BUILD_APP)
+  add_subdirectory(src/app)
+endif()
 
 include(CTest)
 if(BUILD_TESTING)
