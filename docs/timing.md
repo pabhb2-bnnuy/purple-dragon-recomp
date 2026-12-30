@@ -28,7 +28,7 @@ The lost fraction is small on a console, but not at high frame rates:
 | 240 | 4.17 ms | 4 ms | 96% |
 | over 1000 | under 1 ms | 0 ms | stopped |
 
-These are the numbers the original function gives when `tools/recompile` runs it with perfectly
+These are the numbers the original function gives when `tests/test_original.cpp` runs it with perfectly
 even frames, and `tests/test_timing.cpp` has them too.
 
 ## What we do

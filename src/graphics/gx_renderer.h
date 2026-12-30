@@ -18,7 +18,7 @@ public:
     GxRenderer(SDL_Window* window, GxCommands::Memory memory);
     ~GxRenderer() override;
 
-    void draw(const GxState& state, GxDraw&& draw) override;
+    void draw(const GxState& state, const GxDraw& draw) override;
     void copy(const GxState& state) override;
 
     // False if the display cannot do it.
@@ -26,9 +26,9 @@ public:
 
     // Pictures finished since the start.
     [[nodiscard]] std::uint64_t frames() const;
-    // What the last frame took to draw.
+    // What the last frame took to draw. Shapes drawn alike are joined in one draw.
     struct Stats {
-        std::size_t draws = 0, triangles = 0, textures = 0, copies = 0;
+        std::size_t shapes = 0, draws = 0, triangles = 0, textures = 0, copies = 0;
     };
     [[nodiscard]] Stats stats() const;
     // Reads back the last finished picture.

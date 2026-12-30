@@ -25,6 +25,7 @@ struct GxDraw {
     GxShape shape = GxShape::Triangles;
     std::vector<GxVertex> vertices;
     std::vector<std::uint32_t> indices;
+    bool opaque_colours = true;  // no vertex colour is see-through
 };
 
 // The settings, as the chip keeps them. The meaning of each number is in Dolphin's and YAGCD's
@@ -37,13 +38,18 @@ struct GxState {
     std::array<std::array<std::int32_t, 4>, 4> tev_colour{};
     std::array<std::array<std::int32_t, 4>, 4> tev_constant{};
 
+    // Each grows when something in its part changes, so that nobody has to compare it all.
+    std::uint32_t matrices_version = 1;   // xf up to 0x5FF
+    std::uint32_t transform_version = 1;  // the rest of xf
+    std::uint32_t pixels_version = 1;     // bp
+
     [[nodiscard]] float xf_float(std::size_t at) const;
 };
 
 class GxListener {
 public:
     virtual ~GxListener() = default;
-    virtual void draw(const GxState& state, GxDraw&& draw) = 0;
+    virtual void draw(const GxState& state, const GxDraw& draw) = 0;
     // The picture drawn so far is copied to memory, and maybe cleared.
     virtual void copy(const GxState& state) = 0;
 };
@@ -63,6 +69,7 @@ public:
 private:
     // Returns how many bytes the first command takes, or 0 if it is not complete.
     std::size_t step(std::span<const std::uint8_t> in);
+    void set_xf(std::size_t at, std::uint32_t value);
     void set_cp(std::uint8_t reg, std::uint32_t value);
     void set_bp(std::uint32_t value);
     [[nodiscard]] std::size_t vertex_size(unsigned format) const;
@@ -71,6 +78,7 @@ private:
     Memory memory_;
     GxListener& listener_;
     GxState state_;
+    GxDraw draw_;  // kept to reuse its memory
     std::vector<std::uint8_t> waiting_;
     std::size_t needed_ = 1;  // no point in looking again before there are this many bytes
 };

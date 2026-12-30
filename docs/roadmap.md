@@ -12,13 +12,16 @@ Yes, with a change of plan. [What we found](feasibility.md).
 - [x] Choose the graphics API and write the first real renderer
 - [x] Show a character from the player's own disc in the window, with its textures
 - [x] Run the first pieces of the original engine on PC: text, checksums, matrices and the clock
-- [ ] Decide how to bring over the rest: [proposal](feasibility.md#proposal)
+- [x] Decide how to bring over the rest: [translate, then replace](decisions.md)
 
 ## Phase 2: First level
-- [ ] Main menu
+- [x] One step from the disc image to the game: `play.cmd`
+- [x] The original game starts, with its threads, files and clock
+- [x] Its graphics, at the window's resolution
+- [x] Main menu
 - [ ] First level playable from start to end
 - [ ] Sound and music
-- [ ] Controller, keyboard and mouse
+- [x] Controller and keyboard
 - [ ] Saved games
 
 ## Phase 3: Unlocked frame rate
@@ -29,7 +32,7 @@ Yes, with a change of plan. [What we found](feasibility.md).
 ## Phase 4: Options in the game's menu
 - [ ] Resolution, fullscreen and borderless, VSync, frame limit
 - [ ] Widescreen, field of view, antialiasing
-- [ ] Controls
+- [ ] Controls, mouse included
 
 ## Phase 5: Texture packs
 - [ ] Load replacement textures up to 4K

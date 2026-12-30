@@ -11,14 +11,14 @@ An experiment in building a **native PC port** of *The Legend of Spyro: A New Be
 > how far these tools can go on something hard, and to learn to use them well. [AI.md](AI.md)
 > explains how we work, and the [devlog](docs/devlog.md) records what went right and wrong.
 
-> ### 🚧 Not playable yet
-> What exists today is a viewer that shows the game's characters and scenery straight from your
-> disc, and the first pieces of the original engine running on PC. See
-> [what we found out](docs/feasibility.md) and the [roadmap](docs/roadmap.md).
+> ### 🚧 Early days
+> The original game starts on PC, and its menus and first level work, drawn at your screen's
+> resolution. There is **no sound, no videos and no saving** yet, and it runs at the original 30 fps.
+> See the [roadmap](docs/roadmap.md).
 
 ## What we are aiming for
 
-- **Native.** The engine's code running on PC, not an emulator.
+- **Native.** You give it your disc image and it makes a PC program from it. No emulator.
 - **Any frame rate, for real.** 180 fps and beyond by driving the game's own clock. No frame
   interpolation and no smoothing tricks. [How it works](docs/timing.md).
 - **Options inside the game's own menu.** Resolution, fullscreen, VSync, frame limit,
@@ -33,20 +33,37 @@ models, and no code from the game's executable. You need a disc image made from 
 the **USA GameCube release** (`G6SE7D`), as `.ciso`, `.iso` or `.gcm`. Please don't ask for one or
 share links to one here.
 
-## Build
+## Make the game and play
 
-On Windows 10 or 11 you need [Git](https://git-scm.com), [CMake](https://cmake.org) 3.25+,
+On Windows 10 or 11 you need [Python](https://www.python.org) 3, [Git](https://git-scm.com), [CMake](https://cmake.org) 3.25+,
 [Ninja](https://ninja-build.org) and
 [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/) with the C++
-workload. Then, in PowerShell:
+workload.
+
+Then **drag your disc image onto `play.cmd`**. It takes the program from your disc, translates it to
+C, compiles it for PC and starts it. The first time takes a few minutes and downloads SDL3. After
+that, double-click `play.cmd`. Or, in PowerShell:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\build.ps1
+.\play.cmd "path\to\your image.ciso"
 ```
 
-This configures, builds and runs the tests. The first run downloads SDL3.
+What it makes from your disc stays in `build`. That part is the game's: please don't share it.
 
-## Try it
+| | Keyboard | Controller (Xbox names) |
+|---|---|---|
+| Move, camera | `WASD`, arrows | Sticks |
+| A, B, X, Y | `Space`, `J`, `K`, `L` | A, X, B, Y |
+| L, R, Z | `Q`, `E`, `Shift` | Triggers (or LB), RB |
+| Start | `Enter` | Menu |
+| D-pad | `1` left, `2` right, `3` down, `4` up | D-pad |
+
+`F11` or `Alt+Enter` toggles fullscreen.
+
+## Tools
+
+To build and test without a disc image, run
+`powershell -ExecutionPolicy Bypass -File tools\build.ps1`.
 
 Check your disc image, then look inside it:
 
@@ -58,8 +75,8 @@ Check your disc image, then look inside it:
 See Spyro, or any other of the 1,214 models:
 
 ```powershell
-.\build\release\src\app\emberwing.exe "path\to\your image.ciso"
-.\build\release\src\app\emberwing.exe "path\to\your image.ciso" --model A002_Sparx --limit 180
+.\build\release\tools\viewer\ember-viewer.exe "path\to\your image.ciso"
+.\build\release\tools\viewer\ember-viewer.exe "path\to\your image.ciso" --model A002_Sparx --limit 180
 ```
 
 Left and right change model, the mouse turns it, its wheel zooms and `Space` pauses. `L` changes the frame limit, `V` toggles VSync, `F11` toggles fullscreen and `Esc` quits.
@@ -70,10 +87,13 @@ Left and right change model, the mouse turns it, its wheel zooms and `Space` pau
 |---|---|
 | `src/core` | Frame clock, frame limiter and maths |
 | `src/formats` | Readers for the disc and Krome's file formats |
-| `src/renderer` | Graphics |
-| `src/app` | The game's executable |
+| `src/runtime` | What the translated game needs around it: memory, threads, disc, video |
+| `src/graphics` | Draws the game's own graphics commands with Direct3D 12 |
+| `src/app` | The game: window, controls and options |
+| `src/renderer`, `tools/viewer` | The model viewer |
 | `tools/extract` | `ember-extract`, the command-line extractor |
-| `tools/recompile` | Experiment that runs pieces of the original program on PC |
+| `tools/recompile` | Translates the program on your disc to C |
+| `tools/run` | `ember-run`, the game without a window, for development |
 | `tests` | Automated tests; they need no game files |
 | `docs` | [Architecture](docs/architecture.md), [decisions](docs/decisions.md), [roadmap](docs/roadmap.md), [timing](docs/timing.md), [feasibility](docs/feasibility.md), formats ([RKV](docs/formats/rkv.md), [TEX](docs/formats/tex.md), [MIN](docs/formats/min.md), [MDL](docs/formats/mdl.md)), [devlog](docs/devlog.md) |
 

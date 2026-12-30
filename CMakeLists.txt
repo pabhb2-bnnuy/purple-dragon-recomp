@@ -5,6 +5,12 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# CMake asks MSVC not to inline small functions in builds with debug information. We want both.
+foreach(language C CXX)
+  string(REPLACE "/Ob1" "/Ob3" CMAKE_${language}_FLAGS_RELWITHDEBINFO
+    "${CMAKE_${language}_FLAGS_RELWITHDEBINFO}")
+endforeach()
+
 option(EMBER_BUILD_APP "Build the game itself (downloads SDL3)" ON)
 
 set(EMBER_DISC "" CACHE FILEPATH "Your disc image. With it, the game itself is built")

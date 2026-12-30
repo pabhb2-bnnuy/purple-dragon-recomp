@@ -28,14 +28,15 @@ constexpr const char* kUsage =
     "  --seconds <n>          close by itself; these seconds are the game's\n"
     "  --shots <folder>       save a picture every so often, as .bmp\n"
     "  --every <n>            seconds between those pictures (2)\n"
-    "  --press <text>         press buttons by itself: \"5:start 7.5:a\" presses Start at 5 s\n"
+    "  --press <text>         press buttons by itself: \"5:start 7.5:a:2\" presses Start at 5 s,\n"
+    "                         and A at 7.5 s for 2 s. forward, back, west, east: the stick\n"
     "\n"
     "Keyboard: WASD move, arrows camera, Space A, J B, K X, L Y, Q L, E R, Shift Z, Enter Start\n"
     "F11 or Alt+Enter: fullscreen\n";
 
 struct Press {
-    double at = 0;
-    std::uint16_t button = 0;
+    double at = 0, until = 0;
+    std::uint32_t button = 0;  // the stick comes after the 16 bits of the buttons
 };
 
 struct Options {
@@ -49,21 +50,27 @@ struct Options {
 bool parse_presses(std::string_view text, std::vector<Press>& out) {
     struct Name {
         std::string_view name;
-        std::uint16_t button;
+        std::uint32_t button;
     };
     constexpr std::array kNames{Name{"left", 1},   Name{"right", 2}, Name{"down", 4},
                                 Name{"up", 8},     Name{"z", 0x10},  Name{"r", 0x20},
                                 Name{"l", 0x40},   Name{"a", 0x100}, Name{"b", 0x200},
-                                Name{"x", 0x400},  Name{"y", 0x800}, Name{"start", 0x1000}};
+                                Name{"x", 0x400},  Name{"y", 0x800}, Name{"start", 0x1000},
+                                Name{"forward", 0x10000}, Name{"back", 0x20000},
+                                Name{"west", 0x40000}, Name{"east", 0x80000}};
     while (!text.empty()) {
         const std::string one(text.substr(0, text.find(' ')));
         text.remove_prefix(std::min(text.size(), one.size() + 1));
         if (one.empty()) continue;
         const std::size_t colon = one.find(':');
         if (colon == one.npos) return false;
-        const auto name = std::ranges::find(kNames, std::string_view(one).substr(colon + 1), &Name::name);
+        const std::size_t end = std::min(one.find(':', colon + 1), one.size());
+        const std::string_view wanted = std::string_view(one).substr(colon + 1, end - colon - 1);
+        const auto name = std::ranges::find(kNames, wanted, &Name::name);
         if (name == kNames.end()) return false;
-        out.push_back({std::atof(one.c_str()), name->button});
+        const double at = std::atof(one.c_str());
+        const double length = end < one.size() ? std::atof(one.c_str() + end + 1) : 0.2;
+        out.push_back({at, at + length, name->button});
     }
     return true;
 }
@@ -143,7 +150,12 @@ void run(const Options& options) {
         if (port == 0) {
             for (const Press& press : options.presses) {
                 const double now = console.seconds();
-                if (now >= press.at && now < press.at + 0.2) state.buttons |= press.button;
+                if (now < press.at || now >= press.until) continue;
+                state.buttons |= static_cast<std::uint16_t>(press.button);
+                if (press.button & 0x10000) state.stick_y = 100;
+                if (press.button & 0x20000) state.stick_y = -100;
+                if (press.button & 0x40000) state.stick_x = -100;
+                if (press.button & 0x80000) state.stick_x = 100;
             }
         }
         return state;
@@ -179,8 +191,8 @@ void run(const Options& options) {
         if (!options.shots.empty() && now >= next_shot && renderer.frames() > 0) {
             next_shot += options.every;
             const GxRenderer::Stats stats = renderer.stats();
-            std::printf("%.1f s: frame %llu, %zu draws, %zu triangles, %zu copies, %zu new textures\n",
-                        now, static_cast<unsigned long long>(renderer.frames()), stats.draws,
+            std::printf("%.1f s: frame %llu, %zu shapes in %zu draws, %zu triangles, %zu copies, %zu new textures\n",
+                        now, static_cast<unsigned long long>(renderer.frames()), stats.shapes, stats.draws,
                         stats.triangles, stats.copies, stats.textures);
             save_picture(renderer, options.shots + "/" + std::to_string(++shot) + ".bmp");
         }

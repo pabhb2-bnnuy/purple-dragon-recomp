@@ -10,11 +10,11 @@
 namespace ember {
 namespace {
 
-std::uint32_t bits(std::uint32_t value, unsigned at, unsigned count) {
+inline std::uint32_t bits(std::uint32_t value, unsigned at, unsigned count) {
     return value >> at & ((1u << count) - 1);
 }
 
-std::uint16_t load_be16(std::span<const std::uint8_t> b, std::size_t at) {
+inline std::uint16_t load_be16(std::span<const std::uint8_t> b, std::size_t at) {
     return static_cast<std::uint16_t>(b[at] << 8 | b[at + 1]);
 }
 
@@ -116,7 +116,9 @@ std::size_t source_size(unsigned source, std::size_t direct) {
 float GxState::xf_float(std::size_t at) const { return std::bit_cast<float>(xf[at]); }
 
 GxCommands::GxCommands(Memory memory, GxListener& listener)
-    : memory_(std::move(memory)), listener_(listener) {}
+    : memory_(std::move(memory)), listener_(listener) {
+    state_.bp[0xFE] = 0xFFFFFF;  // commands change every bit unless told otherwise
+}
 
 void GxCommands::write(std::uint32_t size, std::uint32_t value) {
     for (std::uint32_t i = 0; i < size; ++i) {
@@ -156,7 +158,7 @@ std::size_t GxCommands::step(std::span<const std::uint8_t> in) {
         const std::size_t count = load_be16(in, 1) + 1u, address = load_be16(in, 3);
         if (!complete(5 + count * 4)) return 0;
         for (std::size_t i = 0; i < count && address + i < state_.xf.size(); ++i) {
-            state_.xf[address + i] = load_be32(in, 5 + i * 4);
+            set_xf(address + i, load_be32(in, 5 + i * 4));
         }
         return 5 + count * 4;
     }
@@ -168,7 +170,7 @@ std::size_t GxCommands::step(std::span<const std::uint8_t> in) {
         const auto from =
             memory_(state_.cp[0xA0 + array] + load_be16(in, 1) * state_.cp[0xB0 + array]);
         for (std::size_t i = 0; i < count && from.size() >= i * 4 + 4; ++i) {
-            state_.xf[address + i] = load_be32(from, i * 4);
+            set_xf(address + i, load_be32(from, i * 4));
         }
         return 5;
     }
@@ -195,6 +197,12 @@ std::size_t GxCommands::step(std::span<const std::uint8_t> in) {
     throw std::runtime_error("unknown drawing command " + std::to_string(command));
 }
 
+void GxCommands::set_xf(std::size_t at, std::uint32_t value) {
+    if (state_.xf[at] == value) return;
+    state_.xf[at] = value;
+    ++(at < 0x600 ? state_.matrices_version : state_.transform_version);
+}
+
 void GxCommands::set_cp(std::uint8_t reg, std::uint32_t value) {
     // Only the high part of these numbers matters: 0x50 to 0x57 are the same register.
     if ((reg & 0xF0) == 0x50 || (reg & 0xF0) == 0x60) reg &= 0xF0;
@@ -209,7 +217,9 @@ void GxCommands::set_bp(std::uint32_t value) {
         value = (state_.bp[reg] & ~mask) | (value & mask);
         state_.bp[0xFE] = 0xFFFFFF;
     }
-    state_.bp[reg] = value & 0xFFFFFF;
+    value &= 0xFFFFFF;
+    if (state_.bp[reg] != value || (reg >= 0xE0 && reg < 0xE8)) ++state_.pixels_version;
+    state_.bp[reg] = value;
     if (reg >= 0xE0 && reg < 0xE8) {
         const auto wide = [&](unsigned at) {  // 11 bits, with sign
             return static_cast<std::int32_t>(value << (21 - at)) >> 21;
@@ -245,7 +255,13 @@ void GxCommands::read_vertices(std::uint8_t command, std::span<const std::uint8_
     const Layout l = read_layout(state_, command & 7);
     static constexpr std::array<std::uint8_t, 64> kNoData{};
     std::array<std::span<const std::uint8_t>, 12> arrays;
-    for (std::size_t i = 0; i < arrays.size(); ++i) arrays[i] = memory_(state_.cp[0xA0 + i]);
+    const auto find_array = [&](unsigned source, std::size_t i) {
+        if (source >= Index8) arrays[i] = memory_(state_.cp[0xA0 + i]);
+    };
+    find_array(l.position, 0);
+    find_array(l.normal, 1);
+    for (std::size_t i = 0; i < 2; ++i) find_array(l.colour[i], 2 + i);
+    for (std::size_t i = 0; i < 8; ++i) find_array(l.uv[i], 4 + i);
 
     std::size_t at = 0;
     // The bytes of the next attribute, wherever they are.
@@ -261,8 +277,11 @@ void GxCommands::read_vertices(std::uint8_t command, std::span<const std::uint8_
         return arrays[array].subspan(offset, size);
     };
 
-    GxDraw draw;
-    draw.vertices.resize(count);
+    GxDraw& draw = draw_;
+    draw.shape = GxShape::Triangles;
+    draw.vertices.assign(count, {});
+    draw.indices.clear();
+    draw.opaque_colours = true;
     std::array<std::uint8_t, 9> usual{};
     usual[0] = static_cast<std::uint8_t>(bits(state_.cp[0x30], 0, 6));
     for (unsigned i = 0; i < 4; ++i) {
@@ -295,6 +314,7 @@ void GxCommands::read_vertices(std::uint8_t command, std::span<const std::uint8_
             if (l.colour[i]) {
                 v.colour[i] = read_colour(next(l.colour[i], 2 + i, kColourSize[l.colour_type[i]]),
                                           l.colour_type[i]);
+                draw.opaque_colours &= v.colour[i][3] == 255;
             }
         }
         for (unsigned i = 0; i < 8; ++i) {
@@ -337,7 +357,7 @@ void GxCommands::read_vertices(std::uint8_t command, std::span<const std::uint8_
     default:  // points, which the game does not use for anything we know of
         break;
     }
-    if (!draw.indices.empty()) listener_.draw(state_, std::move(draw));
+    if (!draw.indices.empty()) listener_.draw(state_, draw);
 }
 
 }  // namespace ember

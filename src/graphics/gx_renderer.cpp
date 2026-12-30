@@ -46,7 +46,7 @@ void check(bool ok, const char* what) {
     if (!ok) throw std::runtime_error(std::string(what) + ": " + SDL_GetError());
 }
 
-std::uint32_t bits(std::uint32_t value, unsigned at, unsigned count) {
+inline std::uint32_t bits(std::uint32_t value, unsigned at, unsigned count) {
     return value >> at & ((1u << count) - 1);
 }
 float to_float(std::uint32_t value) { return std::bit_cast<float>(value); }
@@ -76,11 +76,9 @@ Float4 unpack_colour(std::uint32_t c) {
 struct Matrices {
     std::array<std::uint32_t, 256> positions, finals;  // floats, copied as they are
     std::array<Float4, 32> normals;
-    bool operator==(const Matrices&) const = default;
 };
 struct Light {
     Float4 colour, angle, distance, position, direction;
-    bool operator==(const Light&) const = default;
 };
 struct Transform {
     std::array<Light, 8> lights;
@@ -89,11 +87,9 @@ struct Transform {
     Uint4 channels;
     std::array<Uint4, 8> texgen;
     std::uint32_t colour_count, texgen_count, use_finals, padding;
-    bool operator==(const Transform&) const = default;
 };
 struct Stage {
     std::uint32_t colour, alpha, order, constants;
-    bool operator==(const Stage&) const = default;
 };
 struct Pixels {
     std::array<Stage, 16> stages;
@@ -106,7 +102,6 @@ struct Pixels {
     std::uint32_t has_alpha;
     std::int32_t fixed_alpha;
     std::uint32_t logic_operation, padding[3];
-    bool operator==(const Pixels&) const = default;
 };
 
 struct PipelineKey {
@@ -123,7 +118,6 @@ struct Item {
     SDL_GPUGraphicsPipeline* pipeline = nullptr;
     bool logic = false;
     Uint32 first_index = 0, index_count = 0;
-    Sint32 first_vertex = 0;
     std::size_t matrices = 0, transform = 0, pixels = 0;
     std::array<SDL_GPUTextureSamplerBinding, kTextureCount> textures{};
     SDL_GPUViewport viewport{};
@@ -135,10 +129,47 @@ struct Item {
     float depth = 1;
 };
 
-template <typename T>
-std::size_t remember(std::vector<T>& list, const T& value) {
-    if (list.empty() || !(list.back() == value)) list.push_back(value);
-    return list.size() - 1;
+// The alpha that the colour stages give, if it is the same everywhere: the shader's sums, done with
+// what is known beforehand. -1 if it is not known. `textures` has a bit for each opaque one.
+int known_alpha(const Pixels& p, int vertex_alpha, std::uint32_t textures) {
+    std::array<int, 4> registers;
+    for (std::size_t i = 0; i < 4; ++i) registers[i] = p.registers[i][3];
+    const auto swaps_alpha = [&](std::uint32_t order) { return (p.swaps[order] >> 6 & 3) != 3; };
+    int result = -1;
+    for (std::uint32_t i = 0; i < p.stage_count; ++i) {
+        const Stage& stage = p.stages[i];
+        const std::uint32_t s = stage.alpha;
+        const auto input = [&](std::uint32_t choice) {
+            if (choice < 4) return registers[choice];
+            if (choice == 4) {
+                const bool opaque = !(stage.order & 64) || (textures >> (stage.order & 7) & 1);
+                return opaque && !swaps_alpha(s >> 2 & 3) ? 255 : -1;
+            }
+            if (choice == 5) return bits(stage.order, 7, 3) == 0 && !swaps_alpha(s & 3) ? vertex_alpha : -1;
+            if (choice == 6) {
+                const std::uint32_t c = bits(stage.constants, 5, 5);
+                if (c < 8) return (255 * (8 - static_cast<int>(c)) + 4) / 8;
+                return c < 16 ? 0 : p.constants[c & 3][(c >> 2) - 4];
+            }
+            return 0;
+        };
+        const std::uint32_t scale = bits(s, 20, 2), bias = bits(s, 16, 2);
+        const int a = input(bits(s, 13, 3)), b = input(bits(s, 10, 3));
+        const int c = input(bits(s, 7, 3)), d = input(bits(s, 4, 3));
+        result = -1;
+        if (bias != 3 && a >= 0 && b >= 0 && c >= 0 && d >= 0) {
+            const int offset = bias == 1 ? 128 : bias == 2 ? -128 : 0;
+            const int shift = scale == 3 ? 0 : static_cast<int>(scale);
+            const bool subtract = bits(s, 18, 1) != 0;
+            int between = ((a & 255) << 8) + ((b & 255) - (a & 255)) * ((c & 255) + ((c & 255) >> 7));
+            between = ((between << shift) + (subtract ? 127 : 128)) >> 8;
+            result = ((d + offset) << shift) + (subtract ? -between : between);
+            if (scale == 3) result >>= 1;
+            result = bits(s, 19, 1) ? std::clamp(result, 0, 255) : -1;
+        }
+        registers[bits(s, 22, 2)] = result;
+    }
+    return result;
 }
 
 }  // namespace
@@ -172,6 +203,7 @@ struct GxRenderer::Impl {
         std::uint64_t hash = 0;
         std::uint64_t checked = 0;  // when we last looked whether the memory changed
         std::uint64_t used = 0;
+        bool opaque = false;
     };
     std::map<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>, CachedTexture> textures;
     struct CopiedTexture {
@@ -186,12 +218,28 @@ struct GxRenderer::Impl {
 
     // No longer needed, but the items of this frame may still use them.
     std::vector<SDL_GPUTexture*> discarded;
+    // Textures to copy to, by size. The game copies parts of different sizes to the same place many
+    // times in a frame, and making a texture is slow.
+    struct Target {
+        SDL_GPUTexture* texture;
+        std::uint64_t used;
+    };
+    std::multimap<std::pair<Uint32, Uint32>, Target> spare_targets, used_targets;
     std::vector<Item> items;
     std::vector<GxVertex> vertices;
     std::vector<std::uint32_t> indices;
     std::vector<Matrices> matrices;
     std::vector<Transform> transforms;
     std::vector<Pixels> pixels;
+    // What the last shape needed, to use it again while the game changes nothing.
+    std::uint32_t matrices_version = 0, transform_version = 0;
+    struct {
+        std::uint32_t pixels_version = 0, transform_version = 0;
+        GxShape shape = GxShape::Triangles;
+        bool opaque_colours = false;
+        std::vector<Item> items;  // with everything but the shape itself; empty if it is not seen
+    } prepared;
+    bool joinable = false;  // whether more shapes can be added to the last item
     SDL_GPUBuffer *vertex_buffer = nullptr, *index_buffer = nullptr;
     SDL_GPUTransferBuffer* staging = nullptr;
     std::size_t vertex_room = 0, index_room = 0, staging_room = 0;
@@ -204,6 +252,9 @@ struct GxRenderer::Impl {
         for (auto& [key, cached] : textures) SDL_ReleaseGPUTexture(device, cached.texture);
         for (auto& [address, copied] : copies) SDL_ReleaseGPUTexture(device, copied.texture);
         for (SDL_GPUTexture* t : discarded) SDL_ReleaseGPUTexture(device, t);
+        for (auto* targets : {&spare_targets, &used_targets}) {
+            for (auto& [size, target] : *targets) SDL_ReleaseGPUTexture(device, target.texture);
+        }
         for (SDL_GPUTexture* t : {canvas, canvas_depth, canvas_copy, white, shown}) SDL_ReleaseGPUTexture(device, t);
         for (auto& [key, p] : pipelines) SDL_ReleaseGPUGraphicsPipeline(device, p);
         for (auto& [key, p] : fills) SDL_ReleaseGPUGraphicsPipeline(device, p);
@@ -447,6 +498,7 @@ struct GxRenderer::Impl {
     struct Bound {
         SDL_GPUTexture* texture;
         std::uint32_t width, height;
+        bool opaque = false;
     };
 
     Bound texture_for(const GxState& state, std::uint32_t map) {
@@ -463,7 +515,7 @@ struct GxRenderer::Impl {
                 // If the game has written something else there since, the copy is gone.
                 copied.checked = moment;
                 if (hash_bytes(from.first(std::min(copied.size, from.size()))) != copied.hash) {
-                    discarded.push_back(copied.texture);
+                    used_targets.insert({{copied.width, copied.height}, {copied.texture, frames}});
                     copies.erase(it);
                 }
             }
@@ -480,10 +532,10 @@ struct GxRenderer::Impl {
         const bool mipmaps = bits(mode, 5, 2) != 0;
         CachedTexture& cached = textures[{address, size, mipmaps}];
         cached.used = frames;
-        if (cached.checked == moment) return {cached.texture, w, h};
+        if (cached.checked == moment) return {cached.texture, w, h, cached.opaque};
         cached.checked = moment;
         const std::uint64_t hash = hash_bytes(from.first(bytes));
-        if (cached.texture && hash == cached.hash) return {cached.texture, w, h};
+        if (cached.texture && hash == cached.hash) return {cached.texture, w, h, cached.opaque};
 
         cached.hash = hash;
         discarded.push_back(cached.texture);
@@ -491,9 +543,14 @@ struct GxRenderer::Impl {
         while (mipmaps && std::max(w, h) >> levels) ++levels;
         cached.texture = create_texture(
             kColourFormat, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, w, h, levels);
-        upload_texture(cached.texture, decode_pixels(format, w, h, from), levels > 1);
+        const Image image = decode_pixels(format, w, h, from);
+        cached.opaque = true;
+        for (std::size_t i = 3; i < image.rgba.size() && cached.opaque; i += 4) {
+            cached.opaque = image.rgba[i] == 255;
+        }
+        upload_texture(cached.texture, image, levels > 1);
         ++current.textures;
-        return {cached.texture, w, h};
+        return {cached.texture, w, h, cached.opaque};
     }
 
     static Matrices read_matrices(const GxState& state) {
@@ -578,26 +635,41 @@ struct GxRenderer::Impl {
         return p;
     }
 
-    void add_draw(const GxState& state, GxDraw&& draw) {
+    // The alpha of the vertices once lit, or -1.
+    static int lit_alpha(const Transform& t, bool opaque_colours) {
+        const std::uint32_t settings = t.channels[2];
+        const int vertex = opaque_colours ? 255 : -1;
+        if (t.colour_count == 0) return vertex;
+        const float surface = settings & 1 ? static_cast<float>(vertex) : t.material[0][3] * 255;
+        if (!(settings & 2)) return static_cast<int>(std::lround(surface));
+        if ((settings >> 2 & 15) || (settings >> 11 & 15)) return -1;  // depends on the lights
+        const float light = settings & 64 ? static_cast<float>(vertex) / 255 : t.ambient[0][3];
+        return surface < 0 || light < 0 ? -1 : static_cast<int>(std::lround(surface * light));
+    }
+
+    // Works out everything about how to draw with the current settings.
+    void prepare(const GxState& state, GxShape shape, bool opaque_colours) {
+        prepared.pixels_version = state.pixels_version;
+        prepared.transform_version = state.transform_version;
+        prepared.shape = shape;
+        prepared.opaque_colours = opaque_colours;
+        prepared.items.clear();
+
         const std::uint32_t cull = bits(state.bp[0], 14, 2);
         if (cull == 3) return;
         Item item;
         const bool has_alpha = bits(state.bp[0x43], 0, 3) == 1;
-        PipelineKey key{state.bp[0x41] & 0xFF9, state.bp[0x40] & 0x1F, cull,
-                        draw.shape == GxShape::Lines, has_alpha};
+        PipelineKey key{state.bp[0x41] & 0xFF9, state.bp[0x40] & 0x1F, cull, shape == GxShape::Lines,
+                        has_alpha};
+        if ((key.blend & 0x18) == 0 && (key.depth & 17) != 17) return;  // changes nothing
         const std::uint32_t logic_operation = bits(state.bp[0x41], 12, 4);
         if (!(key.blend & 1) && bits(state.bp[0x41], 1, 1) && logic_operation != 3) {
             key.logic = item.logic = true;
         }
-        if ((key.blend & 0x18) == 0 && (key.depth & 17) != 17) return;  // changes nothing
-        // Sometimes one alpha is used to mix the colours and another, always the same, is kept.
-        // Graphics cards can, but not SDL_GPU: a second drawing writes the one that is kept.
-        const bool blends = (key.blend & 0x801) != 0;
-        const bool second_alpha = has_alpha && bits(state.bp[0x42], 8, 1) && (key.blend & 16) && blends;
-        if (second_alpha) key.blend &= ~16u;
-        item.pipeline = pipeline_for(key);
 
         Pixels p = read_pixels(state);
+        p.logic_operation = logic_operation;
+        std::uint32_t opaque_textures = 0;
         for (auto& binding : item.textures) binding = {white, plain_sampler};
         for (std::uint32_t i = 0; i < p.stage_count; ++i) {
             if (!(p.stages[i].order & 64)) continue;
@@ -605,6 +677,7 @@ struct GxRenderer::Impl {
             const std::uint32_t reg = map < 4 ? map : 0x20 + map - 4;
             const Bound bound = texture_for(state, map);
             const std::uint32_t mode = state.bp[0x80 + reg];
+            if (bound.opaque) opaque_textures |= 1u << map;
             item.textures[map] = {bound.texture, sampler_for(mode)};
             // Coordinates are multiplied by one size and then divided by the texture's own.
             const auto stretch = [&](std::uint32_t set, std::uint32_t size) {
@@ -615,12 +688,20 @@ struct GxRenderer::Impl {
                              stretch(state.bp[0x31 + coordinate * 2], bound.height),
                              static_cast<float>(static_cast<std::int8_t>(bits(mode, 9, 8))) / 32, 0};
         }
-        item.matrices = remember(matrices, read_matrices(state));
-        item.transform = remember(transforms, read_transform(state));
-        p.logic_operation = logic_operation;
+
+        // Most of the world is mixed with what is behind by its alpha, and is opaque.
+        const int alpha = known_alpha(p, lit_alpha(transforms.back(), opaque_colours), opaque_textures);
+        if ((key.blend & 0xFE1) == 0x4A1 && alpha == 255) key.blend &= ~1u;
+        // Sometimes one alpha is used to mix the colours and another, always the same, is kept.
+        // Graphics cards can, but not SDL_GPU: a second drawing writes the one that is kept.
+        const bool blends = (key.blend & 0x801) != 0;
         const std::int32_t fixed_alpha = p.fixed_alpha;
+        const bool second = fixed_alpha >= 0 && (key.blend & 16) && blends;
+        if (second) key.blend &= ~16u;
         if (blends) p.fixed_alpha = -1;
-        item.pixels = remember(pixels, p);
+        item.pipeline = pipeline_for(key);
+        item.pixels = pixels.size();
+        pixels.push_back(p);
 
         // The chip counts from 342 pixels up and left of the corner.
         const float half_width = state.xf_float(0x101A), half_height = -state.xf_float(0x101B);
@@ -635,7 +716,8 @@ struct GxRenderer::Impl {
         // An offset of the whole picture, kept halved.
         const float offset_x = static_cast<float>(bits(state.bp[0x59], 0, 10)) * 2 - 342;
         const float offset_y = static_cast<float>(bits(state.bp[0x59], 10, 10)) * 2 - 342;
-        const float left = corner(state.bp[0x20], 12) - offset_x, top = corner(state.bp[0x20], 0) - offset_y;
+        const float left = corner(state.bp[0x20], 12) - offset_x;
+        const float top = corner(state.bp[0x20], 0) - offset_y;
         const float right = corner(state.bp[0x21], 12) + 1 - offset_x;
         const float bottom = corner(state.bp[0x21], 0) + 1 - offset_y;
         item.viewport.x -= offset_x;
@@ -643,22 +725,64 @@ struct GxRenderer::Impl {
         item.area = {left, top, right - left, bottom - top};
         if (item.viewport.w <= 0 || item.viewport.h <= 0 || right <= left || bottom <= top) return;
 
-        item.first_index = static_cast<Uint32>(indices.size());
-        item.index_count = static_cast<Uint32>(draw.indices.size());
-        item.first_vertex = static_cast<Sint32>(vertices.size());
-        vertices.insert(vertices.end(), draw.vertices.begin(), draw.vertices.end());
-        indices.insert(indices.end(), draw.indices.begin(), draw.indices.end());
-        ++current.draws;
-        current.triangles += draw.indices.size() / 3;
-        items.push_back(item);
-        if (second_alpha) {
+        prepared.items.push_back(item);
+        if (second) {
             key.blend = 16;
             if ((key.depth & 17) == 17) key.depth = 1 | 2 << 1;  // where the first one was drawn
             item.pipeline = pipeline_for(key);
             p.fixed_alpha = fixed_alpha;
-            item.pixels = remember(pixels, p);
-            items.push_back(item);
+            item.pixels = pixels.size();
+            pixels.push_back(p);
+            prepared.items.push_back(item);
         }
+    }
+
+    void add_draw(const GxState& state, const GxDraw& draw) {
+        ++current.shapes;
+        bool same = true;
+        if (matrices_version != state.matrices_version) {
+            matrices_version = state.matrices_version;
+            matrices.push_back(read_matrices(state));
+            same = false;
+        }
+        if (transform_version != state.transform_version) {
+            transform_version = state.transform_version;
+            transforms.push_back(read_transform(state));
+            same = false;
+        }
+        if (prepared.pixels_version != state.pixels_version ||
+            prepared.transform_version != state.transform_version || prepared.shape != draw.shape ||
+            prepared.opaque_colours != draw.opaque_colours) {
+            prepare(state, draw.shape, draw.opaque_colours);
+            same = false;
+        }
+        if (prepared.items.empty()) return;
+
+        const auto first_vertex = static_cast<std::uint32_t>(vertices.size());
+        const auto first_index = static_cast<Uint32>(indices.size());
+        const auto count = static_cast<Uint32>(draw.indices.size());
+        vertices.insert(vertices.end(), draw.vertices.begin(), draw.vertices.end());
+        for (const std::uint32_t index : draw.indices) indices.push_back(first_vertex + index);
+        current.triangles += draw.indices.size() / 3;
+        if (same && joinable && prepared.items.size() == 1) {
+            items.back().index_count += count;
+            return;
+        }
+        for (Item item : prepared.items) {
+            item.matrices = matrices.size() - 1;
+            item.transform = transforms.size() - 1;
+            item.first_index = first_index;
+            item.index_count = count;
+            items.push_back(item);
+            ++current.draws;
+        }
+        joinable = true;
+    }
+
+    // Settings are worked out again after this: textures may be others.
+    void forget_settings() {
+        matrices_version = transform_version = prepared.pixels_version = 0;
+        joinable = false;
     }
 
     // ---- Drawing the frame ----
@@ -823,7 +947,7 @@ struct GxRenderer::Impl {
             bound_matrices = item.matrices;
             bound_transform = item.transform;
             bound_pixels = item.pixels;
-            SDL_DrawGPUIndexedPrimitives(pass, item.index_count, 1, item.first_index, item.first_vertex, 0);
+            SDL_DrawGPUIndexedPrimitives(pass, item.index_count, 1, item.first_index, 0, 0);
         }
         end();
         items.clear();
@@ -835,6 +959,7 @@ struct GxRenderer::Impl {
     }
 
     void add_copy(const GxState& state) {
+        forget_settings();
         const std::uint32_t corner = state.bp[0x49], size = state.bp[0x4A], how = state.bp[0x52];
         Item item;
         item.kind = Item::Copy;
@@ -844,9 +969,14 @@ struct GxRenderer::Impl {
         const auto h = std::clamp(static_cast<Uint32>(std::lround(item.area[3] * scale)), 1u, kLargestSide);
         const auto prepare = [&](SDL_GPUTexture*& texture, Uint32& old_w, Uint32& old_h) {
             if (texture && old_w == w && old_h == h) return;
-            discarded.push_back(texture);
-            texture = create_texture(kColourFormat,
-                                     SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h);
+            if (texture) used_targets.insert({{old_w, old_h}, {texture, frames}});
+            if (const auto spare = spare_targets.find({w, h}); spare != spare_targets.end()) {
+                texture = spare->second.texture;
+                spare_targets.erase(spare);
+            } else {
+                texture = create_texture(
+                    kColourFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h);
+            }
             old_w = w;
             old_h = h;
         };
@@ -916,6 +1046,12 @@ struct GxRenderer::Impl {
         check(SDL_SubmitGPUCommandBuffer(commands), "The graphics card is not responding");
         for (SDL_GPUTexture* texture : discarded) SDL_ReleaseGPUTexture(device, texture);
         discarded.clear();
+        std::erase_if(spare_targets, [this](auto& entry) {
+            if (entry.second.used + 120 > frames) return false;
+            SDL_ReleaseGPUTexture(device, entry.second.texture);
+            return true;
+        });
+        spare_targets.merge(used_targets);
 
         ++frames;
         ++moment;
@@ -966,7 +1102,7 @@ GxRenderer::GxRenderer(SDL_Window* window, GxCommands::Memory memory) : impl_(st
 
 GxRenderer::~GxRenderer() = default;
 
-void GxRenderer::draw(const GxState& state, GxDraw&& draw) { impl_->add_draw(state, std::move(draw)); }
+void GxRenderer::draw(const GxState& state, const GxDraw& draw) { impl_->add_draw(state, draw); }
 void GxRenderer::copy(const GxState& state) { impl_->add_copy(state); }
 std::uint64_t GxRenderer::frames() const { return impl_->frames; }
 GxRenderer::Stats GxRenderer::stats() const { return impl_->last; }

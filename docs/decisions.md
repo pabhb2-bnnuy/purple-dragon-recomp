@@ -36,3 +36,17 @@ Improvements to the port stay open for everybody.
 ## 6. SDL_GPU for graphics
 It comes with SDL3, which we already use, and covers Direct3D 12, Vulkan and Metal with one set of
 code. We only build the Direct3D 12 shaders for now; Linux will need the Vulkan ones.
+
+## 7. Translate the game from the player's disc, then replace it
+**December 2026.** Phase 1 showed that the decompiled source is not ready to build on, and that the
+original program can be translated to C by machine. So the player gives the disc image, and their PC
+makes the game from it. Then we replace its functions with readable C++ one at a time, always with a
+game that works. [The comparison](feasibility.md#proposal).
+
+The price is that every player has to compile it, and that the translated part can never be shared.
+
+## 8. Replace the console's libraries, not its chips
+The game's code reaches the console through Nintendo's libraries, whose names we know. Replacing
+functions like "read from the disc" is far less work than imitating the disc drive, and it is what a
+port would have anyway. Graphics are the exception: the game writes some commands directly, so we read
+the chip's own command stream.

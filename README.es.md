@@ -12,14 +12,14 @@ Un experimento para crear un **port nativo a PC** de *The Legend of Spyro: A New
 > [AI.md](AI.md) explicamos cómo trabajamos, y el [diario](docs/devlog.md) recoge lo que sale bien
 > y lo que sale mal.
 
-> ### 🚧 Todavía no se puede jugar
-> De momento hay un visor que enseña los personajes y escenarios directamente desde tu disco, y las
-> primeras piezas del motor original funcionando en PC. Consulta
-> [qué hemos averiguado](docs/feasibility.md) y la [hoja de ruta](docs/roadmap.md).
+> ### 🚧 Está empezando
+> El juego original arranca en PC, y sus menús y el primer nivel funcionan, dibujados a la
+> resolución de tu pantalla. Todavía **no hay sonido, ni vídeos, ni se puede guardar**, y va a los
+> 30 FPS originales. Consulta la [hoja de ruta](docs/roadmap.md).
 
 ## Qué buscamos
 
-- **Que sea nativo.** El código del motor funcionando en PC, no un emulador.
+- **Que sea nativo.** Le das la imagen de tu disco y crea con ella un programa de PC. Sin emulador.
 - **Cualquier tasa de FPS, de verdad.** 180 FPS o más moviendo el propio reloj del juego, sin
   interpolar frames ni trucos de suavizado. [Cómo funciona](docs/timing.md).
 - **Opciones en el menú del propio juego.** Resolución, pantalla completa, VSync, límite de FPS,
@@ -34,20 +34,38 @@ texturas, sonidos o modelos, ni código de su ejecutable. Necesitas una imagen h
 copia de la **versión USA de GameCube** (`G6SE7D`), en `.ciso`, `.iso` o `.gcm`. Por favor, no la
 pidas ni compartas enlaces aquí.
 
-## Compilar
+## Crear el juego y jugar
 
-En Windows 10 u 11 necesitas [Git](https://git-scm.com), [CMake](https://cmake.org) 3.25 o
+En Windows 10 u 11 necesitas [Python](https://www.python.org) 3, [Git](https://git-scm.com), [CMake](https://cmake.org) 3.25 o
 posterior, [Ninja](https://ninja-build.org) y
 [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/) con las
-herramientas de C++. Después, en PowerShell:
+herramientas de C++.
+
+Después, **arrastra la imagen de tu disco sobre `play.cmd`**. Saca el programa de tu disco, lo
+traduce a C, lo compila para PC y lo abre. La primera vez tarda unos minutos y descarga SDL3.
+Luego basta con hacer doble clic en `play.cmd`. O, en PowerShell:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\build.ps1
+.\play.cmd "ruta\a\tu imagen.ciso"
 ```
 
-Esto configura, compila y pasa las pruebas. La primera vez descarga SDL3.
+Lo que crea a partir de tu disco se queda en `build`. Esa parte es del juego: por favor, no la
+compartas.
 
-## Probarlo
+| | Teclado | Mando (nombres de Xbox) |
+|---|---|---|
+| Moverse, cámara | `WASD`, flechas | Palancas |
+| A, B, X, Y | `Espacio`, `J`, `K`, `L` | A, X, B, Y |
+| L, R, Z | `Q`, `E`, `Mayús` | Gatillos (o LB), RB |
+| Start | `Intro` | Menú |
+| Cruceta | `1` izquierda, `2` derecha, `3` abajo, `4` arriba | Cruceta |
+
+`F11` o `Alt+Intro` activan la pantalla completa.
+
+## Herramientas
+
+Para compilar y pasar las pruebas sin una imagen, usa
+`powershell -ExecutionPolicy Bypass -File tools\build.ps1`.
 
 Comprueba tu imagen y mira qué hay dentro:
 
@@ -59,8 +77,8 @@ Comprueba tu imagen y mira qué hay dentro:
 Mira a Spyro, o cualquier otro de los 1.214 modelos:
 
 ```powershell
-.\build\release\src\app\emberwing.exe "ruta\a\tu imagen.ciso"
-.\build\release\src\app\emberwing.exe "ruta\a\tu imagen.ciso" --model A002_Sparx --limit 180
+.\build\release\tools\viewer\ember-viewer.exe "ruta\a\tu imagen.ciso"
+.\build\release\tools\viewer\ember-viewer.exe "ruta\a\tu imagen.ciso" --model A002_Sparx --limit 180
 ```
 
 Las flechas izquierda y derecha cambian de modelo, el ratón lo gira, su rueda acerca y aleja, y

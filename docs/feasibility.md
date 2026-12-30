@@ -1,7 +1,8 @@
 # Can it be done?
 
 **Yes, but not by porting the decompiled source by hand from the start.** This is what phase 1 found
-in December 2026.
+in December 2026. The [proposal](#proposal) was accepted, and phase 2 has since started the whole game
+this way.
 
 ## What works today
 
@@ -25,7 +26,7 @@ cannot build on it yet:
 The program has 14,133 functions and 869,153 instructions. The translator handles all but 105
 instructions, and those are in Nintendo's system library and debugger, which a port replaces anyway.
 
-`run_original` loads the program and checks some functions:
+`tests/test_original.cpp` loads the program and checks some functions:
 
 | Original function | Result |
 |---|---|
@@ -34,9 +35,9 @@ instructions, and those are in Nintendo's system library and debugger, which a p
 | Matrix product, which uses the console's special instructions | Same as ours, to 0.0000005 |
 | Frame clock, with an even clock of our own | [The numbers we expected](timing.md#the-problem) |
 
-**What this does not show:** the game has not started yet. We ran a handful of functions, not the
+**What this did not show:** at that point the game had not started. We ran a handful of functions, not the
 whole. Square roots use an exact result where the console gives an estimate, and that difference is
-not measured. Interrupts and threads are not dealt with.
+not measured. Interrupts and threads were not dealt with.
 
 ## What is left to replace
 
@@ -65,13 +66,10 @@ disc, until it has all been replaced. That needs to be made easy.
 
 ## Try it
 
-With `spyro06.elf` taken from your own disc, from a *x64 Native Tools* prompt, and Python 3 installed:
+Build with your disc image, and the tests include these functions:
 
-```bat
-build\release\tools\extract\ember-extract.exe extract "path\to\your image.ciso" extracted "*.elf"
-cmake -S tools/recompile -B build/recompile -G Ninja -DCMAKE_BUILD_TYPE=Release -DEMBER_ELF="path\to\spyro06.elf"
-cmake --build build/recompile
-build\recompile\run_original.exe "path\to\spyro06.elf"
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Disc "path\to\your image.ciso"
 ```
 
 Everything it generates stays in `build`, which Git ignores.

@@ -65,7 +65,7 @@ Console::Console(const std::filesystem::path& disc_image)
     install_pads(*this);
 
     threads_->interrupts = [this] { check_interrupts(); };
-    threads_->idle = [] { std::this_thread::sleep_for(std::chrono::microseconds(500)); };
+    threads_->idle = [this] { wait_for_retrace(); };
     interrupt_cpu_ = cpu;
 }
 
@@ -99,6 +99,21 @@ void Console::interrupt(std::uint32_t function, std::initializer_list<std::uint3
 
 void Console::message(const std::string& text) {
     if (on_message) on_message(text);
+}
+
+void Console::wait_for_retrace() const {
+    // Everything happens in this thread, so nothing can wake the game before then. Windows may
+    // wake us more than a millisecond late, so the end of the wait is spent looking at the clock.
+    using namespace std::chrono_literals;
+    for (std::uint64_t now = ticks(); now < next_retrace_; now = ticks()) {
+        const std::chrono::duration<double> left(static_cast<double>(next_retrace_ - now) /
+                                                 (static_cast<double>(kTicksPerSecond) * speed));
+        if (left > 2ms) {
+            std::this_thread::sleep_for(1ms);
+        } else {
+            std::this_thread::yield();
+        }
+    }
 }
 
 void Console::check_interrupts() {

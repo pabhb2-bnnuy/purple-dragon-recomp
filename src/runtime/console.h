@@ -68,6 +68,7 @@ public:
 
 private:
     void check_interrupts();
+    void wait_for_retrace() const;
 
     GameCubeDisc disc_;
     std::unique_ptr<Machine> machine_;

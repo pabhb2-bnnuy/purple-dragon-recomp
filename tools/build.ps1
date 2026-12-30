@@ -1,7 +1,13 @@
 # Configures, builds and tests from any PowerShell window: finds Visual Studio by itself.
 #   ./tools/build.ps1            release build
 #   ./tools/build.ps1 debug      debug build
-param([ValidateSet('release', 'debug')][string]$Preset = 'release')
+#   -Disc <image>                also makes the game, from your disc image; remembered next time
+#   -NoTests                     does not run the tests
+param(
+    [ValidateSet('release', 'debug')][string]$Preset = 'release',
+    [string]$Disc,
+    [switch]$NoTests
+)
 $ErrorActionPreference = 'Stop'
 
 # Pick up tools installed after this window was opened.
@@ -23,10 +29,14 @@ if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
     }
 }
 
+$configure = @('cmake', '--preset', $Preset)
+if ($Disc) { $configure += "-DEMBER_DISC=$((Resolve-Path -LiteralPath $Disc).Path.Replace('\', '/'))" }
+$steps = @($configure, @('cmake', '--build', '--preset', $Preset))
+if (-not $NoTests) { $steps += , @('ctest', '--preset', $Preset) }
+
 Push-Location (Split-Path $PSScriptRoot)
 try {
-    foreach ($step in @(@('cmake', '--preset', $Preset), @('cmake', '--build', '--preset', $Preset),
-            @('ctest', '--preset', $Preset))) {
+    foreach ($step in $steps) {
         & $step[0] $step[1..($step.Count - 1)]
         if ($LASTEXITCODE -ne 0) { throw "$($step -join ' ') failed" }
     }
