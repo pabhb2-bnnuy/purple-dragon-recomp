@@ -74,7 +74,9 @@ translating the original first.
 
 **Learned:** when several guesses fail, stop guessing and cut the problem in half.
 
-**Not checked:** nobody has compared this with a real console. In one place Spyro sinks into the plants
-at the side of the path, and we do not know whether the original does that too.
+**Checked by the person:** Spyro sinks into the plants at the side of the path. The AI could not tell
+whether that was a bug in the port. It is not: they are decoration, with no collision.
+
+**Not checked:** nobody has compared the picture side by side with a real console.
 
 **Next:** sound, saved games and the first level from start to end.
