@@ -162,12 +162,12 @@ void GxSender::draw_and_show() {
     send_time_ = send_time_ + static_cast<double>(SDL_GetTicksNS() - acquired + drawn - start) / 1e9;
 }
 
-SDL_Rect GxSender::in_pixels(const std::array<float, 4>& area) const {
+SDL_Rect GxSender::in_pixels(const std::array<float, 4>& area, Uint32 height) const {
     const Canvas& canvas = frame_.canvas;
     const float left = std::clamp(area[0] * canvas.scale.x, 0.0f, static_cast<float>(canvas.width));
-    const float top = std::clamp(area[1] * canvas.scale.y, 0.0f, static_cast<float>(canvas.height));
+    const float top = std::clamp(area[1] * canvas.scale.y, 0.0f, static_cast<float>(height));
     const float right = std::clamp((area[0] + area[2]) * canvas.scale.x, left, static_cast<float>(canvas.width));
-    const float bottom = std::clamp((area[1] + area[3]) * canvas.scale.y, top, static_cast<float>(canvas.height));
+    const float bottom = std::clamp((area[1] + area[3]) * canvas.scale.y, top, static_cast<float>(height));
     const int x = static_cast<int>(std::lround(left)), y = static_cast<int>(std::lround(top));
     return {x, y, static_cast<int>(std::lround(right)) - x, static_cast<int>(std::lround(bottom)) - y};
 }
@@ -305,32 +305,50 @@ void GxSender::upload_shapes(SDL_GPUCommandBuffer* commands) {
     SDL_EndGPUCopyPass(pass);
 }
 
-bool GxSender::reads_flat(std::size_t next) const {
-    for (const Item& item : std::span(frame_.items).subspan(next)) {
-        if (item.kind == Item::Join || item.below) continue;
-        return item.kind == Item::Copy || item.logic;
+// The surface that is not the one below, with a single colour for each pixel. If there are several,
+// they have to be joined first, and that can go straight to the texture that needs it.
+SDL_GPUTexture* GxSender::make_flat(SDL_GPUCommandBuffer* commands, SDL_GPUTexture* wanted) {
+    const Canvas& canvas = frame_.canvas;
+    if (flat_) return flat_;
+    if (canvas.samples == 1 && !wanted) return canvas.picture.colour;
+    flat_ = wanted ? wanted : canvas.flat;
+    if (canvas.samples > 1) {
+        draw_on(commands, false, 0, 0, flat_);
+    } else {
+        copy_picture(commands, copy_pipeline_, canvas.picture.colour, {0, 0, 1, 1}, flat_, 0, nullptr);
     }
-    return false;
+    return flat_;
+}
+
+void GxSender::copy(SDL_GPUCommandBuffer* commands, const Item& item) {
+    const Canvas& canvas = frame_.canvas;
+    const float rows = item.below ? kCanvasHeight : canvas.rows;
+    const Float4 part{item.area[0] / kCanvasWidth, item.area[1] / rows, item.area[2] / kCanvasWidth,
+                      item.area[3] / rows};
+    if (item.below) {
+        if (flat_ == item.target) flat_ = nullptr;
+        copy_picture(commands, copy_pipeline_, canvas.below.colour, part, item.target, item.channels, nullptr);
+        return;
+    }
+    // Nobody looks at the alpha of what goes to the screen.
+    const bool all = part == Float4{0, 0, 1, 1} && (item.channels == 0 || item.to_screen);
+    if (flat_ == item.target && !all) flat_ = nullptr;
+    SDL_GPUTexture* const from = make_flat(commands, all && canvas.samples > 1 ? item.target : nullptr);
+    if (from == item.target) return;
+    copy_picture(commands, copy_pipeline_, from, part, item.target, item.channels, nullptr);
 }
 
 void GxSender::draw_items(SDL_GPUCommandBuffer* commands) {
     upload_shapes(commands);
     given_ = {};
     given_pixels_ = {};
-    const Canvas& canvas = frame_.canvas;
+    flat_ = nullptr;
     const std::vector<Item>& items = frame_.items;
-    const bool several = canvas.samples > 1;
     if (std::exchange(frame_.canvas_is_new, false)) {
-        draw_on(commands, false, 0, 0, false, true);
-        draw_on(commands, true, 0, 0, false, true);
+        const Float4 black{0, 0, 0, 1};
+        draw_on(commands, false, 0, 0, nullptr, &black);
+        draw_on(commands, true, 0, 0, nullptr, &black);
     }
-    bool flat = false;  // whether `flat` is like the picture
-    const auto make_flat = [&] {
-        if (flat) return;
-        if (several) draw_on(commands, false, 0, 0, true);
-        else copy_picture(commands, copy_pipeline_, canvas.picture.colour, {0, 0, 1, 1}, canvas.flat, 0, nullptr);
-        flat = true;
-    };
     for (std::size_t i = 0; i < items.size();) {
         const Item& item = items[i];
         if (item.kind == Item::Join) {
@@ -342,31 +360,31 @@ void GxSender::draw_items(SDL_GPUCommandBuffer* commands) {
             continue;
         }
         if (item.kind == Item::Copy) {
-            if (several && !item.below) make_flat();
-            const Float4 part{item.area[0] / kCanvasWidth, item.area[1] / kCanvasHeight,
-                              item.area[2] / kCanvasWidth, item.area[3] / kCanvasHeight};
-            copy_picture(commands, copy_pipeline_,
-                         item.below ? canvas.below.colour : several ? canvas.flat : canvas.picture.colour, part,
-                         item.target, item.channels, nullptr);
+            copy(commands, item);
             ++i;
             continue;
         }
-        if (item.logic) make_flat();
+        if (item.logic) make_flat(commands, frame_.canvas.flat);
         // Everything that can be drawn without stopping. The surfaces have nothing to do with each
         // other, so first all that goes on one and then on the other.
         std::size_t last = i + 1;
-        const auto stops = [](const Item& next) { return next.kind == Item::Join || next.kind == Item::Copy || next.logic; };
-        while (last < items.size() && !stops(items[last])) ++last;
-        const auto uses = [&](bool below) {
-            return std::any_of(items.begin() + static_cast<std::ptrdiff_t>(i),
-                               items.begin() + static_cast<std::ptrdiff_t>(last),
-                               [&](const Item& other) { return other.below == below; });
+        const auto stops = [](const Item& next) {
+            return next.kind == Item::Join || next.kind == Item::Copy || next.logic;
         };
-        if (uses(false)) {
-            flat = several && reads_flat(last);
-            draw_on(commands, false, i, last, flat);
+        while (last < items.size() && !stops(items[last])) ++last;
+        for (const bool below : {false, true}) {
+            std::size_t first = last;
+            for (std::size_t n = last; n-- > i;) {
+                if (items[n].below != below || items[n].kind == Item::Nothing) continue;
+                first = n;
+                if (items[n].everything) break;  // what was before it cannot be seen
+            }
+            if (first == last) continue;
+            const bool clear = items[first].everything;
+            draw_on(commands, below, clear ? first + 1 : first, last, nullptr, clear ? &items[first].colour : nullptr,
+                    items[first].depth);
+            if (!below) flat_ = nullptr;
         }
-        if (uses(true)) draw_on(commands, true, i, last, false);
         i = last;
     }
     frame_.items.clear();
@@ -378,8 +396,8 @@ void GxSender::draw_items(SDL_GPUCommandBuffer* commands) {
 }
 
 void GxSender::fill(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, const Item& item) {
-    const SDL_GPUViewport all{0, 0, static_cast<float>(frame_.canvas.width),
-                              static_cast<float>(frame_.canvas.height), 0, 1};
+    const Uint32 height = item.below ? frame_.canvas.below_height : frame_.canvas.height;
+    const SDL_GPUViewport all{0, 0, static_cast<float>(frame_.canvas.width), static_cast<float>(height), 0, 1};
     SDL_SetGPUViewport(pass, &all);
     SDL_BindGPUGraphicsPipeline(pass, item.pipeline);
     const struct { Float4 source; float depth; } vertex{{}, item.depth};
@@ -391,17 +409,18 @@ void GxSender::fill(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, con
 }
 
 void GxSender::draw_on(SDL_GPUCommandBuffer* commands, bool below, std::size_t first, std::size_t last,
-                       bool keep_flat, bool clear) {
+                       SDL_GPUTexture* joined, const Float4* clear, float clear_depth) {
     const Canvas& canvas = frame_.canvas;
     const Surface& surface = below ? canvas.below : canvas.picture;
     SDL_GPUColorTargetInfo colour{};
     colour.texture = surface.colour;
     colour.load_op = clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
-    colour.store_op = keep_flat ? SDL_GPU_STOREOP_RESOLVE_AND_STORE : SDL_GPU_STOREOP_STORE;
-    colour.resolve_texture = keep_flat ? canvas.flat : nullptr;
+    if (clear) colour.clear_color = {(*clear)[0], (*clear)[1], (*clear)[2], (*clear)[3]};
+    colour.store_op = joined ? SDL_GPU_STOREOP_RESOLVE_AND_STORE : SDL_GPU_STOREOP_STORE;
+    colour.resolve_texture = joined;
     SDL_GPUDepthStencilTargetInfo depth{};
     depth.texture = surface.depth;
-    depth.clear_depth = 1;
+    depth.clear_depth = clear_depth;
     depth.load_op = clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
     depth.store_op = SDL_GPU_STOREOP_STORE;
     SDL_GPURenderPass* const pass = SDL_BeginGPURenderPass(commands, &colour, 1, &depth);
@@ -414,8 +433,8 @@ void GxSender::draw_on(SDL_GPUCommandBuffer* commands, bool below, std::size_t f
     std::optional<GxVertices> bound_vertices;
     for (std::size_t i = first; i < last; ++i) {
         const Item& item = frame_.items[i];
-        if (item.below != below) continue;
-        const SDL_Rect area = in_pixels(item.area);
+        if (item.below != below || item.kind == Item::Nothing) continue;
+        const SDL_Rect area = in_pixels(item.area, below ? canvas.below_height : canvas.height);
         if (area.w <= 0 || area.h <= 0) continue;
         if (!SDL_RectsEqual(&area, &bound_area)) SDL_SetGPUScissor(pass, &area);
         bound_area = area;
@@ -452,7 +471,7 @@ void GxSender::draw_on(SDL_GPUCommandBuffer* commands, bool below, std::size_t f
         if (item.logic || !bound_textures ||
             !std::ranges::equal(item.textures, bound_textures->textures, same_texture)) {
             auto bindings = item.textures;
-            if (item.logic) bindings[7] = {canvas.flat, sampler_};
+            if (item.logic) bindings[7] = {flat_, sampler_};
             SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), kTextureCount);
             bound_textures = item.logic ? nullptr : &item;
         }

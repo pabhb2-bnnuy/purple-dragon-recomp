@@ -64,10 +64,10 @@ struct Block {
 // Something to do for a frame. They are collected first, so that all the vertices can be sent to
 // the graphics card at once, and then done in order.
 struct Item {
-    enum Kind { Draw, Copy, Fill, Join } kind = Draw;
+    enum Kind { Draw, Copy, Fill, Join, Nothing } kind = Draw;
     // Draw
     SDL_GPUGraphicsPipeline* pipeline = nullptr;
-    bool logic = false;
+    bool logic = false;  // needs to know what is behind
     GxVertices vertices = GxVertices::Plain;
     bool below = false;  // Draw, Copy and Fill: on the surface below the picture
     Uint32 first_index = 0, index_count = 0;
@@ -78,8 +78,10 @@ struct Item {
     // Copy and Fill
     SDL_GPUTexture* target = nullptr;
     std::uint32_t channels = 0;
+    bool to_screen = false;
     Float4 colour{};
     float depth = 1;
+    bool everything = false;  // it writes the whole surface, with all its channels and depth
     // Join
     struct Part {
         SDL_GPUTexture* texture = nullptr;
@@ -101,8 +103,8 @@ struct Surface {
 struct Canvas {
     Surface picture;
     // How many places of each pixel the picture has. If there are several, it cannot be read, and
-    // `flat` gets the average of each pixel first. If not, `flat` is a copy of the picture, for
-    // drawings that need to know what is behind them.
+    // `flat` or whatever it is copied to gets the average of each pixel. If not, `flat` is a copy of
+    // the picture, for drawings that need to know what is behind them.
     std::uint32_t samples = 1;
     SDL_GPUTexture* flat = nullptr;
     // The game uses the rows under the picture to prepare effects, with many small copies. Here
@@ -111,7 +113,8 @@ struct Canvas {
     // console, and its last row would get into the effects.
     Surface below;
     Scale scale;
-    Uint32 width = 0, height = 0;
+    float rows = kPictureHeight;  // of the picture, in the game's pixels. The surface below has them all
+    Uint32 width = 0, height = 0, below_height = 0;
 };
 
 // A texture to fill before drawing.

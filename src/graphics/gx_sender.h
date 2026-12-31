@@ -39,20 +39,21 @@ private:
     void get_ready();
     void draw_and_show();
     void draw_items(SDL_GPUCommandBuffer* commands);
-    // Those from `first` to `last` that go on this surface. `keep_flat` updates the canvas's
-    // `flat` afterwards; `clear` empties the surface before.
-    void draw_on(SDL_GPUCommandBuffer* commands, bool below, std::size_t first, std::size_t last, bool keep_flat,
-                 bool clear = false);
+    void copy(SDL_GPUCommandBuffer* commands, const Item& item);
+    // Returns the picture with one colour for each pixel. If it has to be made, it goes to `wanted`.
+    SDL_GPUTexture* make_flat(SDL_GPUCommandBuffer* commands, SDL_GPUTexture* wanted);
+    // Those from `first` to `last` that go on this surface. `joined` gets the picture afterwards, with
+    // the samples of each pixel in one; `clear` is a colour to start from, instead of what there is.
+    void draw_on(SDL_GPUCommandBuffer* commands, bool below, std::size_t first, std::size_t last,
+                 SDL_GPUTexture* joined, const Float4* clear = nullptr, float clear_depth = 1);
     void fill(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, const Item& item);
-    // Whether something will read `flat` before the picture changes again.
-    [[nodiscard]] bool reads_flat(std::size_t next) const;
     void upload_textures();
     void upload_shapes(SDL_GPUCommandBuffer* commands);
     [[nodiscard]] SDL_GPUBuffer* create_buffer(std::size_t size, SDL_GPUBufferUsageFlags usage) const;
     void copy_picture(SDL_GPUCommandBuffer* commands, SDL_GPUGraphicsPipeline* pipeline,
                       SDL_GPUTexture* from, const Float4& part, SDL_GPUTexture* to,
                       std::uint32_t channels, const SDL_GPUViewport* place, bool clear = true);
-    [[nodiscard]] SDL_Rect in_pixels(const std::array<float, 4>& area) const;
+    [[nodiscard]] SDL_Rect in_pixels(const std::array<float, 4>& area, Uint32 height) const;
 
     SDL_GPUDevice* device_;
     SDL_Window* window_;
@@ -72,6 +73,7 @@ private:
     std::uint8_t* open(Staging& staging, std::size_t size);
     Staging shape_staging_, texture_staging_;
     GxFrame frame_;  // the one being sent
+    SDL_GPUTexture* flat_ = nullptr;  // which one is like the picture now, if any
     // What the shaders were given last. SDL keeps it until something else takes its place.
     std::array<Block, 4> given_;  // to the vertices, by number
     Block given_pixels_;

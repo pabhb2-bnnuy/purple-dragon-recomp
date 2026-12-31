@@ -123,6 +123,10 @@ struct GxRenderer::Impl {
         std::size_t size = 0;
         std::uint64_t checked = 0;
         std::uint32_t columns = 0, rows = 0;  // what the game believes its size is
+        // The place in the frame where it was last copied, if nothing has used it since.
+        std::uint64_t copied_in = 0;
+        std::size_t item = 0;
+        bool used = true;
         // Together with the copies that come after it in memory, for when the game reads them as one.
         SDL_GPUTexture* whole = nullptr;
         Uint32 whole_width = 0, whole_height = 0;
@@ -194,28 +198,33 @@ struct GxRenderer::Impl {
         return {canvas.picture.colour, canvas.picture.depth, canvas.flat, canvas.below.colour, canvas.below.depth};
     }
 
-    // The canvas for the next frame: the same one, or another if the window has a new size.
-    Canvas canvas_for(Scale scale, std::uint32_t samples) {
+    // The canvas for these rows of picture: the same one, or another if something has changed.
+    Canvas canvas_for(Scale scale, std::uint32_t samples, float rows) {
         const Canvas& old = frame.canvas;
         Canvas canvas;
         canvas.scale = scale;
         canvas.width = static_cast<Uint32>(std::lround(kCanvasWidth * scale.x));
-        canvas.height = static_cast<Uint32>(std::lround(kCanvasHeight * scale.y));
+        canvas.height = static_cast<Uint32>(std::lround(rows * scale.y));
+        canvas.below_height = static_cast<Uint32>(std::lround(kCanvasHeight * scale.y));
+        canvas.rows = rows;
         for (const auto format : {kColourFormat, kDepthFormat}) {  // not every card has 8 of them
             while (samples > 1 && !SDL_GPUTextureSupportsSampleCount(device, format, sample_count(samples))) samples /= 2;
         }
         canvas.samples = samples;
-        if (old.flat && canvas.width == old.width && canvas.height == old.height && samples == old.samples) return old;
+        if (old.flat && canvas.width == old.width && canvas.height == old.height &&
+            canvas.below_height == old.below_height && samples == old.samples) {
+            return old;
+        }
         for (SDL_GPUTexture* texture : textures_of(old)) frame.discarded.push_back(texture);
-        const auto surface = [&](std::uint32_t count) {
+        const auto surface = [&](std::uint32_t count, Uint32 height) {
             const SDL_GPUTextureUsageFlags readable = count > 1 ? 0 : SDL_GPU_TEXTUREUSAGE_SAMPLER;
             return Surface{create_texture(device, kColourFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | readable,
-                                          canvas.width, canvas.height, 1, count),
+                                          canvas.width, height, 1, count),
                            create_texture(device, kDepthFormat, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,
-                                          canvas.width, canvas.height, 1, count)};
+                                          canvas.width, height, 1, count)};
         };
-        canvas.picture = surface(samples);
-        canvas.below = surface(1);
+        canvas.picture = surface(samples, canvas.height);
+        canvas.below = surface(1, canvas.below_height);
         canvas.flat = create_texture(device, kColourFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
                                      canvas.width, canvas.height);
         return canvas;
@@ -288,6 +297,7 @@ struct GxRenderer::Impl {
         while (rows < h) {
             const auto next = copies.find(address + static_cast<std::uint32_t>(pixels_size(format, w, rows)));
             if (next == copies.end() || next->second.columns != w || next->second.rows == 0) return nullptr;
+            next->second.used = true;
             parts.push_back(&next->second);
             rows += next->second.rows;
         }
@@ -344,6 +354,7 @@ struct GxRenderer::Impl {
             }
         }
         if (const auto it = copies.find(address); it != copies.end()) {
+            it->second.used = true;
             SDL_GPUTexture* whole = join_copies(address, format, w, h);
             return {whole ? whole : it->second.texture, w, h};
         }
@@ -547,7 +558,10 @@ struct GxRenderer::Impl {
         if ((key.blend & 0x18) == 0 && (key.depth & 17) != 17) return;  // changes nothing
         const std::uint32_t logic_operation = bits(state.bp[0x41], 12, 4);
         if (!(key.blend & 1) && bits(state.bp[0x41], 1, 1) && logic_operation != 3) {
-            key.logic = item.logic = true;
+            key.logic = true;
+            // Some of them do not look at what is behind: 0, 3, 12 and 15.
+            item.logic = (logic_operation & 1) != (logic_operation >> 1 & 1) ||
+                         (logic_operation >> 2 & 1) != (logic_operation >> 3 & 1);
         }
 
         Pixels p = read_pixels(state);
@@ -584,7 +598,7 @@ struct GxRenderer::Impl {
         if (blends) p.fixed_alpha = -1;
         const bool each_sample = alpha < 0 && cuts(p.alpha_test);
         const bool reads_alpha = (key.blend & 1) && !(key.blend & 0x800) && (bits(key.blend, 9, 2) == 3 || bits(key.blend, 6, 2) == 3);
-        prepared.all_joinable = !key.logic && !(second && reads_alpha);
+        prepared.all_joinable = !item.logic && !(second && reads_alpha);
 
         // The chip counts from 342 pixels up and left of the corner.
         const float half_width = state.xf_float(0x101A), half_height = -state.xf_float(0x101B);
@@ -750,7 +764,10 @@ struct GxRenderer::Impl {
         const bool to_screen = bits(how, 14, 1) != 0;
         if (to_screen) {
             prepare(shown, shown_width, shown_height);
+            // What did not fit in the last pictures is lost, but only in this one.
+            if (const float end = item.area[1] + item.area[3]; end > frame.canvas.rows) use_canvas(end);
             item.target = shown;
+            item.to_screen = true;
             item.channels = 1;
         } else {
             const std::uint32_t address = (state.bp[0x4B] << 5) & 0x3FFFFFFF;
@@ -759,7 +776,15 @@ struct GxRenderer::Impl {
             const std::uint32_t columns = (bits(size, 0, 10) + 1) >> half, rows = (bits(size, 10, 10) + 1) >> half;
             forget_overwritten(address, format, columns, rows);
             CopiedTexture& copied = copies[address];
+            SDL_GPUTexture* const old = copied.texture;
             prepare(copied.texture, copied.width, copied.height);
+            // The game copies the picture several times to the same place, and does not always use it.
+            if (!copied.used && copied.copied_in == frames && copied.texture == old) {
+                frame.items[copied.item].kind = Item::Nothing;
+            }
+            copied.used = false;
+            copied.copied_in = frames;
+            copied.item = frame.items.size();
             copied.columns = columns;
             copied.rows = rows;
             const auto from = memory(address);
@@ -788,19 +813,28 @@ struct GxRenderer::Impl {
                 if (!is_on(below, fill.area)) continue;
                 fill.below = below;
                 fill.pipeline = fill_pipeline(parts, below ? 1 : frame.canvas.samples);
+                fill.everything = !below && parts == 7 && item.area[0] == 0 && item.area[1] == 0 &&
+                                  item.area[2] >= kCanvasWidth && item.area[3] >= picture_end;
                 frame.items.push_back(fill);
             }
         }
         if (to_screen) {
-            picture_end = item.area[1] + item.area[3];
-            show();
+            const float before = std::exchange(picture_end, item.area[1] + item.area[3]);
+            show(std::max(before, picture_end));
         }
     }
 
 
-    void show() {
+    void use_canvas(float rows) {
+        const Canvas next = canvas_for(frame.canvas.scale, frame.canvas.samples, rows);
+        frame.canvas_is_new |= next.flat != frame.canvas.flat;
+        frame.canvas = next;
+    }
+
+    // `rows` is how many the next picture may have.
+    void show(float rows) {
         sender->finish();
-        const Canvas next = canvas_for(sender->wanted_scale(), sender->wanted_samples());
+        const Canvas next = canvas_for(sender->wanted_scale(), sender->wanted_samples(), rows);
         const bool is_new = next.flat != frame.canvas.flat;
         frame.shown = shown;
         const std::size_t kept = shapes.kept_before + shapes.kept.size();
@@ -855,7 +889,7 @@ GxRenderer::GxRenderer(SDL_Window* window, GxCommands::Memory memory)
     r.plain_sampler = check(SDL_CreateGPUSampler(r.device, &plain), "Could not set up textures");
     r.white = create_texture(r.device, kColourFormat, SDL_GPU_TEXTUREUSAGE_SAMPLER, 1, 1);
     upload_texture(r.device, r.white, {1, 1, {255, 255, 255, 255}}, false);
-    r.frame.canvas = r.canvas_for(r.sender->wanted_scale(), r.sender->wanted_samples());
+    r.frame.canvas = r.canvas_for(r.sender->wanted_scale(), r.sender->wanted_samples(), kPictureHeight);
 }
 
 GxRenderer::~GxRenderer() = default;
