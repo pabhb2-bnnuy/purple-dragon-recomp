@@ -1,4 +1,5 @@
-// ember-run: runs the game without a window, and says how far it gets. For development.
+// ember-run: runs the game without a window, pressing A and Start now and then, and says how far
+// it gets. For development.
 //   ember-run <disc image> [seconds]
 #include <atomic>
 #include <chrono>
@@ -27,6 +28,14 @@ int main(int argc, char** argv) {
         std::uint64_t bytes = 0;
         console.machine().graphics_queue = [&](std::uint32_t size, std::uint32_t) { bytes += size; };
         console.on_message = [](const std::string& text) { std::printf("game: %s", text.c_str()); };
+        console.read_pad = [&](int port) {
+            PadState pad;
+            pad.connected = port == 0;
+            const double now = console.seconds();
+            const auto second = static_cast<int>(now);
+            if (now - second < 0.2 && second % 3 != 0) pad.buttons = second % 3 == 1 ? 0x100 : 0x1000;
+            return pad;
+        };
         console.on_retrace = [&] {
             ++alive;
             if (elapsed() > seconds) console.stop();

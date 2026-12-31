@@ -1,4 +1,4 @@
-// The console's disc drive, video output, sound memory, memory cards and controllers.
+// The console's disc drive, video output, sound and controllers.
 #include <algorithm>
 
 #include "runtime/console.h"
@@ -37,8 +37,6 @@ void read_file(Cpu* c) {
     Console::current().disc().open(file)->read(offset, target.first(available));
     c->r[3] = length;
 }
-
-constexpr std::uint32_t kNoCard = static_cast<std::uint32_t>(-3);
 
 }  // namespace
 
@@ -121,28 +119,41 @@ void install_sound(Console& console) {
         Console::current().threads().check();
     });
 
-    // The libraries that manage voices run as they are: they describe each voice in memory. The
-    // sound chip that would play them is still missing, so for now there is silence.
-    for (const char* name :
-         {"AIInit", "AIReset", "AISetDSPSampleRate", "AISetStreamPlayState", "AISetStreamVolLeft",
-          "AISetStreamVolRight", "AIInitDMA", "AIStartDMA", "__AXOutInit", "__AXOutQuit"}) {
-        m.replace(name, nothing);
-    }
-    for (const char* name :
-         {"AIGetDSPSampleRate", "AIGetDMAStartAddr", "AIRegisterDMACallback"}) {
-        m.replace(name, return_zero);
-    }
-}
+    // The libraries that manage voices and effects run as they are. They tell the sound chip what to
+    // do through these messages: a first one that says "a list of commands follows", and the list.
+    m.replace("__AXOutInitDSP", nothing);
+    m.replace("DSPCheckMailToDSP", return_zero);
+    m.replace("DSPSendMailToDSP", [](Cpu* c) {
+        if (c->r[3] >> 16 == 0xBABE) return;
+        Console::current().mixer().run(c->r[3]);
+        Console::current().interrupt(Machine::current().symbol("__AXDSPResumeCallback"), {});
+    });
+    // The chip is always ready by the time it gets the next list, so there is nothing to hurry.
+    m.replace("DSPAssertTask", nothing);
+    m.replace("DSPCancelTask", [](Cpu*) {
+        Console::current().interrupt(Machine::current().symbol("__AXDSPDoneCallback"), {});
+    });
 
-void install_cards(Console& console) {
-    // Saving comes later. For now both slots are empty.
-    Machine& m = console.machine();
-    m.replace("CARDInit", nothing);
-    for (const char* name :
-         {"CARDCheckAsync", "CARDClose", "CARDCreateAsync", "CARDDeleteAsync", "CARDFormatAsync",
-          "CARDFreeBlocks", "CARDGetResultCode", "CARDGetStatus", "CARDMountAsync", "CARDOpen",
-          "CARDProbeEx", "CARDReadAsync", "CARDSetStatusAsync", "CARDUnmount", "CARDWriteAsync"}) {
-        m.replace(name, [](Cpu* c) { c->r[3] = kNoCard; });
+    // The way out: the game says which 5 ms come next, and is asked again when they start.
+    m.replace("AIInit", nothing);
+    m.replace("AIReset", nothing);
+    m.replace("AIInitDMA", [](Cpu* c) {
+        Console::current().sound.address = c->r[3];
+        Console::current().sound.size = c->r[4];
+    });
+    m.replace("AIStartDMA", [](Cpu*) { Console::current().sound.playing = true; });
+    m.replace("AIStopDMA", [](Cpu*) { Console::current().sound.playing = false; });
+    m.replace("AIGetDMAStartAddr",
+              [](Cpu* c) { c->r[3] = Console::current().sound.address & 0x1FFFFFE0; });
+    m.replace("AIRegisterDMACallback",
+              [](Cpu* c) { std::swap(c->r[3], Console::current().sound.next_wanted); });
+    m.replace("AISetDSPSampleRate",
+              [](Cpu* c) { Console::current().sound.rate = c->r[3] == 0 ? 32000 : 48000; });
+    m.replace("AIGetDSPSampleRate",
+              [](Cpu* c) { c->r[3] = Console::current().sound.rate == 32000 ? 0 : 1; });
+    // For playing music straight from the disc, which this game does not do.
+    for (const char* name : {"AISetStreamPlayState", "AISetStreamVolLeft", "AISetStreamVolRight"}) {
+        m.replace(name, nothing);
     }
 }
 

@@ -47,6 +47,9 @@ public:
     // Receives everything the game writes to the graphics chip.
     std::function<void(std::uint32_t size, std::uint32_t value)> graphics_queue;
 
+    // Called while the game does nothing but wait for an interrupt.
+    std::function<void()> waiting;
+
     static Machine& current();
 
 private:
@@ -62,8 +65,6 @@ private:
     std::vector<Symbol> data_names_;
     static std::string nearest(const std::vector<Symbol>& names, std::uint32_t address);
     std::unordered_map<std::string, std::uint32_t> symbols_;
-
-    friend std::uint8_t* scratch_at(Machine&, std::uint32_t, std::uint32_t);
 };
 
 // Text in the game's memory.

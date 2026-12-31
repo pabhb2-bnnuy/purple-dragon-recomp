@@ -10,6 +10,7 @@ import argparse
 import bisect
 import collections
 import pathlib
+import re
 import struct
 
 
@@ -106,6 +107,7 @@ class Translator:
     def __init__(self, program):
         self.program = program
         self.missing = collections.Counter()
+        self.waits = 0
         self.starts = dict(program.functions)
         self.add_inner_entries()
 
@@ -135,6 +137,7 @@ class Translator:
         jumps = [t for t in range(start, end, 4) if t in self.program.code_pointers and t != start]
         if any(w & 0xFC0007FF == 0x4C000420 for _, w in words):  # bctr: a switch, or a tail call
             labels.update(jumps)
+        self.mark_waits(body)
         lines = [f"/* {name.replace('*/', '')} */", f"void f_{start:08X}(Cpu* c) {{"]
         for address, code in body:
             if address in labels:
@@ -146,6 +149,29 @@ class Translator:
                          else f'    unsupported(c, 0x{end:08X}u, "ran past the end");')
         lines.append("}\n")
         return "\n".join(lines)
+
+    def mark_waits(self, body):
+        """Some loops only look at memory until an interrupt changes it. Let ours happen there."""
+        places = {address: i for i, (address, _) in enumerate(body)}
+        for i, (address, code) in enumerate(body):
+            jump = re.search(r"goto L_(\w+);", code)
+            if not jump or int(jump[1], 16) > address or "switch" in code:
+                continue
+            loop = [text for _, text in body[places[int(jump[1], 16)]:i + 1]]
+            if not any("= load" in text for text in loop):
+                continue
+            if any(re.search(r"store|CALL|call_address|ctr|unsupported|return", t) for t in loop):
+                continue
+            # If it also counts, or follows a list, then it is doing something.
+            written, carried = set(), set()
+            for text in loop:
+                targets = set(re.findall(r"(c->[rf]\[\d+\])(?:\[\d\])? = ", text))
+                used = re.sub(r"c->[rf]\[\d+\](?:\[\d\])? = ", "", text)
+                carried |= set(re.findall(r"c->[rf]\[\d+\]", used)) - written
+                written |= targets
+            if not carried & written:
+                body[i] = (address, code.replace("goto", "wait_for_change(c); goto"))
+                self.waits += 1
 
     def branch_to(self, target, start, end, labels):
         if start <= target < end:
@@ -419,7 +445,8 @@ def main():
     write(program, translator, options.output, options.files)
     total = sum(size // 4 for _, size in program.functions.values())
     missing = sum(translator.missing.values())
-    print(f"{len(program.functions)} functions, {total} instructions, {missing} not translated")
+    print(f"{len(program.functions)} functions, {total} instructions, {missing} not translated, "
+          f"{translator.waits} loops that wait")
     for key, count in translator.missing.most_common():
         print("  ", *key, "x", count)
 

@@ -37,9 +37,9 @@ if(MSVC)
   target_compile_options(ember_translated PRIVATE /W3 /wd4101 /wd4102 /wd4146 /wd4723 /utf-8)
 endif()
 
-add_library(ember_runtime STATIC console.cpp devices.cpp machine.cpp os.cpp threads.cpp)
+add_library(ember_runtime STATIC cards.cpp console.cpp devices.cpp machine.cpp os.cpp threads.cpp)
 target_link_libraries(ember_runtime
-  PUBLIC ember_formats ember_translated
+  PUBLIC ember_formats ember_saves ember_sound ember_translated
   PRIVATE ember_warnings
 )
 if(MSVC)

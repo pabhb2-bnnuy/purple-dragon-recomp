@@ -17,10 +17,11 @@ void install_os(Console& console) {
           "PPCMtwpar", "PPCMthid2", "PPCMtmsr", "PPCMtdec", "PPCSetFpNonIEEEMode"}) {
         m.replace(name, nothing);
     }
-    for (const char* name : {"PPCMfhid2", "PPCMfmsr", "OSGetResetButtonState", "OSGetResetCode",
+    for (const char* name : {"PPCMfmsr", "OSGetResetButtonState", "OSGetResetCode",
                              "OSGetLanguage", "OSGetFontEncode"}) {
         m.replace(name, return_zero);
     }
+    m.replace("PPCMfhid2", [](Cpu* c) { c->r[3] = 0x10000000; });  // scratch memory: on
     m.replace("OSGetSoundMode", [](Cpu* c) { c->r[3] = 1; });  // stereo
 
     m.replace("OSGetArenaLo", [](Cpu* c) { c->r[3] = Console::current().os.arena_low; });

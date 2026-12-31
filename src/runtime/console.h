@@ -5,11 +5,14 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <span>
 #include <vector>
 
 #include "formats/gamecube_disc.h"
 #include "runtime/machine.h"
 #include "runtime/threads.h"
+#include "saves/memory_card.h"
+#include "sound/mixer.h"
 
 namespace ember {
 
@@ -24,6 +27,8 @@ struct PadState {
 // cards and controllers. The game's code calls these functions by name and never notices.
 class Console {
 public:
+    static constexpr std::uint64_t kTicksPerSecond = 162'000'000 / 4;
+
     explicit Console(const std::filesystem::path& disc_image);
     ~Console();
 
@@ -35,13 +40,17 @@ public:
     // Called about 60 times a second, whatever the game is doing.
     std::function<void()> on_retrace;
     std::function<PadState(int)> read_pad;
+    // Called every 5 ms with the sound for the next 5: left and right in turns, and how many of
+    // each go in a second.
+    std::function<void(std::span<const std::int16_t>, int)> on_sound;
     // The game's own messages for its developers.
     std::function<void(const std::string&)> on_message;
 
     [[nodiscard]] Machine& machine() { return *machine_; }
     [[nodiscard]] Threads& threads() { return *threads_; }
+    [[nodiscard]] Mixer& mixer() { return *mixer_; }
     [[nodiscard]] const GameCubeDisc& disc() const { return disc_; }
-    [[nodiscard]] std::uint64_t ticks() const;  // the console's clock
+    [[nodiscard]] std::uint64_t ticks() const;  // the console's clock, which starts in 2000
     [[nodiscard]] double seconds() const;       // since `run`, by that clock
     // Makes that clock faster, to test without waiting. Set it before `run`.
     int speed = 1;
@@ -64,23 +73,37 @@ public:
     struct {
         std::uint32_t draw_done = 0, draw_sync = 0;  // the game's callbacks
     } graphics;
+    struct {
+        std::uint32_t address = 0, size = 0;  // what to play next
+        std::uint32_t next_wanted = 0;        // the game's callback
+        int rate = 32000;
+        bool playing = false;
+    } sound;
     std::vector<std::uint8_t> sound_memory;
+    // What is in the first slot, if anything. The second one is always empty.
+    std::unique_ptr<MemoryCard> card;
+    std::array<std::uint32_t, 2> card_results{};
 
 private:
     void check_interrupts();
-    void wait_for_retrace() const;
+    void call_interrupt(std::uint32_t function, std::span<const std::uint32_t> arguments);
+    void call_pending();
+    void play_sound();
+    void wait_for_interrupt() const;
 
     GameCubeDisc disc_;
     std::unique_ptr<Machine> machine_;
     std::unique_ptr<Threads> threads_;
-    std::uint64_t start_ = 0;
-    std::uint64_t next_retrace_ = 0;
+    std::unique_ptr<Mixer> mixer_;
+    std::uint64_t start_ = 0, start_ticks_ = 0;
+    std::uint64_t next_retrace_ = 0, next_sound_ = 0;
     std::uint32_t retraces_ = 0;
     struct Pending {
         std::uint32_t function;
         std::vector<std::uint32_t> arguments;
     };
     std::vector<Pending> pending_;
+    std::vector<std::int16_t> samples_;
     Cpu interrupt_cpu_{};
 };
 

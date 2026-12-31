@@ -5,11 +5,13 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <string_view>
 
 #include "app/input.h"
+#include "app/speaker.h"
 #include "graphics/gx_renderer.h"
 #include "runtime/console.h"
 
@@ -22,12 +24,15 @@ constexpr const char* kUsage =
     "\n"
     "  --fullscreen           start in fullscreen\n"
     "  --size <w>x<h>         size of the window (1280x896)\n"
+    "  --mute                 no sound\n"
+    "  --saves <folder>       where to keep saved games (Saved Games/Emberwing)\n"
     "\n"
     "For development:\n"
     "  --speed <n>            run the game's clock n times faster\n"
     "  --seconds <n>          close by itself; these seconds are the game's\n"
     "  --shots <folder>       save a picture every so often, as .bmp\n"
     "  --every <n>            seconds between those pictures (2)\n"
+    "  --record <file>        save the sound, as .wav\n"
     "  --press <text>         press buttons by itself: \"5:start 7.5:a:2\" presses Start at 5 s,\n"
     "                         and A at 7.5 s for 2 s. forward, back, west, east: the stick\n"
     "\n"
@@ -40,9 +45,9 @@ struct Press {
 };
 
 struct Options {
-    std::string disc, shots;
+    std::string disc, shots, record, saves;
     int width = 1280, height = 896, speed = 1;
-    bool fullscreen = false;
+    bool fullscreen = false, mute = false;
     double seconds = 0, every = 2;
     std::vector<Press> presses;
 };
@@ -83,6 +88,8 @@ bool parse(int argc, char** argv, Options& options) {
             options.disc = name;
         } else if (name == "--fullscreen") {
             options.fullscreen = true;
+        } else if (name == "--mute") {
+            options.mute = true;
         } else if (++i == argc) {
             return false;
         } else if (name == "--size") {
@@ -99,6 +106,10 @@ bool parse(int argc, char** argv, Options& options) {
             options.every = std::atof(argv[i]);
         } else if (name == "--shots") {
             options.shots = argv[i];
+        } else if (name == "--saves") {
+            options.saves = argv[i];
+        } else if (name == "--record") {
+            options.record = argv[i];
         } else if (name == "--press") {
             if (!parse_presses(argv[i], options.presses)) return false;
         } else {
@@ -106,6 +117,23 @@ bool parse(int argc, char** argv, Options& options) {
         }
     }
     return !options.disc.empty();
+}
+
+// Text here is always UTF-8.
+std::filesystem::path to_path(std::string_view text) {
+    return {std::u8string(text.begin(), text.end())};
+}
+
+std::filesystem::path saves_folder(const Options& options) {
+    if (!options.saves.empty()) return to_path(options.saves);
+    if (const char* folder = SDL_GetUserFolder(SDL_FOLDER_SAVEDGAMES)) {
+        return to_path(folder) / "Emberwing";
+    }
+    char* folder = SDL_GetPrefPath("", "Emberwing");
+    if (!folder) throw std::runtime_error(std::string("nowhere to save games: ") + SDL_GetError());
+    const std::filesystem::path path = to_path(folder);
+    SDL_free(folder);
+    return path;
 }
 
 struct SdlDeleter {
@@ -125,6 +153,7 @@ void save_picture(GxRenderer& renderer, const std::string& path) {
 
 void run(const Options& options) {
     Console console(options.disc);
+    console.card = std::make_unique<MemoryCard>(saves_folder(options));
     SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (options.fullscreen) flags |= SDL_WINDOW_FULLSCREEN;
     const std::unique_ptr<SDL_Window, SdlDeleter> window(
@@ -162,6 +191,14 @@ void run(const Options& options) {
     };
     console.on_message = [](const std::string& text) { std::printf("game: %s", text.c_str()); };
 
+    Speaker speaker;
+    // Sound that goes faster than the sound card has nowhere to go.
+    if (!options.mute && options.speed == 1) speaker.open();
+    if (!options.record.empty()) speaker.record(options.record);
+    console.on_sound = [&](std::span<const std::int16_t> samples, int rate) {
+        speaker.play(samples, rate);
+    };
+
     double next_shot = options.every, title_time = 0;
     std::uint64_t title_frames = 0;
     int shot = 0;
@@ -191,9 +228,11 @@ void run(const Options& options) {
         if (!options.shots.empty() && now >= next_shot && renderer.frames() > 0) {
             next_shot += options.every;
             const GxRenderer::Stats stats = renderer.stats();
-            std::printf("%.1f s: frame %llu, %zu shapes in %zu draws, %zu triangles, %zu copies, %zu new textures\n",
+            std::printf("%.1f s: frame %llu, %zu shapes in %zu draws, %zu triangles, %zu copies, %zu new textures, "
+                        "%d voices, sound %.0f ms behind, %d gaps\n",
                         now, static_cast<unsigned long long>(renderer.frames()), stats.shapes, stats.draws,
-                        stats.triangles, stats.copies, stats.textures);
+                        stats.triangles, stats.copies, stats.textures, console.mixer().voices(),
+                        speaker.delay() * 1000, speaker.gaps());
             save_picture(renderer, options.shots + "/" + std::to_string(++shot) + ".bmp");
         }
         if (options.seconds > 0 && now >= options.seconds) console.stop();
@@ -212,7 +251,7 @@ int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     int result = 0;
     try {
-        if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) throw std::runtime_error(SDL_GetError());
+        if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) throw std::runtime_error(SDL_GetError());
         run(options);
     } catch (const std::exception& error) {
         std::fprintf(stderr, "error: %s\n", error.what());

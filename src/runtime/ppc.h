@@ -6,6 +6,9 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _MSC_VER
+#include <intrin.h>
+#endif
 
 typedef struct Cpu Cpu;
 typedef void (*Function)(Cpu*);
@@ -17,6 +20,7 @@ struct Cpu {
     uint32_t lr, ctr, carry, fpscr;
     uint32_t gqr[8]; /* how paired loads and stores convert numbers */
     uint32_t spr[1024];
+    uint8_t* scratch; /* 16 KB inside the processor, at 0xE0000000 */
     uint8_t* memory; /* 24 MB, big-endian, seen by the game at 0x80000000 */
     Function* functions;
 };
@@ -31,6 +35,8 @@ extern "C" {
 void bad_address(Cpu* c, uint32_t address);
 void unsupported(Cpu* c, uint32_t at, const char* what);
 void call_address(Cpu* c, uint32_t address);
+/* In loops where the game only waits for an interrupt to change something in memory. */
+void wait_for_change(Cpu* c);
 /* Addresses outside main memory: the graphics queue and the processor's scratch memory. */
 uint32_t load_device(Cpu* c, uint32_t address, uint32_t size);
 void store_device(Cpu* c, uint32_t address, uint32_t size, uint32_t value);
@@ -138,10 +144,12 @@ static __inline uint32_t rotate(uint32_t v, uint32_t n) {
     return n ? v << n | v >> (32 - n) : v;
 }
 static __inline uint32_t leading_zeros(uint32_t v) {
-    uint32_t n = 0;
-    if (!v) return 32;
-    while (!(v & 0x80000000u)) v <<= 1, ++n;
-    return n;
+#ifdef _MSC_VER
+    unsigned long top;
+    return _BitScanReverse(&top, v) ? 31 - top : 32;
+#else
+    return v ? (uint32_t)__builtin_clz(v) : 32;
+#endif
 }
 /* a + b + carry in, keeping the carry out. */
 static __inline uint32_t add_carry(Cpu* c, uint32_t a, uint32_t b, uint32_t in) {
@@ -177,6 +185,13 @@ static __inline double to_integer(double d) {
  * so results can differ in the last digits. */
 static __inline double reciprocal_root(double d) { return 1.0 / sqrt(d); }
 
+/* 2 to the power of n. */
+static __inline double power_of_two(int n) {
+    uint64_t bits = (uint64_t)(1023 + n) << 52;
+    double d;
+    memcpy(&d, &bits, 8);
+    return d;
+}
 static __inline double load_scaled(Cpu* c, uint32_t a, uint32_t type, int scale) {
     double v;
     switch (type) {
@@ -186,7 +201,7 @@ static __inline double load_scaled(Cpu* c, uint32_t a, uint32_t type, int scale)
     case 7: v = (int16_t)load16(c, a); break;
     default: return loadf(c, a);
     }
-    return ldexp(v, -scale);
+    return v * power_of_two(-scale);
 }
 static __inline int scale_of(uint32_t bits) { return (int)(bits & 63) - ((bits & 32) ? 64 : 0); }
 static __inline uint32_t size_of(uint32_t type) {
@@ -204,7 +219,7 @@ static __inline void store_scaled(Cpu* c, uint32_t a, double v, uint32_t type, i
         storef(c, a, v);
         return;
     }
-    v = ldexp(v, scale);
+    v *= power_of_two(scale);
     v = v < low[type - 4] ? low[type - 4] : v > high[type - 4] ? high[type - 4] : v;
     if (type == 4 || type == 6) store8(c, a, (uint32_t)(int32_t)v);
     else store16(c, a, (uint32_t)(int32_t)v);

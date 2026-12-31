@@ -21,9 +21,10 @@ bool is_one_of(char c, std::string_view options) { return options.find(c) != opt
 
 }  // namespace
 
-std::uint8_t* scratch_at(Machine& machine, std::uint32_t address, std::uint32_t size) {
+// Null if the address is not in the processor's scratch memory.
+std::uint8_t* scratch_at(Cpu* c, std::uint32_t address, std::uint32_t size) {
     const std::uint32_t offset = address - kScratchStart;
-    return offset <= kScratchSize - size ? machine.scratch_.data() + offset : nullptr;
+    return offset <= kScratchSize - size ? c->scratch + offset : nullptr;
 }
 
 Machine& Machine::current() {
@@ -113,6 +114,7 @@ void Machine::replace(std::string_view name, Function function) {
 Cpu Machine::make_cpu(std::uint32_t stack_top) {
     Cpu cpu{};
     cpu.memory = memory_.data();
+    cpu.scratch = scratch_.data();
     cpu.functions = functions_.data();
     cpu.r[1] = (stack_top & ~15u) - 16;
     cpu.r[2] = symbol("_SDA2_BASE_");
@@ -218,8 +220,12 @@ void call_address(Cpu* c, std::uint32_t address) {
     c->functions[index](c);
 }
 
+void wait_for_change(Cpu*) {
+    if (Machine::current().waiting) Machine::current().waiting();
+}
+
 std::uint32_t load_device(Cpu* c, std::uint32_t address, std::uint32_t size) {
-    if (const std::uint8_t* p = ember::scratch_at(Machine::current(), address, size)) {
+    if (const std::uint8_t* p = ember::scratch_at(c, address, size)) {
         std::uint32_t value = 0;
         for (std::uint32_t i = 0; i < size; ++i) value = value << 8 | p[i];
         return value;
@@ -230,12 +236,12 @@ std::uint32_t load_device(Cpu* c, std::uint32_t address, std::uint32_t size) {
 }
 
 void store_device(Cpu* c, std::uint32_t address, std::uint32_t size, std::uint32_t value) {
-    if ((address & ~31u) == ember::kGraphicsQueue) {
-        Machine::current().graphics_queue(size, value);
-    } else if (std::uint8_t* p = ember::scratch_at(Machine::current(), address, size)) {
+    if (std::uint8_t* p = ember::scratch_at(c, address, size)) {
         for (std::uint32_t i = 0; i < size; ++i) {
             p[i] = static_cast<std::uint8_t>(value >> 8 * (size - 1 - i));
         }
+    } else if ((address & ~31u) == ember::kGraphicsQueue) {
+        Machine::current().graphics_queue(size, value);
     } else if (address >> 24 != 0xCC && address >> 24 != 0xC8) {
         bad_address(c, address);
     }

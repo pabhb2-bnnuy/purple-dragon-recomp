@@ -1,5 +1,6 @@
 #include "runtime/console.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <stdexcept>
@@ -10,8 +11,7 @@
 namespace ember {
 namespace {
 
-constexpr std::uint64_t kTicksPerSecond = 162'000'000 / 4;
-constexpr std::uint64_t kRetraceTicks = kTicksPerSecond * 1001 / 60000;  // 59.94 per second
+constexpr std::uint64_t kRetraceTicks = Console::kTicksPerSecond * 1001 / 60000;  // 59.94 per second
 constexpr std::uint32_t kInterruptStack = 0x817FF000;
 constexpr std::uint32_t kReserved = 0x817F0000;  // what lies above is ours
 
@@ -23,6 +23,14 @@ std::uint64_t host_nanoseconds() {
     return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                           std::chrono::steady_clock::now().time_since_epoch())
                                           .count());
+}
+
+// By the clock on the wall, like the console's: the game writes it in saved games.
+std::int64_t seconds_since_2000() {
+    using namespace std::chrono;
+    const auto now = floor<std::chrono::seconds>(system_clock::now());
+    const auto local = current_zone()->to_local(now).time_since_epoch();
+    return (local - local_days{year{2000} / 1 / 1}.time_since_epoch()).count();
 }
 
 std::vector<std::uint8_t> read_program(const GameCubeDisc& disc) {
@@ -61,27 +69,32 @@ Console::Console(const std::filesystem::path& disc_image)
     install_video(*this);
     install_graphics(*this);
     install_sound(*this);
+    mixer_ = std::make_unique<Mixer>(std::span(machine_->memory(), MEMORY_SIZE), sound_memory);
     install_cards(*this);
     install_pads(*this);
 
     threads_->interrupts = [this] { check_interrupts(); };
-    threads_->idle = [this] { wait_for_retrace(); };
+    machine_->waiting = [this] { threads_->check(); };
+    threads_->idle = [this] { wait_for_interrupt(); };
     interrupt_cpu_ = cpu;
 }
 
 Console::~Console() { g_console = nullptr; }
 
 std::uint64_t Console::ticks() const {
-    // Started some time ago, so that nothing in the game sees a clock at zero.
-    const std::uint64_t ns = (host_nanoseconds() - start_) * static_cast<std::uint64_t>(speed) + 10'000'000'000;
-    return ns / 1000 * 81 / 2 + ns % 1000 * 81 / 2000;  // 40.5 ticks per microsecond
+    const std::uint64_t ns = (host_nanoseconds() - start_) * static_cast<std::uint64_t>(speed);
+    return start_ticks_ + ns / 1000 * 81 / 2 + ns % 1000 * 81 / 2000;  // 40.5 in a microsecond
 }
 
-double Console::seconds() const { return static_cast<double>(ticks()) / kTicksPerSecond - 10; }
+double Console::seconds() const {
+    return static_cast<double>(ticks() - start_ticks_) / static_cast<double>(kTicksPerSecond);
+}
 
 void Console::run() {
     start_ = host_nanoseconds();
+    start_ticks_ = static_cast<std::uint64_t>(seconds_since_2000()) * kTicksPerSecond;
     next_retrace_ = ticks() + kRetraceTicks;
+    next_sound_ = ticks();
     try {
         threads_->run_main([this](Cpu& cpu) {
             Machine::call(cpu, machine_->symbol("__init_cpp"));
@@ -101,12 +114,13 @@ void Console::message(const std::string& text) {
     if (on_message) on_message(text);
 }
 
-void Console::wait_for_retrace() const {
+void Console::wait_for_interrupt() const {
     // Everything happens in this thread, so nothing can wake the game before then. Windows may
     // wake us more than a millisecond late, so the end of the wait is spent looking at the clock.
     using namespace std::chrono_literals;
-    for (std::uint64_t now = ticks(); now < next_retrace_; now = ticks()) {
-        const std::chrono::duration<double> left(static_cast<double>(next_retrace_ - now) /
+    const std::uint64_t next = sound.playing ? std::min(next_retrace_, next_sound_) : next_retrace_;
+    for (std::uint64_t now = ticks(); now < next; now = ticks()) {
+        const std::chrono::duration<double> left(static_cast<double>(next - now) /
                                                  (static_cast<double>(kTicksPerSecond) * speed));
         if (left > 2ms) {
             std::this_thread::sleep_for(1ms);
@@ -116,25 +130,53 @@ void Console::wait_for_retrace() const {
     }
 }
 
-void Console::check_interrupts() {
-    const auto call = [this](std::uint32_t function, std::span<const std::uint32_t> arguments) {
-        Cpu cpu = interrupt_cpu_;
-        for (std::size_t i = 0; i < arguments.size(); ++i) cpu.r[3 + i] = arguments[i];
-        call_address(&cpu, function);
-    };
+void Console::call_interrupt(std::uint32_t function, std::span<const std::uint32_t> arguments) {
+    Cpu cpu = interrupt_cpu_;
+    for (std::size_t i = 0; i < arguments.size(); ++i) cpu.r[3 + i] = arguments[i];
+    call_address(&cpu, function);
+}
+
+void Console::call_pending() {
     while (!pending_.empty()) {
         const Pending next = std::move(pending_.front());
         pending_.erase(pending_.begin());
-        call(next.function, next.arguments);
+        call_interrupt(next.function, next.arguments);
     }
-    if (const std::uint64_t now = ticks(); now >= next_retrace_) {
+}
+
+void Console::play_sound() {
+    const std::uint8_t* from = machine_->bytes(sound.address, sound.size).data();
+    const std::uint32_t count = from ? sound.size / 4 : 160;
+    samples_.assign(std::size_t{count} * 2, 0);
+    for (std::size_t i = 0; from && i < count; ++i, from += 4) {
+        samples_[i * 2] = static_cast<std::int16_t>(from[2] << 8 | from[3]);
+        samples_[i * 2 + 1] = static_cast<std::int16_t>(from[0] << 8 | from[1]);  // the right one
+    }
+    if (on_sound) on_sound(samples_, sound.rate);
+    next_sound_ += kTicksPerSecond * std::max(count, 1u) / static_cast<std::uint32_t>(sound.rate);
+    if (sound.next_wanted) call_interrupt(sound.next_wanted, {});
+}
+
+void Console::check_interrupts() {
+    call_pending();
+    const std::uint64_t now = ticks();
+    if (sound.playing) {
         // After a long pause, carry on from now instead of catching up.
+        if (now > next_sound_ + kTicksPerSecond / 5) next_sound_ = now;
+        while (sound.playing && now >= next_sound_) {
+            play_sound();
+            call_pending();
+        }
+    } else {
+        next_sound_ = now;
+    }
+    if (now >= next_retrace_) {
         next_retrace_ = std::max(next_retrace_ + kRetraceTicks, now);
         ++retraces_;
         if (on_retrace) on_retrace();
         const std::array<std::uint32_t, 1> argument{retraces_};
-        if (video.before_retrace) call(video.before_retrace, argument);
-        if (video.after_retrace) call(video.after_retrace, argument);
+        if (video.before_retrace) call_interrupt(video.before_retrace, argument);
+        if (video.after_retrace) call_interrupt(video.after_retrace, argument);
         threads_->wake(machine_->symbol("retraceQueue"));
     }
 }
