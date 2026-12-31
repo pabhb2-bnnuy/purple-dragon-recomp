@@ -18,6 +18,7 @@
 #include "core/precise_sleep.h"
 #include "game/main_loop.h"
 #include "graphics/gx_renderer.h"
+#include "graphics/gx_thread.h"
 #include "runtime/console.h"
 
 using namespace ember;
@@ -199,9 +200,9 @@ void run(const Options& options) {
     }
     renderer.set_vsync(options.vsync && !options.original && !options.even);
     GxCommands commands(memory, renderer);
-    console.machine().graphics_queue = [&](std::uint32_t size, std::uint32_t value) {
-        commands.write(size, value);
-    };
+    GxThread drawing(commands);
+    console.machine().graphics_queue = [&](std::span<const std::uint8_t> stream) { drawing.send(stream); };
+    console.graphics.finish = [&] { drawing.finish(); };
 
     Input input;
     console.speed = options.speed;
@@ -255,10 +256,13 @@ void run(const Options& options) {
         }
         input.look_for_lost_pads();
         if (driver) {
-            if (const std::string picture = driver->update(); !picture.empty()) save_picture(renderer, picture);
+            if (const std::string picture = driver->update(); !picture.empty()) {
+                drawing.finish();
+                save_picture(renderer, picture);
+            }
         }
         const double now = console.seconds();
-        if (options.times) times.update(console, renderer);
+        if (options.times) times.update(console, renderer, drawing);
         if (now - title_time >= 1) {
             const std::string title =
                 "Emberwing - " +
@@ -271,6 +275,7 @@ void run(const Options& options) {
         }
         if (!options.shots.empty() && now >= next_shot && renderer.frames() > 0) {
             next_shot += options.every;
+            drawing.finish();
             const GxRenderer::Stats stats = renderer.stats();
             std::printf("%.1f s: frame %llu, %zu shapes in %zu draws, %zu triangles, %zu copies, %zu new textures, "
                         "%d voices, sound %.0f ms behind, %d gaps\n",

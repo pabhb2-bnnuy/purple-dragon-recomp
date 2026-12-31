@@ -1,8 +1,12 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <functional>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -14,18 +18,58 @@ struct GxVertex {
     std::array<float, 3> position{};
     std::array<float, 3> normal{};
     std::array<std::array<std::uint8_t, 4>, 2> colour{{{255, 255, 255, 255}, {255, 255, 255, 255}}};
-    std::array<std::array<float, 2>, 8> uv{};
-    // Which matrix moves the position, and which each texture coordinate.
+    // Which matrix moves the position, and which each texture coordinate. The last two are always 0.
     std::array<std::uint8_t, 12> matrices{};
+    std::array<float, 2> uv{};
+};
+// With all the texture coordinates there can be. Nearly every shape has one or none.
+struct GxWideVertex : GxVertex {
+    std::array<std::array<float, 2>, 7> more_uv{};
+};
+
+// A list that grows without giving new elements a value first, and without copies when it is
+// emptied: it is filled again in every frame.
+template <typename T>
+class GxList {
+public:
+    // Returns where to write them.
+    T* add(std::size_t count) {
+        if (size_ + count > room_) {
+            const std::size_t room = std::max(room_ * 2, size_ + count);
+            auto items = std::make_unique_for_overwrite<std::byte[]>(room * sizeof(T));
+            if (size_ > 0) std::memcpy(items.get(), items_.get(), size_ * sizeof(T));
+            items_ = std::move(items);
+            room_ = room;
+        }
+        size_ += count;
+        return data() + size_ - count;
+    }
+    void shorten(std::size_t size) { size_ = std::min(size_, size); }
+    [[nodiscard]] T* data() const { return reinterpret_cast<T*>(items_.get()); }
+    [[nodiscard]] std::size_t size() const { return size_; }
+    [[nodiscard]] std::size_t bytes() const { return size_ * sizeof(T); }
+
+private:
+    std::unique_ptr<std::byte[]> items_;
+    std::size_t size_ = 0, room_ = 0;
+};
+
+// Shapes, one after another. Each index is a place in one of the two lists of vertices.
+struct GxShapes {
+    GxList<GxVertex> vertices;
+    GxList<GxWideVertex> wide_vertices;
+    GxList<std::uint32_t> indices;
 };
 
 enum class GxShape { Triangles, Lines };
 
+// The last thing added to the shapes.
 struct GxDraw {
     GxShape shape = GxShape::Triangles;
-    std::vector<GxVertex> vertices;
-    std::vector<std::uint32_t> indices;
+    bool wide = false;
     bool opaque_colours = true;  // no vertex colour is see-through
+    std::size_t first_vertex = 0, first_index = 0;
+    std::size_t index_count = 0;
 };
 
 // The settings, as the chip keeps them. The meaning of each number is in Dolphin's and YAGCD's
@@ -55,6 +99,7 @@ struct GxLayout {
     unsigned position_count = 0, position_type = 0, position_shift = 0;
     unsigned normal_count = 0, normal_type = 0;
     bool normal_index3 = false;
+    bool wide = false;  // more than one texture coordinate
     unsigned colour_type[2]{};
     unsigned uv_count[8]{}, uv_type[8]{}, uv_shift[8]{};
 };
@@ -62,6 +107,8 @@ struct GxLayout {
 class GxListener {
 public:
     virtual ~GxListener() = default;
+    // Everything to draw is added here. The listener takes it away when it is done with it.
+    GxShapes shapes;
     virtual void draw(const GxState& state, const GxDraw& draw) = 0;
     // The picture drawn so far is copied to memory, and maybe cleared.
     virtual void copy(const GxState& state) = 0;
@@ -73,30 +120,30 @@ public:
     using Memory = std::function<std::span<const std::uint8_t>(std::uint32_t address)>;
     GxCommands(Memory memory, GxListener& listener);
 
-    // Adds to the stream. Commands run as soon as they are complete.
-    void write(std::uint32_t size, std::uint32_t value);
-    void run(std::span<const std::uint8_t> list);
+    // Runs the next part of the stream. It may end in the middle of a command.
+    void read(std::span<const std::uint8_t> stream);
 
     [[nodiscard]] const GxState& state() const { return state_; }
 
 private:
+    // Runs as many commands as there are, and returns how many bytes they take.
+    std::size_t run(std::span<const std::uint8_t> list);
     // Returns how many bytes the first command takes, or 0 if it is not complete.
     std::size_t step(std::span<const std::uint8_t> in);
     void set_xf(std::size_t at, std::uint32_t value);
     void set_cp(std::uint8_t reg, std::uint32_t value);
     void set_bp(std::uint32_t value);
     const GxLayout& layout(unsigned format);
+    // Both add to the listener's shapes.
     void read_vertices(const GxLayout& layout, std::span<const std::uint8_t> in, std::size_t count);
     void draw_shape(std::uint8_t command, std::uint32_t count);
 
     Memory memory_;
     GxListener& listener_;
     GxState state_;
-    GxDraw draw_;  // kept to reuse its memory
+    GxDraw draw_;
     std::array<GxLayout, 8> layouts_;
-    std::vector<std::uint8_t> waiting_;  // only the first `filled_` bytes count
-    std::size_t filled_ = 0;
-    std::size_t needed_ = 1;  // no point in looking again before there are this many bytes
+    std::vector<std::uint8_t> incomplete_;  // the start of a command, at the end of the stream
 };
 
 }  // namespace ember

@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <random>
 #include <stdexcept>
+#include <utility>
 
 #include "formats/endian.h"
 #include "formats/text.h"
@@ -18,6 +19,10 @@ constexpr std::uint32_t kScratchSize = 0x4000;
 constexpr std::uint32_t kGraphicsQueue = 0xCC008000;  // 32 bytes; all of them add to its end
 Machine* g_machine = nullptr;
 
+// What the game wrote to the graphics chip and we have not sent yet.
+std::array<std::uint8_t, 8192> g_graphics;
+std::size_t g_graphics_size = 0;
+
 bool is_one_of(char c, std::string_view options) { return options.find(c) != options.npos; }
 
 }  // namespace
@@ -26,6 +31,11 @@ bool is_one_of(char c, std::string_view options) { return options.find(c) != opt
 std::uint8_t* scratch_at(Cpu* c, std::uint32_t address, std::uint32_t size) {
     const std::uint32_t offset = address - kScratchStart;
     return offset <= kScratchSize - size ? c->scratch + offset : nullptr;
+}
+
+void Machine::send_graphics() {
+    const std::size_t size = std::exchange(g_graphics_size, 0);
+    if (graphics_queue) graphics_queue(std::span(g_graphics).first(size));
 }
 
 Machine& Machine::current() {
@@ -268,7 +278,10 @@ std::uint32_t load_device(Cpu* c, std::uint32_t address, std::uint32_t size) {
 
 void store_device(Cpu* c, std::uint32_t address, std::uint32_t size, std::uint32_t value) {
     if ((address & ~31u) == ember::kGraphicsQueue) {  // first: it is where nearly everything goes
-        Machine::current().graphics_queue(size, value);
+        value = swap32(value << (32 - 8 * size));
+        std::memcpy(ember::g_graphics.data() + ember::g_graphics_size, &value, 4);
+        ember::g_graphics_size += size;
+        if (ember::g_graphics_size > ember::g_graphics.size() - 4) Machine::current().send_graphics();
     } else if (std::uint8_t* p = ember::scratch_at(c, address, size)) {
         for (std::uint32_t i = 0; i < size; ++i) {
             p[i] = static_cast<std::uint8_t>(value >> 8 * (size - 1 - i));

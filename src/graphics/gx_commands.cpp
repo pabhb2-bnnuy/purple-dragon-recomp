@@ -20,6 +20,9 @@ inline std::uint16_t load_be16(const std::uint8_t* b) {
 inline std::uint16_t load_be16(std::span<const std::uint8_t> b, std::size_t at) {
     return load_be16(b.subspan(at, 2).data());
 }
+inline std::uint32_t load_be32(const std::uint8_t* b) {
+    return std::uint32_t{load_be16(b)} << 16 | load_be16(b + 2);
+}
 
 // How an attribute arrives: not at all, in the stream itself, or as a position in an array.
 enum Source : unsigned { None = 0, Direct = 1, Index8 = 2, Index16 = 3 };
@@ -99,6 +102,7 @@ GxLayout read_layout(const GxState& state, unsigned format) {
     l.size += source_size(l.normal, l.normal_count * kNumberSize[l.normal_type]) * normal_indices(l);
     for (unsigned i = 0; i < 2; ++i) l.size += source_size(l.colour[i], kColourSize[l.colour_type[i]]);
     for (unsigned i = 0; i < 8; ++i) l.size += source_size(l.uv[i], l.uv_count[i] * kNumberSize[l.uv_type[i]]);
+    l.wide = std::ranges::any_of(l.uv + 1, l.uv + 8, [](unsigned source) { return source != None; });
     l.ready = true;
     return l;
 }
@@ -113,32 +117,41 @@ struct Column {
     std::size_t array_step;
 };
 
-// Calls each(vertex, bytes) for all vertices. What is outside memory reads as zeros.
-template <typename Each>
-void read_column(const Column& column, std::span<GxVertex> vertices, const Each& each) {
+// Where a column goes: a part of each vertex.
+struct Place {
+    std::byte* first;
+    std::size_t step;
+};
+
+// Calls each(place, bytes) for all vertices. What is outside memory reads as zeros.
+template <typename T, typename Each>
+void read_column(const Column& column, Place place, std::size_t count, const Each& each) {
     static constexpr std::array<std::uint8_t, 64> kNoData{};
+    const std::uint8_t* const array = column.array.data();
+    const std::size_t end = column.array.size();
     const auto from_array = [&](std::size_t index) {
         const std::size_t at = index * column.array_step;
-        return at + column.size <= column.array.size() ? column.array.data() + at : kNoData.data();
+        return at + column.size <= end ? array + at : kNoData.data();
     };
-    const std::uint8_t* in = column.first;
-    for (GxVertex& vertex : vertices) {
-        if (column.source == Direct) each(vertex, in);
-        else if (column.source == Index8) each(vertex, from_array(*in));
-        else each(vertex, from_array(load_be16(in)));
-        in += column.step;
-    }
+    const auto all = [&](const auto& find) {
+        const std::uint8_t* in = column.first;
+        std::byte* out = place.first;
+        for (std::size_t i = 0; i < count; ++i, in += column.step, out += place.step) {
+            each(reinterpret_cast<T*>(out), find(in));
+        }
+    };
+    if (column.source == Direct) all([](const std::uint8_t* in) { return in; });
+    else if (column.source == Index8) all([&](const std::uint8_t* in) { return from_array(*in); });
+    else all([&](const std::uint8_t* in) { return from_array(load_be16(in)); });
 }
 
-// The same for `count` numbers of one type, which go to the floats that place(vertex) returns.
-template <typename Place>
-void read_numbers(const Column& column, std::span<GxVertex> vertices, unsigned count, unsigned type,
-                  unsigned shift, const Place& place) {
+// The same for `size` numbers of one type.
+template <unsigned Size>
+void read_numbers(const Column& column, Place place, std::size_t count, unsigned type, unsigned shift) {
     const float scale = 1.0f / static_cast<float>(1u << shift);
-    const auto read = [&](std::size_t size, const auto& number) {
-        read_column(column, vertices, [&](GxVertex& vertex, const std::uint8_t* in) {
-            float* to = place(vertex);
-            for (unsigned i = 0; i < count; ++i) to[i] = number(in + i * size);
+    const auto read = [&](std::size_t bytes, const auto& number) {
+        read_column<float>(column, place, count, [&](float* to, const std::uint8_t* in) {
+            for (unsigned i = 0; i < Size; ++i) to[i] = number(in + i * bytes);
         });
     };
     switch (type) {
@@ -153,9 +166,7 @@ void read_numbers(const Column& column, std::span<GxVertex> vertices, unsigned c
             return static_cast<float>(static_cast<std::int16_t>(load_be16(in))) * scale;
         });
     default:
-        return read(4, [](const std::uint8_t* in) {
-            return std::bit_cast<float>(std::uint32_t{load_be16(in)} << 16 | load_be16(in + 2));
-        });
+        return read(4, [](const std::uint8_t* in) { return std::bit_cast<float>(load_be32(in)); });
     }
 }
 
@@ -168,35 +179,27 @@ GxCommands::GxCommands(Memory memory, GxListener& listener)
     state_.bp[0xFE] = 0xFFFFFF;  // commands change every bit unless told otherwise
 }
 
-void GxCommands::write(std::uint32_t size, std::uint32_t value) {
-    if (waiting_.size() < filled_ + 4) waiting_.resize(waiting_.size() * 2 + 256);
-    value <<= 32 - 8 * size;
-    std::uint8_t* to = waiting_.data() + filled_;
-    for (unsigned i = 0; i < 4; ++i) to[i] = static_cast<std::uint8_t>(value >> (24 - 8 * i));
-    filled_ += size;
-    while (filled_ >= needed_) {
-        const std::size_t used = step(std::span(waiting_).first(filled_));
-        if (used == 0) return;
-        filled_ -= used;
-        std::copy_n(waiting_.begin() + static_cast<std::ptrdiff_t>(used), filled_, waiting_.begin());
-        needed_ = 1;
+void GxCommands::read(std::span<const std::uint8_t> stream) {
+    if (!incomplete_.empty()) {
+        incomplete_.insert(incomplete_.end(), stream.begin(), stream.end());
+        stream = incomplete_;
     }
+    const auto rest = stream.subspan(run(stream));
+    incomplete_ = std::vector(rest.begin(), rest.end());
 }
 
-void GxCommands::run(std::span<const std::uint8_t> list) {
-    while (!list.empty()) {
-        const std::size_t used = step(list);
-        if (used == 0) throw std::runtime_error("a list of drawing commands is cut short");
-        list = list.subspan(used);
+std::size_t GxCommands::run(std::span<const std::uint8_t> list) {
+    std::size_t done = 0;
+    while (done < list.size()) {
+        const std::size_t used = step(list.subspan(done));
+        if (used == 0) break;
+        done += used;
     }
-    needed_ = 1;
+    return done;
 }
 
 std::size_t GxCommands::step(std::span<const std::uint8_t> in) {
-    const auto complete = [&](std::size_t size) {
-        needed_ = size;
-        return in.size() >= size;
-    };
+    const auto complete = [&](std::size_t size) { return in.size() >= size; };
     const std::uint8_t command = in[0];
     if (command == 0x00 || command == 0x48) return 1;  // nothing; forget cached vertices
     if (command == 0x08) {
@@ -229,7 +232,9 @@ std::size_t GxCommands::step(std::span<const std::uint8_t> in) {
         if (!complete(9)) return 0;
         const auto list = memory_(load_be32(in, 1));
         const std::size_t size = std::min<std::size_t>(load_be32(in, 5), list.size());
-        run(list.first(size));
+        if (run(list.first(size)) != size) {
+            throw std::runtime_error("a list of drawing commands is cut short");
+        }
         return 9;
     }
     if (command == 0x61) {
@@ -302,15 +307,30 @@ const GxLayout& GxCommands::layout(unsigned format) {
 }
 
 void GxCommands::read_vertices(const GxLayout& l, std::span<const std::uint8_t> in, std::size_t count) {
-    GxVertex usual;
+    GxWideVertex usual;
     usual.matrices[0] = static_cast<std::uint8_t>(bits(state_.cp[0x30], 0, 6));
     for (unsigned i = 0; i < 4; ++i) {
         usual.matrices[1 + i] = static_cast<std::uint8_t>(bits(state_.cp[0x30], 6 + 6 * i, 6));
         usual.matrices[5 + i] = static_cast<std::uint8_t>(bits(state_.cp[0x40], 6 * i, 6));
     }
-    draw_.vertices.assign(count, usual);
     draw_.opaque_colours = true;
-    const std::span vertices(draw_.vertices);
+    draw_.wide = l.wide;
+    GxShapes& shapes = listener_.shapes;
+    std::byte* vertices = nullptr;
+    if (l.wide) {
+        draw_.first_vertex = shapes.wide_vertices.size();
+        GxWideVertex* const first = shapes.wide_vertices.add(count);
+        std::uninitialized_fill_n(first, count, usual);
+        vertices = reinterpret_cast<std::byte*>(first);
+    } else {
+        draw_.first_vertex = shapes.vertices.size();
+        GxVertex* const first = shapes.vertices.add(count);
+        std::uninitialized_fill_n(first, count, static_cast<const GxVertex&>(usual));
+        vertices = reinterpret_cast<std::byte*>(first);
+    }
+    const auto place = [&](std::size_t offset) {
+        return Place{vertices + offset, l.wide ? sizeof(GxWideVertex) : sizeof(GxVertex)};
+    };
 
     std::size_t at = 0;
     // The next attribute, which may be in one of the twelve arrays.
@@ -325,52 +345,57 @@ void GxCommands::read_vertices(const GxLayout& l, std::span<const std::uint8_t> 
     };
     for (unsigned i = 0; i < 9; ++i) {
         if (!(l.matrices >> i & 1)) continue;
-        read_column(next(Direct, 0, 1), vertices, [&](GxVertex& vertex, const std::uint8_t* from) {
-            vertex.matrices[i] = static_cast<std::uint8_t>(*from & 63);
-        });
+        read_column<std::uint8_t>(
+            next(Direct, 0, 1), place(offsetof(GxVertex, matrices) + i), count,
+            [](std::uint8_t* to, const std::uint8_t* from) { *to = static_cast<std::uint8_t>(*from & 63); });
     }
     if (l.position) {
-        read_numbers(next(l.position, 0, l.position_count * kNumberSize[l.position_type]), vertices,
-                     l.position_count, l.position_type, l.position_shift,
-                     [](GxVertex& vertex) { return vertex.position.data(); });
+        const auto read = l.position_count == 2 ? read_numbers<2> : read_numbers<3>;
+        read(next(l.position, 0, l.position_count * kNumberSize[l.position_type]),
+             place(offsetof(GxVertex, position)), count, l.position_type, l.position_shift);
     }
     if (l.normal) {
         // Normals have a fixed scale: 1.0 is 64 in a byte and 16384 in a half.
         const unsigned shift = l.normal_type == 1 ? 6 : l.normal_type == 3 ? 14 : 0;
-        const Column column = next(l.normal, 1, l.normal_count * kNumberSize[l.normal_type]);
-        read_numbers(column, vertices, 3, l.normal_type, shift,
-                     [](GxVertex& vertex) { return vertex.normal.data(); });
+        read_numbers<3>(next(l.normal, 1, l.normal_count * kNumberSize[l.normal_type]),
+                        place(offsetof(GxVertex, normal)), count, l.normal_type, shift);
         at += source_size(l.normal, 0) * (normal_indices(l) - 1);
     }
     for (unsigned i = 0; i < 2; ++i) {
         if (!l.colour[i]) continue;
         const unsigned type = l.colour_type[i];
         std::uint8_t alphas = 255;
-        read_column(next(l.colour[i], 2 + i, kColourSize[type]), vertices,
-                    [&](GxVertex& vertex, const std::uint8_t* from) {
-                        vertex.colour[i] = read_colour(from, type);
-                        alphas &= vertex.colour[i][3];
-                    });
+        using Colour = std::array<std::uint8_t, 4>;
+        read_column<Colour>(next(l.colour[i], 2 + i, kColourSize[type]),
+                            place(offsetof(GxVertex, colour) + i * sizeof(Colour)), count,
+                            [&](Colour* to, const std::uint8_t* from) {
+                                *to = read_colour(from, type);
+                                alphas &= (*to)[3];
+                            });
         draw_.opaque_colours &= alphas == 255;
     }
     for (unsigned i = 0; i < 8; ++i) {
         if (!l.uv[i]) continue;
-        read_numbers(next(l.uv[i], 4 + i, l.uv_count[i] * kNumberSize[l.uv_type[i]]), vertices, l.uv_count[i],
-                     l.uv_type[i], l.uv_shift[i], [&](GxVertex& vertex) { return vertex.uv[i].data(); });
+        const auto read = l.uv_count[i] == 1 ? read_numbers<1> : read_numbers<2>;
+        const std::size_t offset = i == 0 ? offsetof(GxVertex, uv) : sizeof(GxVertex) + (i - 1) * 8;
+        read(next(l.uv[i], 4 + i, l.uv_count[i] * kNumberSize[l.uv_type[i]]), place(offset), count,
+             l.uv_type[i], l.uv_shift[i]);
     }
 }
 
 // Joins the vertices that were read last.
 void GxCommands::draw_shape(std::uint8_t command, std::uint32_t n) {
-    GxDraw& draw = draw_;
-    draw.shape = GxShape::Triangles;
+    GxList<std::uint32_t>& indices = listener_.shapes.indices;
+    draw_.shape = GxShape::Triangles;
+    draw_.first_index = indices.size();
+    const auto first = static_cast<std::uint32_t>(draw_.first_vertex);
     // At most three for each vertex; what is left over goes at the end.
-    draw.indices.resize(std::size_t{n} * 3);
-    std::uint32_t* next = draw.indices.data();
+    std::uint32_t* const start = indices.add(std::size_t{n} * 3);
+    std::uint32_t* next = start;
     const auto triangle = [&](std::uint32_t a, std::uint32_t b, std::uint32_t c) {
-        next[0] = a;
-        next[1] = b;
-        next[2] = c;
+        next[0] = first + a;
+        next[1] = first + b;
+        next[2] = first + c;
         next += 3;
     };
     switch (command & 0x78) {
@@ -392,17 +417,18 @@ void GxCommands::draw_shape(std::uint8_t command, std::uint32_t n) {
         break;
     case 0x28:  // lines
     case 0x30:  // strip of lines
-        draw.shape = GxShape::Lines;
+        draw_.shape = GxShape::Lines;
         for (std::uint32_t i = 1; i < n; i += (command & 0x78) == 0x28 ? 2 : 1) {
-            *next++ = i - 1;
-            *next++ = i;
+            *next++ = first + i - 1;
+            *next++ = first + i;
         }
         break;
     default:  // points, which the game does not use for anything we know of
         break;
     }
-    draw.indices.resize(static_cast<std::size_t>(next - draw.indices.data()));
-    if (!draw.indices.empty()) listener_.draw(state_, draw);
+    draw_.index_count = static_cast<std::size_t>(next - start);
+    indices.shorten(draw_.first_index + draw_.index_count);
+    if (draw_.index_count > 0) listener_.draw(state_, draw_);
 }
 
 }  // namespace ember

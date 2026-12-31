@@ -35,13 +35,8 @@ struct VertexInput {
     float3 normal : TEXCOORD1;
     float4 colour0 : TEXCOORD2;
     float4 colour1 : TEXCOORD3;
-    float4 uv01 : TEXCOORD4;
-    float4 uv23 : TEXCOORD5;
-    float4 uv45 : TEXCOORD6;
-    float4 uv67 : TEXCOORD7;
-    uint4 matrices0 : TEXCOORD8;
-    uint4 matrices1 : TEXCOORD9;
-    uint4 matrices2 : TEXCOORD10;
+    float2 uv[8] : TEXCOORD4;
+    uint4 matrices[3] : TEXCOORD12;
 };
 
 struct PixelInput {
@@ -84,11 +79,13 @@ float4 light_channel(uint settings, float4 vertex, float4 ambient_colour, float4
 }
 
 PixelInput vertex_main(VertexInput input) {
-    uint matrices[9] = {input.matrices0.x, input.matrices0.y, input.matrices0.z,
-                        input.matrices0.w, input.matrices1.x, input.matrices1.y,
-                        input.matrices1.z, input.matrices1.w, input.matrices2.x};
-    float2 uvs[8] = {input.uv01.xy, input.uv01.zw, input.uv23.xy, input.uv23.zw,
-                     input.uv45.xy, input.uv45.zw, input.uv67.xy, input.uv67.zw};
+    // AMD's driver stops working if the shader chooses among its inputs with a number that it has
+    // worked out, so it chooses from a copy.
+    float2 uvs[8] = {input.uv[0], input.uv[1], input.uv[2], input.uv[3],
+                     input.uv[4], input.uv[5], input.uv[6], input.uv[7]};
+    uint matrices[9] = {input.matrices[0].x, input.matrices[0].y, input.matrices[0].z,
+                        input.matrices[0].w, input.matrices[1].x, input.matrices[1].y,
+                        input.matrices[1].z, input.matrices[1].w, input.matrices[2].x};
     float4 raw = float4(input.position, 1);
     uint m = matrices[0];
     float3 position = float3(dot(positions[m], raw), dot(positions[(m + 1) & 63], raw),

@@ -87,6 +87,7 @@ public:
     } video;
     struct {
         std::uint32_t draw_done = 0, draw_sync = 0;  // the game's callbacks
+        std::function<void()> finish;  // waits until everything has been drawn
     } graphics;
     struct {
         std::uint32_t address = 0, size = 0;  // what to play next

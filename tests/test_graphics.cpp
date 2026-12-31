@@ -9,6 +9,7 @@
 #include "formats/byte_source.h"
 #include "formats/texture.h"
 #include "graphics/gx_commands.h"
+#include "graphics/gx_thread.h"
 
 using namespace ember;
 
@@ -18,6 +19,18 @@ class Recorder final : public GxListener {
 public:
     void draw(const GxState&, const GxDraw& draw) override { draws.push_back(draw); }
     void copy(const GxState& state) override { copies.push_back(state.bp[0x4B]); }
+    [[nodiscard]] const GxVertex& vertex(std::size_t draw, std::size_t i) const {
+        const std::size_t at = draws[draw].first_vertex + i;
+        return draws[draw].wide ? shapes.wide_vertices.data()[at] : shapes.vertices.data()[at];
+    }
+    // Counting from the draw's first vertex.
+    [[nodiscard]] std::vector<std::size_t> indices(std::size_t draw) const {
+        std::vector<std::size_t> found(draws[draw].index_count);
+        for (std::size_t i = 0; i < found.size(); ++i) {
+            found[i] = shapes.indices.data()[draws[draw].first_index + i] - draws[draw].first_vertex;
+        }
+        return found;
+    }
     std::vector<GxDraw> draws;
     std::vector<std::uint32_t> copies;
 };
@@ -31,38 +44,42 @@ struct Chip {
                         },
                         seen};
 
+    void write(std::size_t size, std::uint32_t value) {
+        std::array<std::uint8_t, 4> bytes{};
+        for (std::size_t i = 0; i < size; ++i) bytes[i] = static_cast<std::uint8_t>(value >> 8 * (size - 1 - i));
+        commands.read(std::span(bytes).first(size));
+    }
     void cp(std::uint32_t reg, std::uint32_t value) {
-        commands.write(1, 0x08);
-        commands.write(1, reg);
-        commands.write(4, value);
+        write(1, 0x08);
+        write(1, reg);
+        write(4, value);
     }
     void bp(std::uint32_t reg, std::uint32_t value) {
-        commands.write(1, 0x61);
-        commands.write(4, reg << 24 | value);
+        write(1, 0x61);
+        write(4, reg << 24 | value);
     }
-    void number(float value) { commands.write(4, std::bit_cast<std::uint32_t>(value)); }
+    void number(float value) { write(4, std::bit_cast<std::uint32_t>(value)); }
 };
 
 void test_shape_in_the_stream() {
     Chip chip;
     chip.cp(0x50, 1u << 9 | 1u << 13);          // a position and a colour, both in the stream
     chip.cp(0x70, 1u | 4u << 1 | 5u << 14);  // three floats; four bytes
-    chip.commands.write(1, 0x80);            // a square
-    chip.commands.write(2, 4);
+    chip.write(1, 0x80);            // a square
+    chip.write(2, 4);
     for (int i = 0; i < 4; ++i) {
         CHECK(chip.seen.draws.empty());
         chip.number(static_cast<float>(i));
         chip.number(-2.5f);
         chip.number(7);
-        chip.commands.write(4, 0x10203040);
+        chip.write(4, 0x10203040);
     }
     CHECK(chip.seen.draws.size() == 1);
     if (chip.seen.draws.empty()) return;
-    const GxDraw& draw = chip.seen.draws[0];
-    CHECK((draw.indices == std::vector<std::uint32_t>{0, 1, 2, 0, 2, 3}));
-    CHECK((draw.vertices[3].position == std::array<float, 3>{3, -2.5f, 7}));
-    CHECK((draw.vertices[1].colour[0] == std::array<std::uint8_t, 4>{0x10, 0x20, 0x30, 0x40}));
-    CHECK(!draw.opaque_colours);
+    CHECK((chip.seen.indices(0) == std::vector<std::size_t>{0, 1, 2, 0, 2, 3}));
+    CHECK((chip.seen.vertex(0, 3).position == std::array<float, 3>{3, -2.5f, 7}));
+    CHECK((chip.seen.vertex(0, 1).colour[0] == std::array<std::uint8_t, 4>{0x10, 0x20, 0x30, 0x40}));
+    CHECK(!chip.seen.draws[0].opaque_colours);
 }
 
 void test_shape_from_arrays() {
@@ -77,15 +94,38 @@ void test_shape_from_arrays() {
     // A strip of 5, from a list in memory: every triangle has to face the same way.
     const std::array<std::uint8_t, 8> list{0x99, 0, 5, 2, 2, 2, 2, 2};
     std::ranges::copy(list, chip.memory.begin() + 100);
-    chip.commands.write(1, 0x40);
-    chip.commands.write(4, 100);
-    chip.commands.write(4, static_cast<std::uint32_t>(list.size()));
+    chip.write(1, 0x40);
+    chip.write(4, 100);
+    chip.write(4, static_cast<std::uint32_t>(list.size()));
     CHECK(chip.seen.draws.size() == 1);
     if (chip.seen.draws.empty()) return;
-    const GxDraw& draw = chip.seen.draws[0];
-    CHECK((draw.vertices[0].position == std::array<float, 3>{1.5f, -0.5f, 0}));
-    CHECK((draw.indices == std::vector<std::uint32_t>{0, 1, 2, 2, 1, 3, 2, 3, 4}));
-    CHECK(draw.opaque_colours);
+    CHECK((chip.seen.vertex(0, 0).position == std::array<float, 3>{1.5f, -0.5f, 0}));
+    CHECK((chip.seen.indices(0) == std::vector<std::size_t>{0, 1, 2, 2, 1, 3, 2, 3, 4}));
+    CHECK(chip.seen.draws[0].opaque_colours);
+
+    // The next ones go behind it. Two texture coordinates need the wide vertices.
+    chip.cp(0x50, 1u << 9);
+    chip.cp(0x60, 1u | 1u << 2);
+    chip.cp(0x70, 1u << 21 | 1u << 30);
+    chip.cp(0x80, 1u);  // two coordinates, one byte each
+    for (int shape = 0; shape < 2; ++shape) {
+        chip.write(1, 0x90);
+        chip.write(2, 3);
+        for (std::uint32_t i = 0; i < 3; ++i) {
+            chip.write(2, 0);
+            chip.write(2, 0x0100 + i);
+            chip.write(2, 0x0700 + i);
+        }
+    }
+    CHECK(chip.seen.draws.size() == 3);
+    if (chip.seen.draws.size() != 3) return;
+    const GxDraw& last = chip.seen.draws[2];
+    CHECK(!chip.seen.draws[0].wide && last.wide && last.first_vertex == 3 && last.first_index == 12);
+    CHECK((chip.seen.indices(2) == std::vector<std::size_t>{0, 1, 2}));
+    const GxWideVertex& vertex = chip.seen.shapes.wide_vertices.data()[5];
+    CHECK((vertex.uv == std::array<float, 2>{1, 2}));
+    CHECK((vertex.more_uv[0] == std::array<float, 2>{7, 2}));
+    CHECK((vertex.more_uv[1] == std::array<float, 2>{}));
 }
 
 // All kinds of attributes at once, each from a different place.
@@ -104,26 +144,26 @@ void test_mixed_attributes() {
     chip.cp(0xA1, 128);
     chip.cp(0xB1, 9);
     const auto triangle = [&](std::uint32_t position) {
-        chip.commands.write(1, 0x90);
-        chip.commands.write(2, 3);
+        chip.write(1, 0x90);
+        chip.write(2, 3);
         for (std::uint32_t i = 0; i < 3; ++i) {
-            chip.commands.write(1, 30 + i);     // matrix
-            chip.commands.write(1, position);
-            for (int k = 0; k < 3; ++k) chip.commands.write(2, 2);  // a position for each direction
-            chip.commands.write(2, i == 1 ? 0xF800 : 0x001F);
-            chip.commands.write(4, 0x00180000 + i);
+            chip.write(1, 30 + i);     // matrix
+            chip.write(1, position);
+            for (int k = 0; k < 3; ++k) chip.write(2, 2);  // a position for each direction
+            chip.write(2, i == 1 ? 0xF800 : 0x001F);
+            chip.write(4, 0x00180000 + i);
         }
     };
     triangle(1);
     CHECK(chip.seen.draws.size() == 1);
     if (chip.seen.draws.empty()) return;
-    const GxVertex& vertex = chip.seen.draws[0].vertices[1];
+    const GxVertex& vertex = chip.seen.vertex(0, 1);
     CHECK(vertex.matrices[0] == 31);
     CHECK((vertex.position == std::array<float, 3>{1.5f, -1, 0.25f}));
     CHECK((vertex.normal == std::array<float, 3>{1, 0, -0.5f}));
     CHECK((vertex.colour[0] == std::array<std::uint8_t, 4>{255, 0, 0, 255}));
     CHECK((vertex.colour[1] == std::array<std::uint8_t, 4>{255, 255, 255, 255}));
-    CHECK((vertex.uv[0] == std::array<float, 2>{1.5f, 0.0625f}));
+    CHECK((vertex.uv == std::array<float, 2>{1.5f, 0.0625f}));
 
     // A new format has to be noticed, and what is outside memory reads as nothing.
     chip.cp(0x70, 1u | 3u << 1 | 7u << 4 | 1u << 9 | 1u << 10 | 1u << 21 | 2u << 22 | 4u << 25 | 1u << 31);
@@ -131,8 +171,35 @@ void test_mixed_attributes() {
     triangle(200);
     CHECK(chip.seen.draws.size() == 3);
     if (chip.seen.draws.size() != 3) return;
-    CHECK(chip.seen.draws[1].vertices[0].position[0] == 3);
-    CHECK((chip.seen.draws[2].vertices[0].position == std::array<float, 3>{}));
+    CHECK(chip.seen.vertex(1, 0).position[0] == 3);
+    CHECK((chip.seen.vertex(2, 0).position == std::array<float, 3>{}));
+}
+
+// The same stream, read by another thread. It is cut anywhere, also in the middle of a command.
+void test_thread() {
+    Chip chip;
+    std::vector<std::uint8_t> stream;
+    for (int i = 0; i < 1000; ++i) {
+        stream.insert(stream.end(), {0x61, 0x4B, 0, static_cast<std::uint8_t>(i >> 8), static_cast<std::uint8_t>(i),
+                                     0x61, 0x52, 0, 0, 0});
+    }
+    GxThread drawing(chip.commands);
+    for (std::size_t at = 0; at < stream.size(); at += 7) {
+        drawing.send(std::span(stream).subspan(at, std::min<std::size_t>(7, stream.size() - at)));
+        if (at % 700 == 0) {
+            drawing.finish();
+            CHECK(chip.seen.copies.size() == (at + 7) / 10);
+        }
+    }
+    drawing.finish();
+    CHECK(chip.seen.copies.size() == 1000);
+    CHECK(chip.seen.copies.back() == 999);
+
+    // What goes wrong there comes out here, once.
+    const std::array<std::uint8_t, 1> wrong{0x77};
+    drawing.send(wrong);
+    CHECK_THROWS(drawing.finish(), std::runtime_error);
+    drawing.finish();
 }
 
 void test_settings() {
@@ -158,14 +225,14 @@ void test_settings() {
     chip.bp(0x52, 0);
     CHECK((chip.seen.copies == std::vector<std::uint32_t>{77}));
 
-    chip.commands.write(1, 0x10);  // two numbers for the matrices
-    chip.commands.write(2, 1);
-    chip.commands.write(2, 4);
+    chip.write(1, 0x10);  // two numbers for the matrices
+    chip.write(2, 1);
+    chip.write(2, 4);
     chip.number(1.5f);
     chip.number(2.5f);
     CHECK(chip.commands.state().xf_float(5) == 2.5f);
 
-    CHECK_THROWS(chip.commands.write(1, 0x77), std::runtime_error);
+    CHECK_THROWS(chip.write(1, 0x77), std::runtime_error);
 }
 
 void test_pictures() {
@@ -196,6 +263,7 @@ int main() {
     test_shape_in_the_stream();
     test_shape_from_arrays();
     test_mixed_attributes();
+    test_thread();
     test_settings();
     test_pictures();
     return check::finish();

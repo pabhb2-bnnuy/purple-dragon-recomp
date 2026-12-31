@@ -183,16 +183,29 @@ void install_pads(Console& console) {
 void install_graphics(Console& console) {
     // The console's graphics library runs as it is: it turns calls into commands for the graphics
     // chip, which we receive through Machine::graphics_queue. Only the waiting is replaced.
+    static const auto finish = [] {
+        Console& console = Console::current();
+        console.machine().send_graphics();
+        if (console.graphics.finish) console.graphics.finish();
+    };
     Machine& m = console.machine();
-    m.replace("GXDrawDone", [](Cpu*) { Console::current().threads().check(); });
-    m.replace("GXWaitDrawDone", [](Cpu*) { Console::current().threads().check(); });
+    const Function wait = [](Cpu*) {
+        finish();
+        Console::current().threads().check();
+    };
+    m.replace("GXDrawDone", wait);
+    m.replace("GXWaitDrawDone", wait);
     m.replace("GXPixModeSync", nothing);
+    // The console tells the game when it gets there. We wait here, which takes less than going on
+    // and coming back, and this is only used when there is nothing else to draw.
     m.replace("GXSetDrawDone", [](Cpu*) {
+        finish();
         Console::current().interrupt(Console::current().graphics.draw_done, {});
     });
     m.replace("GXSetDrawDoneCallback",
               [](Cpu* c) { std::swap(c->r[3], Console::current().graphics.draw_done); });
     m.replace("GXSetDrawSync", [](Cpu* c) {
+        Console::current().machine().send_graphics();
         Console::current().interrupt(Console::current().graphics.draw_sync, {c->r[3] & 0xFFFF});
     });
     m.replace("GXSetDrawSyncCallback",

@@ -66,7 +66,6 @@ Console::Console(const std::filesystem::path& disc_image)
     store32(&cpu, 0x800000F8, 162'000'000);  // bus speed
     store32(&cpu, 0x800000FC, 486'000'000);  // processor speed
 
-    machine_->graphics_queue = [](std::uint32_t, std::uint32_t) {};
     install_os(*this);
     install_disc(*this);
     install_video(*this);

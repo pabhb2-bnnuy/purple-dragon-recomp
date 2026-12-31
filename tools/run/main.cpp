@@ -4,6 +4,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <span>
 #include <cstdlib>
 #include <thread>
 
@@ -26,7 +27,7 @@ int main(int argc, char** argv) {
         };
         std::atomic<std::uint32_t> alive{0};
         std::uint64_t bytes = 0;
-        console.machine().graphics_queue = [&](std::uint32_t size, std::uint32_t) { bytes += size; };
+        console.machine().graphics_queue = [&](std::span<const std::uint8_t> stream) { bytes += stream.size(); };
         console.on_message = [](const std::string& text) { std::printf("game: %s", text.c_str()); };
         console.read_pad = [&](int port) {
             PadState pad;

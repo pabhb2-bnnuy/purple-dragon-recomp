@@ -1,4 +1,4 @@
-add_library(ember_gx STATIC gx_commands.cpp)
+add_library(ember_gx STATIC gx_commands.cpp gx_thread.cpp)
 target_include_directories(ember_gx PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(ember_gx PRIVATE ember_warnings)
 

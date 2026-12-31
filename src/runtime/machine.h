@@ -49,8 +49,10 @@ public:
     // The bytes at an address, or an empty span if any of them is outside main memory.
     [[nodiscard]] std::span<std::uint8_t> bytes(std::uint32_t address, std::uint32_t size);
 
-    // Receives everything the game writes to the graphics chip.
-    std::function<void(std::uint32_t size, std::uint32_t value)> graphics_queue;
+    // Receives what the game writes to the graphics chip, some at a time. `send_graphics` gives it
+    // the last of it.
+    std::function<void(std::span<const std::uint8_t>)> graphics_queue;
+    void send_graphics();
 
     // Called while the game does nothing but wait for an interrupt.
     std::function<void()> waiting;
