@@ -101,6 +101,29 @@ heaviest places of the first level took 12 ms, and now take 3.7:
 
 [Architecture](architecture.md#srcgraphics) explains how those fit together.
 
+That was with little antialiasing and nobody to fight. With the highest one, the same PC could not hold
+180 fps. These are the first version on GitHub and the one of 31 December 2026, measured one after the other:
+
+| 1920x1080, highest antialiasing | Before | Now |
+|---|---:|---:|
+| A fight with three enemies and fire | 10 to 12 ms | 3.4 to 3.9 ms |
+| Four places without enemies nearby, or with two | 4.9 to 7.4 ms | 1.4 to 2.1 ms |
+
+What made the difference:
+
+- **Antialiasing.** The picture was drawn 16 times as large. Now it is 4 times as large, and the graphics
+  card looks at 4 places of each pixel.
+- **Models that never change** stay in the graphics card, instead of being read again in every frame.
+- **Better translated code.** The game's thread uses floats where the console did, and several at once.
+- **Copies and clears** of the whole picture do not go twice over it.
+
+The slowest frames matter as much as the average. `--times` also prints each frame that takes much longer
+than usual, and what held it up. Most of those were shaders being made and memory being asked for, so now
+both are ready before the title screen.
+
+The graphics card sets the pace now. Two ideas did not help and are not in the code: sending each picture
+in parts, and letting the card choose the detail of textures.
+
 ## Waiting
 
 By default the game waits for the monitor (VSync), so it runs at as many frames as the monitor shows.

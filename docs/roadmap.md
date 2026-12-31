@@ -50,14 +50,18 @@ Yes, with a change of plan. [What we found](feasibility.md).
 
 ## Phase 5: Much faster
 Before the 4K textures, which will need the room. On our test PC, at 1920x1080 with the highest antialiasing,
-a fight in the first level runs at about 150 fps: it should hold 180, with time to spare.
+a fight in the first level went down to 80 fps. Now it stays over 250.
+[How](timing.md#being-fast-enough)
 
-- [ ] Measure the heaviest places again, fights included: the processor, the graphics card, and the slowest
+- [x] Measure the heaviest places again, fights included: the processor, the graphics card, and the slowest
       frames and not only the average
-- [ ] Take work away from the game's thread, starting with the functions that cost the most
-- [ ] Take work away from the graphics card, above all with antialiasing
-- [ ] No stutters: the slowest frames close to the usual ones
-- [ ] Check that everything still looks and plays the same
+- [x] Take work away from the game's thread, starting with the functions that cost the most
+- [x] Take work away from the graphics card, above all with antialiasing
+- [x] No stutters while playing: the slowest frames close to the usual ones. Loading a level still stops for
+      a moment, up to 0.1 s
+- [x] Check that everything still looks and plays the same: in the first level, exactly
+      the same without antialiasing
+- [ ] The later levels, which nobody has measured yet
 
 ## Phase 6: Texture packs
 - [ ] Load replacement textures up to 4K

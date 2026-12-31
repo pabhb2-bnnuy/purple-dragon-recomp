@@ -129,6 +129,8 @@ frame it waits for the one before, so there is never more than one on its way.
   shape and size, and how many times larger to draw it for antialiasing.
 - Copies of the picture, for glows and reflections, stay in the graphics card and are found by the
   address they would have in memory. When the game reads several consecutive ones as one, they are joined.
+  Those that nobody reads before the next copy to the same place are not made.
+- The rows below the picture, where the game prepares its glow, are a surface of their own.
 
 Shaders are HLSL, compiled during the build with the Windows SDK's `dxc`.
 
@@ -147,7 +149,7 @@ The command line changes some of them for that time only. Others are for tests:
 | `--window`, `--fullscreen`, `--size <w>x<h>` | Where to start |
 | `--original` | The game's own loop, menu and picture, at 30 fps, to compare with |
 | `--one-shader` | Draws everything with the general shader |
-| `--even` | Time in the game only passes while it waits, so every frame is alike on any PC, and goes as fast as it can |
+| `--even` | Time in the game only passes while it waits, so every frame is alike on any PC, and goes as fast as it can. Two runs give exactly the same pictures, so any difference between two versions is real |
 | `--times` | Says every second how long frames take, and in what |
 | `--record <file.wav>`, `--mute` | Saves the sound, or does not play it |
 | `--saves <folder>` | Keeps saved games and settings somewhere else, so that tests never touch yours |

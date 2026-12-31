@@ -227,3 +227,32 @@ buttons, and after a pause.
 **Asked for:** "call it Purple Dragon Recomp, because this is a recomp, isn't it?" It is: the game's own code
 is translated to C and compiled for PC. Until now the project had a provisional name, Emberwing, which is
 still in the older commits.
+
+## 31 December 2026: much faster
+
+**Asked for:** to go on with making the game faster, "the most important thing of all", with as much effort
+as it takes.
+
+**What worked**
+- Measuring where people play, not where it is easy. A fight with fire went down to 80 fps, while the place
+  that we always measured looked fine. It now stays over 250.
+- Writing down what holds up each slow frame. We thought that the graphics driver was making shaders in the
+  middle of the game. It was memory, asked for in hundreds of small pieces.
+- Checking the new translator against the old one while the game played, function by function.
+- Making the tests repeat exactly. Two runs of the same program never gave the same pictures inside a
+  level, so every comparison ended in "probably luck". The cause was silly: asking for the time, only to
+  print it, moved the game's clock. With that fixed, the version on GitHub and the new one were compared
+  for 84 seconds, and then running, gliding and fighting at 180 fps. The 16 pictures are the same, byte by
+  byte, and so are the places of the hero and the enemies. That was without antialiasing, which is done in
+  another way now and cannot be exactly the same.
+
+**What didn't**
+- The AI believed a single measurement. Another way to read textures looked 5% faster in one run, and it was
+  already in a commit when two runs one after the other showed no difference. It was taken out.
+- Sending each picture to the graphics card in parts sounded sure to help, and made it slower.
+- A power cut in the middle of the work filled more than 40 files with zeros, and one was source code. Small commits
+  made that a matter of minutes.
+
+**Not checked:** how it feels, which needs a person. Other graphics cards. The later levels.
+
+**Next:** how fast the camera turns, to taste.
