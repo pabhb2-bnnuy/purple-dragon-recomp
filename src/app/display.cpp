@@ -33,7 +33,9 @@ float Display::shape(const Settings& settings) const {
 GxView Display::view_for(const Settings& settings) const {
     GxView view;
     view.shape = shape(settings);
-    view.samples = settings.antialiasing;
+    // Together: 1, 4, 8 or 16 places of each pixel on the screen.
+    view.enlarged = settings.antialiasing > 1 ? 2 : 1;
+    view.samples = settings.antialiasing > 2 ? 1 << (settings.antialiasing - 2) : 1;
     if (settings.mode != WindowMode::Window && place_.mode == settings.mode) {
         view.width = static_cast<std::uint32_t>(settings.screen.width);
         view.height = static_cast<std::uint32_t>(settings.screen.height);

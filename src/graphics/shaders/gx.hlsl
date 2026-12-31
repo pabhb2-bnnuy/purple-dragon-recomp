@@ -60,11 +60,20 @@ struct VertexInput {
     uint4 matrices[3] : TEXCOORD12;
 };
 
+// A pixel can have several samples, with one colour for all those that a shape covers. If the shape
+// is cut by its texture, like leaves, each needs its own. EACH_SAMPLE is the distance between them.
+#ifdef EACH_SAMPLE
+#define PLACE sample
+#else
+#define PLACE
+#define EACH_SAMPLE 1
+#endif
+
 struct PixelInput {
     float4 position : SV_Position;
-    float4 colour0 : TEXCOORD0;
-    float4 colour1 : TEXCOORD1;
-    float3 uv[8] : TEXCOORD2;
+    PLACE float4 colour0 : TEXCOORD0;
+    PLACE float4 colour1 : TEXCOORD1;
+    PLACE float3 uv[8] : TEXCOORD2;
 };
 
 float4 light_channel(uint settings, float4 vertex, float4 ambient_colour, float4 material_colour,
@@ -193,7 +202,7 @@ cbuffer Pixels : register(b0, space3) {
 };
 
 float4 sample_texture(uint map, float2 uv, float2 dx, float2 dy) {
-    float detail = exp2(scales[map].z);
+    float detail = exp2(scales[map].z) * EACH_SAMPLE;
     dx *= detail;
     dy *= detail;
     switch (map) {

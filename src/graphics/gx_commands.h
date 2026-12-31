@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <functional>
 #include <memory>
 #include <span>
+#include <unordered_map>
 #include <vector>
 
 namespace purple {
@@ -54,21 +56,26 @@ private:
     std::size_t size_ = 0, room_ = 0;
 };
 
-// Shapes, one after another. Each index is a place in one of the two lists of vertices.
+// Shapes, one after another. Each index is a place in one of the lists of vertices.
 struct GxShapes {
     GxList<GxVertex> vertices;
     GxList<GxWideVertex> wide_vertices;
+    // Those of models that do not change. They stay in the graphics card: these are only the new
+    // ones, and there were `kept_before` when the picture started.
+    GxList<GxVertex> kept;
+    std::size_t kept_before = 0;
     GxList<std::uint32_t> indices;
 };
 
 enum class GxShape { Triangles, Lines };
+enum class GxVertices { Plain, Wide, Kept };  // in which list they are
 
 // The last thing added to the shapes.
 struct GxDraw {
     GxShape shape = GxShape::Triangles;
-    bool wide = false;
+    GxVertices vertices = GxVertices::Plain;
     bool opaque_colours = true;  // no vertex colour is see-through
-    std::size_t first_vertex = 0, first_index = 0;
+    std::size_t first_vertex = 0, first_index = 0;  // the first vertex does not matter if they are kept
     std::size_t index_count = 0;
 };
 
@@ -87,7 +94,7 @@ struct GxState {
     std::uint32_t transform_version = 1;  // the rest of xf
     std::uint32_t pixels_version = 1;     // bp
 
-    [[nodiscard]] float xf_float(std::size_t at) const;
+    [[nodiscard]] float xf_float(std::size_t at) const { return std::bit_cast<float>(xf[at]); }
 };
 
 // How the chip is told to read one vertex: the registers that say it, unpacked.
@@ -134,15 +141,55 @@ private:
     void set_cp(std::uint8_t reg, std::uint32_t value);
     void set_bp(std::uint32_t value);
     const GxLayout& layout(unsigned format);
+    // Reads vertices to a place for them. Returns whether no colour is see-through.
+    template <typename Vertex>
+    bool read_vertices(const GxLayout& layout, std::span<const std::uint8_t> in, std::size_t count, Vertex* to);
     // Both add to the listener's shapes.
-    void read_vertices(const GxLayout& layout, std::span<const std::uint8_t> in, std::size_t count);
-    void draw_shape(std::uint8_t command, std::uint32_t count);
+    void draw_shape(const GxLayout& layout, std::uint8_t command, std::span<const std::uint8_t> in, std::uint32_t count);
+    // Draws a list with vertices that are kept, if it is of those that do not change.
+    bool draw_kept(std::uint32_t address, std::span<const std::uint8_t> list);
+
+    // The game's models are lists of commands that it made once, and most never change. The first
+    // times, a list is read like any others. Then its vertices are kept in the graphics card, and
+    // only the indices that join them are needed each time.
+    struct ListKey {  // everything that says what a list means, besides what is in memory
+        std::uint32_t address = 0, size = 0;
+        std::array<std::uint32_t, 7> settings{};
+        std::array<std::uint32_t, 12> arrays{}, steps{};  // 0 for those that it does not use
+        bool operator==(const ListKey&) const = default;
+    };
+    struct ListHash {
+        std::size_t operator()(const ListKey& key) const;
+    };
+    struct KeptList {
+        enum { New, Seen, Ready, Useless } state = New;
+        std::uint64_t hash = 0;  // of the list, and of the parts of the arrays that it uses
+        struct Part {
+            std::uint32_t address, size;
+        };
+        std::vector<Part> parts;
+        std::vector<std::uint32_t> indices;
+        bool opaque_colours = true;
+        unsigned changes = 0;  // times that the game wrote something else there
+    };
+    [[nodiscard]] ListKey key_of(std::uint32_t address, std::uint32_t size, const GxLayout& layout, unsigned format) const;
+    [[nodiscard]] std::uint64_t hash_of(std::span<const std::uint8_t> list, const KeptList& kept) const;
+    // Returns false if there is something in the list that cannot be kept.
+    bool keep(std::span<const std::uint8_t> list, const GxLayout& layout, KeptList& kept);
+
+    // The elements of an array that some vertices use.
+    struct Used {
+        std::uint32_t first = 0xFFFFFFFF, last = 0;
+        std::size_t size = 0;
+    };
 
     Memory memory_;
     GxListener& listener_;
     GxState state_;
     GxDraw draw_;
     std::array<GxLayout, 8> layouts_;
+    std::unordered_map<ListKey, KeptList, ListHash> kept_lists_;
+    std::array<Used, 12>* used_ = nullptr;  // where to write it down, if someone wants to know
     std::vector<std::uint8_t> incomplete_;  // the start of a command, at the end of the stream
 };
 

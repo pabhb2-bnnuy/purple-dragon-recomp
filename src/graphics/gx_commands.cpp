@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "core/hash_bytes.h"
 #include "formats/endian.h"
 
 namespace purple {
@@ -170,9 +171,50 @@ void read_numbers(const Column& column, Place place, std::size_t count, unsigned
     }
 }
 
-}  // namespace
+bool are_lines(std::uint8_t command) { return (command & 0x78) == 0x28 || (command & 0x78) == 0x30; }
 
-float GxState::xf_float(std::size_t at) const { return std::bit_cast<float>(xf[at]); }
+// Writes how to join vertices, at most three numbers for each. Returns the end of what it wrote.
+std::uint32_t* join(std::uint8_t command, std::uint32_t first, std::uint32_t n, std::uint32_t* next) {
+    const auto triangle = [&](std::uint32_t a, std::uint32_t b, std::uint32_t c) {
+        next[0] = first + a;
+        next[1] = first + b;
+        next[2] = first + c;
+        next += 3;
+    };
+    switch (command & 0x78) {
+    case 0x00:  // squares
+    case 0x08:
+        for (std::uint32_t i = 0; i + 4 <= n; i += 4) {
+            triangle(i, i + 1, i + 2);
+            triangle(i, i + 2, i + 3);
+        }
+        break;
+    case 0x10:  // triangles
+        for (std::uint32_t i = 0; i + 3 <= n; i += 3) triangle(i, i + 1, i + 2);
+        break;
+    case 0x18:  // strip
+        for (std::uint32_t i = 2; i < n; ++i) triangle(i - 2 + (i & 1), i - 1 - (i & 1), i);
+        break;
+    case 0x20:  // fan
+        for (std::uint32_t i = 2; i < n; ++i) triangle(0, i - 1, i);
+        break;
+    case 0x28:  // lines
+    case 0x30:  // strip of lines
+        for (std::uint32_t i = 1; i < n; i += (command & 0x78) == 0x28 ? 2 : 1) {
+            *next++ = first + i - 1;
+            *next++ = first + i;
+        }
+        break;
+    default:  // points, which the game does not use for anything we know of
+        break;
+    }
+    return next;
+}
+
+// When there are more vertices than this in the graphics card, about 80 MB, it starts again.
+constexpr std::size_t kMostKept = 1'500'000;
+
+}  // namespace
 
 GxCommands::GxCommands(Memory memory, GxListener& listener)
     : memory_(std::move(memory)), listener_(listener) {
@@ -230,9 +272,10 @@ std::size_t GxCommands::step(std::span<const std::uint8_t> in) {
     }
     if (command == 0x40) {
         if (!complete(9)) return 0;
-        const auto list = memory_(load_be32(in, 1));
-        const std::size_t size = std::min<std::size_t>(load_be32(in, 5), list.size());
-        if (run(list.first(size)) != size) {
+        const std::uint32_t address = load_be32(in, 1);
+        const auto from = memory_(address);
+        const auto list = from.first(std::min<std::size_t>(load_be32(in, 5), from.size()));
+        if (!draw_kept(address, list) && run(list) != list.size()) {
             throw std::runtime_error("a list of drawing commands is cut short");
         }
         return 9;
@@ -248,10 +291,7 @@ std::size_t GxCommands::step(std::span<const std::uint8_t> in) {
         const GxLayout& vertex = layout(command & 7);
         const std::size_t size = 3 + count * vertex.size;
         if (!complete(size)) return 0;
-        if (count > 0) {
-            read_vertices(vertex, in.subspan(3, size - 3), count);
-            draw_shape(command, static_cast<std::uint32_t>(count));
-        }
+        if (count > 0) draw_shape(vertex, command, in.subspan(3, size - 3), static_cast<std::uint32_t>(count));
         return size;
     }
     throw std::runtime_error("unknown drawing command " + std::to_string(command));
@@ -298,6 +338,10 @@ void GxCommands::set_bp(std::uint32_t value) {
         }
     } else if (reg == 0x52) {
         listener_.copy(state_);
+        if ((value & 0x4000) && listener_.shapes.kept_before > kMostKept) {  // the picture is finished
+            kept_lists_.clear();
+            listener_.shapes.kept_before = 0;
+        }
     }
 }
 
@@ -306,30 +350,18 @@ const GxLayout& GxCommands::layout(unsigned format) {
     return layouts_[format];
 }
 
-void GxCommands::read_vertices(const GxLayout& l, std::span<const std::uint8_t> in, std::size_t count) {
-    GxWideVertex usual;
+template <typename Vertex>
+bool GxCommands::read_vertices(const GxLayout& l, std::span<const std::uint8_t> in, std::size_t count, Vertex* to) {
+    Vertex usual;
     usual.matrices[0] = static_cast<std::uint8_t>(bits(state_.cp[0x30], 0, 6));
     for (unsigned i = 0; i < 4; ++i) {
         usual.matrices[1 + i] = static_cast<std::uint8_t>(bits(state_.cp[0x30], 6 + 6 * i, 6));
         usual.matrices[5 + i] = static_cast<std::uint8_t>(bits(state_.cp[0x40], 6 * i, 6));
     }
-    draw_.opaque_colours = true;
-    draw_.wide = l.wide;
-    GxShapes& shapes = listener_.shapes;
-    std::byte* vertices = nullptr;
-    if (l.wide) {
-        draw_.first_vertex = shapes.wide_vertices.size();
-        GxWideVertex* const first = shapes.wide_vertices.add(count);
-        std::uninitialized_fill_n(first, count, usual);
-        vertices = reinterpret_cast<std::byte*>(first);
-    } else {
-        draw_.first_vertex = shapes.vertices.size();
-        GxVertex* const first = shapes.vertices.add(count);
-        std::uninitialized_fill_n(first, count, static_cast<const GxVertex&>(usual));
-        vertices = reinterpret_cast<std::byte*>(first);
-    }
+    std::uninitialized_fill_n(to, count, usual);
+    bool opaque_colours = true;
     const auto place = [&](std::size_t offset) {
-        return Place{vertices + offset, l.wide ? sizeof(GxWideVertex) : sizeof(GxVertex)};
+        return Place{reinterpret_cast<std::byte*>(to) + offset, sizeof(Vertex)};
     };
 
     std::size_t at = 0;
@@ -339,6 +371,16 @@ void GxCommands::read_vertices(const GxLayout& l, std::span<const std::uint8_t> 
         if (source >= Index8) {
             column.array = memory_(state_.cp[0xA0 + array]);
             column.array_step = state_.cp[0xB0 + array];
+            if (used_) {
+                Used& used = (*used_)[array];
+                used.size = std::max(used.size, size);
+                for (std::size_t i = 0; i < count; ++i) {
+                    const std::uint8_t* const at_vertex = column.first + i * column.step;
+                    const std::uint32_t index = source == Index8 ? *at_vertex : load_be16(at_vertex);
+                    used.first = std::min(used.first, index);
+                    used.last = std::max(used.last, index);
+                }
+            }
         }
         at += source_size(source, size);
         return column;
@@ -372,7 +414,7 @@ void GxCommands::read_vertices(const GxLayout& l, std::span<const std::uint8_t> 
                                 *to = read_colour(from, type);
                                 alphas &= (*to)[3];
                             });
-        draw_.opaque_colours &= alphas == 255;
+        opaque_colours &= alphas == 255;
     }
     for (unsigned i = 0; i < 8; ++i) {
         if (!l.uv[i]) continue;
@@ -381,54 +423,135 @@ void GxCommands::read_vertices(const GxLayout& l, std::span<const std::uint8_t> 
         read(next(l.uv[i], 4 + i, l.uv_count[i] * kNumberSize[l.uv_type[i]]), place(offset), count,
              l.uv_type[i], l.uv_shift[i]);
     }
+    return opaque_colours;
 }
 
-// Joins the vertices that were read last.
-void GxCommands::draw_shape(std::uint8_t command, std::uint32_t n) {
-    GxList<std::uint32_t>& indices = listener_.shapes.indices;
-    draw_.shape = GxShape::Triangles;
-    draw_.first_index = indices.size();
-    const auto first = static_cast<std::uint32_t>(draw_.first_vertex);
-    // At most three for each vertex; what is left over goes at the end.
-    std::uint32_t* const start = indices.add(std::size_t{n} * 3);
-    std::uint32_t* next = start;
-    const auto triangle = [&](std::uint32_t a, std::uint32_t b, std::uint32_t c) {
-        next[0] = first + a;
-        next[1] = first + b;
-        next[2] = first + c;
-        next += 3;
-    };
-    switch (command & 0x78) {
-    case 0x00:  // squares
-    case 0x08:
-        for (std::uint32_t i = 0; i + 4 <= n; i += 4) {
-            triangle(i, i + 1, i + 2);
-            triangle(i, i + 2, i + 3);
-        }
-        break;
-    case 0x10:  // triangles
-        for (std::uint32_t i = 0; i + 3 <= n; i += 3) triangle(i, i + 1, i + 2);
-        break;
-    case 0x18:  // strip
-        for (std::uint32_t i = 2; i < n; ++i) triangle(i - 2 + (i & 1), i - 1 - (i & 1), i);
-        break;
-    case 0x20:  // fan
-        for (std::uint32_t i = 2; i < n; ++i) triangle(0, i - 1, i);
-        break;
-    case 0x28:  // lines
-    case 0x30:  // strip of lines
-        draw_.shape = GxShape::Lines;
-        for (std::uint32_t i = 1; i < n; i += (command & 0x78) == 0x28 ? 2 : 1) {
-            *next++ = first + i - 1;
-            *next++ = first + i;
-        }
-        break;
-    default:  // points, which the game does not use for anything we know of
-        break;
+void GxCommands::draw_shape(const GxLayout& layout, std::uint8_t command, std::span<const std::uint8_t> in,
+                            std::uint32_t count) {
+    GxShapes& shapes = listener_.shapes;
+    if (layout.wide) {
+        draw_.vertices = GxVertices::Wide;
+        draw_.first_vertex = shapes.wide_vertices.size();
+        draw_.opaque_colours = read_vertices(layout, in, count, shapes.wide_vertices.add(count));
+    } else {
+        draw_.vertices = GxVertices::Plain;
+        draw_.first_vertex = shapes.vertices.size();
+        draw_.opaque_colours = read_vertices(layout, in, count, shapes.vertices.add(count));
     }
-    draw_.index_count = static_cast<std::size_t>(next - start);
-    indices.shorten(draw_.first_index + draw_.index_count);
+    draw_.shape = are_lines(command) ? GxShape::Lines : GxShape::Triangles;
+    draw_.first_index = shapes.indices.size();
+    std::uint32_t* const start = shapes.indices.add(std::size_t{count} * 3);
+    std::uint32_t* const end = join(command, static_cast<std::uint32_t>(draw_.first_vertex), count, start);
+    draw_.index_count = static_cast<std::size_t>(end - start);
+    shapes.indices.shorten(draw_.first_index + draw_.index_count);
     if (draw_.index_count > 0) listener_.draw(state_, draw_);
+}
+
+std::size_t GxCommands::ListHash::operator()(const ListKey& key) const {
+    static_assert(std::has_unique_object_representations_v<ListKey>);
+    return hash_bytes({reinterpret_cast<const std::uint8_t*>(&key), sizeof key});
+}
+
+GxCommands::ListKey GxCommands::key_of(std::uint32_t address, std::uint32_t size, const GxLayout& l,
+                                       unsigned format) const {
+    ListKey key{address, size};
+    key.settings = {state_.cp[0x30], state_.cp[0x40], state_.cp[0x50], state_.cp[0x60],
+                    state_.cp[0x70 + format], state_.cp[0x80 + format], state_.cp[0x90 + format]};
+    const auto add = [&](unsigned source, std::size_t array) {
+        if (source < Index8) return;
+        key.arrays[array] = state_.cp[0xA0 + array];
+        key.steps[array] = state_.cp[0xB0 + array];
+    };
+    add(l.position, 0);
+    add(l.normal, 1);
+    for (unsigned i = 0; i < 2; ++i) add(l.colour[i], 2 + i);
+    for (unsigned i = 0; i < 8; ++i) add(l.uv[i], 4 + i);
+    return key;
+}
+
+std::uint64_t GxCommands::hash_of(std::span<const std::uint8_t> list, const KeptList& kept) const {
+    std::uint64_t hash = hash_bytes(list);
+    for (const KeptList::Part& part : kept.parts) {
+        const auto from = memory_(part.address);
+        hash = std::rotl(hash, 7) * 3 + hash_bytes(from.first(std::min<std::size_t>(part.size, from.size())));
+    }
+    return hash;
+}
+
+bool GxCommands::draw_kept(std::uint32_t address, std::span<const std::uint8_t> list) {
+    if (list.empty() || list[0] < 0x80) return false;
+    const unsigned format = list[0] & 7;
+    const GxLayout& l = layout(format);
+    if (l.wide || normal_indices(l) != 1) return false;
+    KeptList& kept = kept_lists_[key_of(address, static_cast<std::uint32_t>(list.size()), l, format)];
+    if (kept.state == KeptList::Useless) return false;
+    const std::uint64_t hash = hash_of(list, kept);
+    if (kept.state != KeptList::Ready || hash != kept.hash) {
+        // One that is only used once, or that changes all the time, is not worth it.
+        if (kept.state == KeptList::New || (kept.state == KeptList::Seen && hash != kept.hash)) {
+            kept.state = KeptList::Seen;
+            kept.hash = hash;
+            return false;
+        }
+        if ((kept.state == KeptList::Ready && ++kept.changes > 3) || !keep(list, l, kept)) {
+            kept = {KeptList::Useless};
+            return false;
+        }
+    }
+    if (kept.indices.empty()) return true;
+    GxShapes& shapes = listener_.shapes;
+    draw_.shape = GxShape::Triangles;
+    draw_.vertices = GxVertices::Kept;
+    draw_.opaque_colours = kept.opaque_colours;
+    draw_.first_vertex = 0;
+    draw_.first_index = shapes.indices.size();
+    draw_.index_count = kept.indices.size();
+    std::ranges::copy(kept.indices, shapes.indices.add(kept.indices.size()));
+    listener_.draw(state_, draw_);
+    return true;
+}
+
+bool GxCommands::keep(std::span<const std::uint8_t> list, const GxLayout& l, KeptList& kept) {
+    GxShapes& shapes = listener_.shapes;
+    const std::size_t before = shapes.kept.size();
+    std::array<Used, 12> used;
+    kept.indices.clear();
+    kept.opaque_colours = true;
+    for (std::size_t at = 0; at < list.size();) {
+        const std::uint8_t command = list[at];
+        if (command == 0) {
+            ++at;
+            continue;
+        }
+        const std::size_t count = at + 3 <= list.size() ? load_be16(list, at + 1) : 0;
+        const std::size_t size = 3 + count * l.size;
+        if (command < 0x80 || (command & 7) != (list[0] & 7) || are_lines(command) || at + size > list.size() ||
+            at + 3 > list.size()) {
+            shapes.kept.shorten(before);
+            return false;
+        }
+        const auto first = static_cast<std::uint32_t>(shapes.kept_before + shapes.kept.size());
+        used_ = &used;
+        kept.opaque_colours &= read_vertices(l, list.subspan(at + 3, size - 3), count, shapes.kept.add(count));
+        used_ = nullptr;
+        const std::size_t joined = kept.indices.size();
+        kept.indices.resize(joined + count * 3);
+        std::uint32_t* const start = kept.indices.data() + joined;
+        const auto* const end = join(command, first, static_cast<std::uint32_t>(count), start);
+        kept.indices.resize(joined + static_cast<std::size_t>(end - start));
+        at += size;
+    }
+    kept.indices.shrink_to_fit();
+    kept.parts.clear();
+    for (std::size_t i = 0; i < used.size(); ++i) {
+        if (used[i].size == 0) continue;
+        const std::uint32_t array = state_.cp[0xA0 + i], step = state_.cp[0xB0 + i];
+        kept.parts.push_back({array + used[i].first * step, (used[i].last - used[i].first) * step +
+                                                                static_cast<std::uint32_t>(used[i].size)});
+    }
+    kept.hash = hash_of(list, kept);
+    kept.state = KeptList::Ready;
+    return true;
 }
 
 }  // namespace purple

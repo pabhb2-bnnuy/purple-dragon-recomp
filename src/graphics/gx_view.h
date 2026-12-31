@@ -13,7 +13,10 @@ struct GxView {
     float shape = kOriginalShape;
     // The size to draw it at, or 0 for that of the window.
     std::uint32_t width = 0, height = 0;
-    // Draws it this many times wider and taller, and then makes it smaller, for softer edges.
+    // For softer edges, it is drawn this many times wider and taller, and then made smaller.
+    int enlarged = 1;
+    // And the graphics card looks at this many places of each pixel to know what covers it: 1, 2,
+    // 4 or 8. It still works out one colour for each shape, so this costs much less.
     int samples = 1;
 
     bool operator==(const GxView&) const = default;

@@ -64,7 +64,9 @@ struct Item {
     enum Kind { Draw, Copy, Fill, Join } kind = Draw;
     // Draw
     SDL_GPUGraphicsPipeline* pipeline = nullptr;
-    bool logic = false, wide = false;
+    bool logic = false;
+    GxVertices vertices = GxVertices::Plain;
+    bool below = false;  // Draw, Copy and Fill: on the surface below the picture
     Uint32 first_index = 0, index_count = 0;
     std::size_t matrices = 0, transform = 0, pixels = 0;
     std::array<SDL_GPUTextureSamplerBinding, kTextureCount> textures{};
@@ -88,10 +90,23 @@ struct Scale {
     float x = 1, y = 1;
 };
 
+struct Surface {
+    SDL_GPUTexture *colour = nullptr, *depth = nullptr;
+};
+
 // The picture that the game is drawing, at the size of the window.
 struct Canvas {
-    SDL_GPUTexture *colour = nullptr, *depth = nullptr;
-    SDL_GPUTexture* copy = nullptr;  // for drawings that need to know what is behind them
+    Surface picture;
+    // How many places of each pixel the picture has. If there are several, it cannot be read, and
+    // `flat` gets the average of each pixel first. If not, `flat` is a copy of the picture, for
+    // drawings that need to know what is behind them.
+    std::uint32_t samples = 1;
+    SDL_GPUTexture* flat = nullptr;
+    // The game uses the rows under the picture to prepare effects, with many small copies. Here
+    // they are a surface of their own, always with one sample: making the whole picture flat for
+    // each copy would be slow. Also, sizes are not exact when the picture is larger than in the
+    // console, and its last row would get into the effects.
+    Surface below;
     Scale scale;
     Uint32 width = 0, height = 0;
 };

@@ -100,7 +100,7 @@ std::string write_settings(const Settings& s) {
         "Its width divided by its height: 1.7778 is 16:9. Or window, to fill the window");
     add("field_of_view", std::to_string(s.field_of_view), "Degrees more than in the original, up to 40");
     add("antialiasing", std::to_string(s.antialiasing),
-        "1 is off. With 2, the picture is drawn twice as wide and as tall, and then made smaller. Up to 4");
+        "Softer edges. 1 is off, 2 is 4x, 3 is 8x and 4 is 16x");
     add("vsync", yes_or_no(s.vsync), "yes waits for the screen, so that the picture does not tear");
     add("frame_limit", std::to_string(s.frame_limit), "The most frames in a second. 0 is no limit");
     add("show_fps", yes_or_no(s.show_fps), "yes shows the frames of each second on the screen");

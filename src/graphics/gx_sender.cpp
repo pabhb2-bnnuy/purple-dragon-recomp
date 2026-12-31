@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <optional>
+#include <span>
 #include <utility>
 
 #include "graphics/gpu_tools.h"
@@ -66,8 +68,7 @@ GxSender::~GxSender() {
     SDL_ReleaseGPUSampler(device_, sampler_);
     SDL_ReleaseGPUGraphicsPipeline(device_, copy_pipeline_);
     SDL_ReleaseGPUGraphicsPipeline(device_, show_pipeline_);
-    SDL_ReleaseGPUBuffer(device_, vertex_buffer_);
-    SDL_ReleaseGPUBuffer(device_, index_buffer_);
+    for (const Buffer& used : {vertices_, kept_vertices_, indices_}) SDL_ReleaseGPUBuffer(device_, used.buffer);
     SDL_ReleaseGPUTransferBuffer(device_, shape_staging_.buffer);
     SDL_ReleaseGPUTransferBuffer(device_, texture_staging_.buffer);
 }
@@ -81,9 +82,9 @@ Scale GxSender::wanted_scale() const {
     const bool own_size = view_.width != 0 && view_.height != 0;
     const SDL_GPUViewport place = place_in_window(own_size ? view_.width : window_width_,
                                                   own_size ? view_.height : window_height_, view_.shape);
-    const auto samples = static_cast<float>(view_.samples);
-    return {std::clamp(place.w * samples / kCanvasWidth, 0.25f, kLargestScale),
-            std::clamp(place.h * samples / kPictureHeight, 0.25f, kLargestScale)};
+    const auto enlarged = static_cast<float>(view_.enlarged);
+    return {std::clamp(place.w * enlarged / kCanvasWidth, 0.25f, kLargestScale),
+            std::clamp(place.h * enlarged / kPictureHeight, 0.25f, kLargestScale)};
 }
 
 void GxSender::send(GxFrame& frame) {
@@ -152,6 +153,7 @@ void GxSender::copy_picture(SDL_GPUCommandBuffer* commands, SDL_GPUGraphicsPipel
         SDL_PushGPUVertexUniformData(commands, 0, &vertex, sizeof vertex);
         SDL_PushGPUFragmentUniformData(commands, 0, &pixel, sizeof pixel);
         SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+        given_matrices_ = given_pixels_ = kNone;
     }
     SDL_EndGPURenderPass(pass);
 }
@@ -212,113 +214,175 @@ void GxSender::upload_textures() {
     frame_.uploads.clear();
 }
 
+SDL_GPUBuffer* GxSender::create_buffer(std::size_t size, SDL_GPUBufferUsageFlags usage) const {
+    const SDL_GPUBufferCreateInfo info{usage, static_cast<Uint32>(size), 0};
+    return check(SDL_CreateGPUBuffer(device_, &info), "Out of graphics memory");
+}
+
 void GxSender::upload_shapes(SDL_GPUCommandBuffer* commands) {
-    if (frame_.shapes.indices.size() == 0) return;
-    const std::size_t plain_bytes = frame_.shapes.vertices.bytes();
-    const std::size_t vertex_bytes = plain_bytes + frame_.shapes.wide_vertices.bytes();
-    const std::size_t index_bytes = frame_.shapes.indices.bytes();
-    const auto grow = [&](SDL_GPUBuffer*& buffer, std::size_t& room, std::size_t need,
-                          SDL_GPUBufferUsageFlags usage) {
-        if (need <= room) return;
-        SDL_ReleaseGPUBuffer(device_, buffer);
-        room = need * 2;
-        const SDL_GPUBufferCreateInfo info{usage, static_cast<Uint32>(room), 0};
-        buffer = check(SDL_CreateGPUBuffer(device_, &info), "Out of graphics memory");
-    };
-    grow(vertex_buffer_, vertex_room_, vertex_bytes, SDL_GPU_BUFFERUSAGE_VERTEX);
-    grow(index_buffer_, index_room_, index_bytes, SDL_GPU_BUFFERUSAGE_INDEX);
-    std::uint8_t* const to = open(shape_staging_, vertex_bytes + index_bytes);
-    std::memcpy(to, frame_.shapes.vertices.data(), plain_bytes);
-    std::memcpy(to + plain_bytes, frame_.shapes.wide_vertices.data(), frame_.shapes.wide_vertices.bytes());
-    std::memcpy(to + vertex_bytes, frame_.shapes.indices.data(), index_bytes);
+    const GxShapes& shapes = frame_.shapes;
+    const std::size_t plain_bytes = shapes.vertices.bytes(), wide_bytes = shapes.wide_vertices.bytes();
+    const std::size_t index_bytes = shapes.indices.bytes(), new_bytes = shapes.kept.bytes();
+    const std::size_t old_bytes = shapes.kept_before * sizeof(GxVertex);
+    const std::size_t all = plain_bytes + wide_bytes + index_bytes + new_bytes;
+    if (all == 0) return;
+    std::uint8_t* const to = open(shape_staging_, all);
+    std::memcpy(to, shapes.vertices.data(), plain_bytes);
+    std::memcpy(to + plain_bytes, shapes.wide_vertices.data(), wide_bytes);
+    std::memcpy(to + plain_bytes + wide_bytes, shapes.indices.data(), index_bytes);
+    std::memcpy(to + all - new_bytes, shapes.kept.data(), new_bytes);
     SDL_UnmapGPUTransferBuffer(device_, shape_staging_.buffer);
-    SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(commands);
-    const SDL_GPUTransferBufferLocation vertex_from{shape_staging_.buffer, 0};
-    const SDL_GPUTransferBufferLocation index_from{shape_staging_.buffer, static_cast<Uint32>(vertex_bytes)};
-    const SDL_GPUBufferRegion vertex_to{vertex_buffer_, 0, static_cast<Uint32>(vertex_bytes)};
-    const SDL_GPUBufferRegion index_to{index_buffer_, 0, static_cast<Uint32>(index_bytes)};
-    SDL_UploadToGPUBuffer(pass, &vertex_from, &vertex_to, true);
-    SDL_UploadToGPUBuffer(pass, &index_from, &index_to, true);
+
+    SDL_GPUCopyPass* const pass = SDL_BeginGPUCopyPass(commands);
+    std::size_t from = 0;
+    // `fresh` leaves the graphics card with what the buffer had, if it is still using it.
+    const auto upload = [&](const Buffer& buffer, std::size_t at, std::size_t size, bool fresh) {
+        const SDL_GPUTransferBufferLocation source{shape_staging_.buffer, static_cast<Uint32>(from)};
+        const SDL_GPUBufferRegion place{buffer.buffer, static_cast<Uint32>(at), static_cast<Uint32>(size)};
+        if (size > 0) SDL_UploadToGPUBuffer(pass, &source, &place, fresh);
+        from += size;
+    };
+    const auto make_room = [&](Buffer& buffer, std::size_t size, SDL_GPUBufferUsageFlags usage) {
+        if (size <= buffer.room) return;
+        SDL_ReleaseGPUBuffer(device_, buffer.buffer);
+        buffer = {create_buffer(size * 2, usage), size * 2};
+    };
+    make_room(vertices_, plain_bytes + wide_bytes, SDL_GPU_BUFFERUSAGE_VERTEX);
+    upload(vertices_, 0, plain_bytes + wide_bytes, true);
+    make_room(indices_, index_bytes, SDL_GPU_BUFFERUSAGE_INDEX);
+    upload(indices_, 0, index_bytes, true);
+    if (old_bytes + new_bytes > kept_vertices_.room) {
+        const std::size_t room = std::max<std::size_t>((old_bytes + new_bytes) * 2, 8 << 20);
+        const Buffer larger{create_buffer(room, SDL_GPU_BUFFERUSAGE_VERTEX), room};
+        const SDL_GPUBufferLocation old{kept_vertices_.buffer, 0}, start{larger.buffer, 0};
+        if (old_bytes > 0) SDL_CopyGPUBufferToBuffer(pass, &old, &start, static_cast<Uint32>(old_bytes), false);
+        SDL_ReleaseGPUBuffer(device_, kept_vertices_.buffer);
+        kept_vertices_ = larger;
+    }
+    upload(kept_vertices_, old_bytes, new_bytes, old_bytes == 0);
     SDL_EndGPUCopyPass(pass);
+}
+
+bool GxSender::reads_flat(std::size_t next) const {
+    for (const Item& item : std::span(frame_.items).subspan(next)) {
+        if (item.kind == Item::Join || item.below) continue;
+        return item.kind == Item::Copy || item.logic;
+    }
+    return false;
 }
 
 void GxSender::draw_items(SDL_GPUCommandBuffer* commands) {
     upload_shapes(commands);
+    given_matrices_ = given_transform_ = given_pixels_ = kNone;
     const Canvas& canvas = frame_.canvas;
-    SDL_GPURenderPass* pass = nullptr;
-    constexpr std::size_t kNone = static_cast<std::size_t>(-1);
-    std::size_t bound_matrices = kNone, bound_transform = kNone, bound_pixels = kNone;
+    const std::vector<Item>& items = frame_.items;
+    const bool several = canvas.samples > 1;
+    if (std::exchange(frame_.canvas_is_new, false)) {
+        draw_on(commands, false, 0, 0, false, true);
+        draw_on(commands, true, 0, 0, false, true);
+    }
+    bool flat = false;  // whether `flat` is like the picture
+    const auto make_flat = [&] {
+        if (flat) return;
+        if (several) draw_on(commands, false, 0, 0, true);
+        else copy_picture(commands, copy_pipeline_, canvas.picture.colour, {0, 0, 1, 1}, canvas.flat, 0, nullptr);
+        flat = true;
+    };
+    for (std::size_t i = 0; i < items.size();) {
+        const Item& item = items[i];
+        if (item.kind == Item::Join) {
+            for (const Item::Part& part : item.parts) {
+                copy_picture(commands, copy_pipeline_, part.texture, {0, 0, 1, 1}, item.target, 0, &part.place,
+                             &part == item.parts.data());
+            }
+            ++i;
+            continue;
+        }
+        if (item.kind == Item::Copy) {
+            if (several && !item.below) make_flat();
+            const Float4 part{item.area[0] / kCanvasWidth, item.area[1] / kCanvasHeight,
+                              item.area[2] / kCanvasWidth, item.area[3] / kCanvasHeight};
+            copy_picture(commands, copy_pipeline_,
+                         item.below ? canvas.below.colour : several ? canvas.flat : canvas.picture.colour, part,
+                         item.target, item.channels, nullptr);
+            ++i;
+            continue;
+        }
+        if (item.logic) make_flat();
+        // Everything that can be drawn without stopping. The surfaces have nothing to do with each
+        // other, so first all that goes on one and then on the other.
+        std::size_t last = i + 1;
+        const auto stops = [](const Item& next) { return next.kind == Item::Join || next.kind == Item::Copy || next.logic; };
+        while (last < items.size() && !stops(items[last])) ++last;
+        const auto uses = [&](bool below) {
+            return std::any_of(items.begin() + static_cast<std::ptrdiff_t>(i),
+                               items.begin() + static_cast<std::ptrdiff_t>(last),
+                               [&](const Item& other) { return other.below == below; });
+        };
+        if (uses(false)) {
+            flat = several && reads_flat(last);
+            draw_on(commands, false, i, last, flat);
+        }
+        if (uses(true)) draw_on(commands, true, i, last, false);
+        i = last;
+    }
+    frame_.items.clear();
+    frame_.shapes.vertices.shorten(0);
+    frame_.shapes.wide_vertices.shorten(0);
+    frame_.shapes.kept.shorten(0);
+    frame_.shapes.indices.shorten(0);
+    frame_.matrices.clear();
+    frame_.transforms.clear();
+    frame_.pixels.clear();
+}
+
+void GxSender::fill(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, const Item& item) {
+    const SDL_GPUViewport all{0, 0, static_cast<float>(frame_.canvas.width),
+                              static_cast<float>(frame_.canvas.height), 0, 1};
+    SDL_SetGPUViewport(pass, &all);
+    SDL_BindGPUGraphicsPipeline(pass, item.pipeline);
+    const struct { Float4 source; float depth; } vertex{{}, item.depth};
+    const struct { Float4 colour; std::uint32_t channels; } pixel{item.colour, 0};
+    SDL_PushGPUVertexUniformData(commands, 0, &vertex, sizeof vertex);
+    SDL_PushGPUFragmentUniformData(commands, 0, &pixel, sizeof pixel);
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    given_matrices_ = given_pixels_ = kNone;
+}
+
+void GxSender::draw_on(SDL_GPUCommandBuffer* commands, bool below, std::size_t first, std::size_t last,
+                       bool keep_flat, bool clear) {
+    const Canvas& canvas = frame_.canvas;
+    const Surface& surface = below ? canvas.below : canvas.picture;
+    SDL_GPUColorTargetInfo colour{};
+    colour.texture = surface.colour;
+    colour.load_op = clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
+    colour.store_op = keep_flat ? SDL_GPU_STOREOP_RESOLVE_AND_STORE : SDL_GPU_STOREOP_STORE;
+    colour.resolve_texture = keep_flat ? canvas.flat : nullptr;
+    SDL_GPUDepthStencilTargetInfo depth{};
+    depth.texture = surface.depth;
+    depth.clear_depth = 1;
+    depth.load_op = clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
+    depth.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass* const pass = SDL_BeginGPURenderPass(commands, &colour, 1, &depth);
+
     // What the pass is using. SDL does not notice when it is given the same again.
     SDL_GPUGraphicsPipeline* bound_pipeline = nullptr;
     SDL_Rect bound_area{};
     SDL_GPUViewport bound_viewport{};
     const Item* bound_textures = nullptr;
-    enum { Nothing, Plain, Wide } bound_shapes = Nothing;
-    const auto begin = [&] {
-        if (pass) return;
-        SDL_GPUColorTargetInfo colour{};
-        colour.texture = canvas.colour;
-        colour.load_op = frame_.canvas_is_new ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
-        colour.store_op = SDL_GPU_STOREOP_STORE;
-        SDL_GPUDepthStencilTargetInfo depth{};
-        depth.texture = canvas.depth;
-        depth.clear_depth = 1;
-        depth.load_op = frame_.canvas_is_new ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
-        depth.store_op = SDL_GPU_STOREOP_STORE;
-        frame_.canvas_is_new = false;
-        pass = SDL_BeginGPURenderPass(commands, &colour, 1, &depth);
-        bound_pipeline = nullptr;
-        bound_area = {};
-        bound_viewport = {};
-        bound_textures = nullptr;
-        bound_shapes = Nothing;
-    };
-    const auto end = [&] {
-        if (pass) SDL_EndGPURenderPass(pass);
-        pass = nullptr;
-    };
-    if (frame_.canvas_is_new) begin();
-    for (const Item& item : frame_.items) {
-        if (item.kind == Item::Join) {
-            end();
-            for (const Item::Part& part : item.parts) {
-                copy_picture(commands, copy_pipeline_, part.texture, {0, 0, 1, 1}, item.target, 0, &part.place,
-                             &part == item.parts.data());
-            }
-            bound_matrices = bound_transform = bound_pixels = kNone;
-            continue;
-        }
-        if (item.kind == Item::Copy) {
-            end();
-            const Float4 part{item.area[0] / kCanvasWidth, item.area[1] / kCanvasHeight,
-                              item.area[2] / kCanvasWidth, item.area[3] / kCanvasHeight};
-            copy_picture(commands, copy_pipeline_, canvas.colour, part, item.target, item.channels, nullptr);
-            bound_matrices = bound_transform = bound_pixels = kNone;
-            continue;
-        }
-        if (item.logic) {
-            end();
-            copy_picture(commands, copy_pipeline_, canvas.colour, {0, 0, 1, 1}, canvas.copy, 0, nullptr);
-            bound_matrices = bound_transform = bound_pixels = kNone;
-        }
-        begin();
+    std::optional<GxVertices> bound_vertices;
+    for (std::size_t i = first; i < last; ++i) {
+        const Item& item = frame_.items[i];
+        if (item.below != below) continue;
         const SDL_Rect area = in_pixels(item.area);
         if (area.w <= 0 || area.h <= 0) continue;
         if (!SDL_RectsEqual(&area, &bound_area)) SDL_SetGPUScissor(pass, &area);
         bound_area = area;
         if (item.kind == Item::Fill) {
-            const SDL_GPUViewport all{0, 0, static_cast<float>(canvas.width), static_cast<float>(canvas.height), 0, 1};
-            SDL_SetGPUViewport(pass, &all);
-            SDL_BindGPUGraphicsPipeline(pass, item.pipeline);
-            bound_pipeline = item.pipeline;
+            fill(commands, pass, item);
+            bound_pipeline = nullptr;
             bound_viewport = {};
-            bound_shapes = Nothing;  // SDL sets them up for the pipeline that draws next
-            const struct { Float4 source; float depth; } vertex{{}, item.depth};
-            const struct { Float4 colour; std::uint32_t channels; } pixel{item.colour, 0};
-            SDL_PushGPUVertexUniformData(commands, 0, &vertex, sizeof vertex);
-            SDL_PushGPUFragmentUniformData(commands, 0, &pixel, sizeof pixel);
-            SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
-            bound_matrices = bound_transform = bound_pixels = kNone;
+            bound_vertices.reset();  // SDL sets them up for the pipeline that draws next
             continue;
         }
         SDL_GPUViewport viewport = item.viewport;
@@ -332,13 +396,14 @@ void GxSender::draw_items(SDL_GPUCommandBuffer* commands) {
             SDL_BindGPUGraphicsPipeline(pass, item.pipeline);
             bound_pipeline = item.pipeline;
         }
-        if (bound_shapes != (item.wide ? Wide : Plain)) {
-            const SDL_GPUBufferBinding index{index_buffer_, 0};
-            const SDL_GPUBufferBinding vertex{
-                vertex_buffer_, item.wide ? static_cast<Uint32>(frame_.shapes.vertices.bytes()) : 0};
+        if (bound_vertices != item.vertices) {
+            const SDL_GPUBufferBinding index{indices_.buffer, 0};
+            const bool kept = item.vertices == GxVertices::Kept, wide = item.vertices == GxVertices::Wide;
+            const SDL_GPUBufferBinding vertex{kept ? kept_vertices_.buffer : vertices_.buffer,
+                                              wide ? static_cast<Uint32>(frame_.shapes.vertices.bytes()) : 0};
             SDL_BindGPUVertexBuffers(pass, 0, &vertex, 1);
-            if (bound_shapes == Nothing) SDL_BindGPUIndexBuffer(pass, &index, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-            bound_shapes = item.wide ? Wide : Plain;
+            if (!bound_vertices) SDL_BindGPUIndexBuffer(pass, &index, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            bound_vertices = item.vertices;
         }
         const auto same_texture = [](const SDL_GPUTextureSamplerBinding& a, const SDL_GPUTextureSamplerBinding& b) {
             return a.texture == b.texture && a.sampler == b.sampler;
@@ -346,32 +411,25 @@ void GxSender::draw_items(SDL_GPUCommandBuffer* commands) {
         if (item.logic || !bound_textures ||
             !std::ranges::equal(item.textures, bound_textures->textures, same_texture)) {
             auto bindings = item.textures;
-            if (item.logic) bindings[7] = {canvas.copy, sampler_};
+            if (item.logic) bindings[7] = {canvas.flat, sampler_};
             SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), kTextureCount);
             bound_textures = item.logic ? nullptr : &item;
         }
-        if (bound_matrices != item.matrices) {
+        if (given_matrices_ != item.matrices) {
             SDL_PushGPUVertexUniformData(commands, 0, &frame_.matrices[item.matrices], sizeof(Matrices));
         }
-        if (bound_transform != item.transform) {
+        if (given_transform_ != item.transform) {
             SDL_PushGPUVertexUniformData(commands, 1, &frame_.transforms[item.transform], sizeof(Transform));
         }
-        if (bound_pixels != item.pixels) {
+        if (given_pixels_ != item.pixels) {
             SDL_PushGPUFragmentUniformData(commands, 0, &frame_.pixels[item.pixels], sizeof(Pixels));
         }
-        bound_matrices = item.matrices;
-        bound_transform = item.transform;
-        bound_pixels = item.pixels;
+        given_matrices_ = item.matrices;
+        given_transform_ = item.transform;
+        given_pixels_ = item.pixels;
         SDL_DrawGPUIndexedPrimitives(pass, item.index_count, 1, item.first_index, 0, 0);
     }
-    end();
-    frame_.items.clear();
-    frame_.shapes.vertices.shorten(0);
-    frame_.shapes.wide_vertices.shorten(0);
-    frame_.shapes.indices.shorten(0);
-    frame_.matrices.clear();
-    frame_.transforms.clear();
-    frame_.pixels.clear();
+    SDL_EndGPURenderPass(pass);
 }
 
 }  // namespace purple

@@ -17,8 +17,15 @@ SDL_GPUShader* load_shader(SDL_GPUDevice* device, std::span<const std::uint8_t> 
     return check(SDL_CreateGPUShader(device, &info), "Could not load a shader");
 }
 
+SDL_GPUSampleCount sample_count(std::uint32_t samples) {
+    return samples >= 8   ? SDL_GPU_SAMPLECOUNT_8
+           : samples >= 4 ? SDL_GPU_SAMPLECOUNT_4
+           : samples >= 2 ? SDL_GPU_SAMPLECOUNT_2
+                          : SDL_GPU_SAMPLECOUNT_1;
+}
+
 SDL_GPUTexture* create_texture(SDL_GPUDevice* device, SDL_GPUTextureFormat format, SDL_GPUTextureUsageFlags usage,
-                               Uint32 w, Uint32 h, Uint32 levels) {
+                               Uint32 w, Uint32 h, Uint32 levels, std::uint32_t samples) {
     SDL_GPUTextureCreateInfo info{};
     info.type = SDL_GPU_TEXTURETYPE_2D;
     info.format = format;
@@ -27,6 +34,7 @@ SDL_GPUTexture* create_texture(SDL_GPUDevice* device, SDL_GPUTextureFormat forma
     info.height = h;
     info.layer_count_or_depth = 1;
     info.num_levels = levels;
+    info.sample_count = sample_count(samples);
     return check(SDL_CreateGPUTexture(device, &info), "Out of graphics memory");
 }
 
@@ -58,7 +66,7 @@ void upload_texture(SDL_GPUDevice* device, SDL_GPUTexture* texture, const Image&
 
 SDL_GPUGraphicsPipeline* create_simple_pipeline(SDL_GPUDevice* device, SDL_GPUShader* vertex, SDL_GPUShader* pixel, SDL_GPUTextureFormat format,
                                                 SDL_GPUColorComponentFlags channels,
-                                                bool on_canvas, bool write_depth) {
+                                                bool on_canvas, bool write_depth, std::uint32_t samples) {
     SDL_GPUColorTargetDescription target{};
     target.format = format;
     target.blend_state.enable_color_write_mask = true;
@@ -70,6 +78,7 @@ SDL_GPUGraphicsPipeline* create_simple_pipeline(SDL_GPUDevice* device, SDL_GPUSh
     info.rasterizer_state.enable_depth_clip = true;
     info.target_info.color_target_descriptions = &target;
     info.target_info.num_color_targets = 1;
+    info.multisample_state.sample_count = sample_count(samples);
     if (on_canvas) {
         info.target_info.has_depth_stencil_target = true;
         info.target_info.depth_stencil_format = kDepthFormat;

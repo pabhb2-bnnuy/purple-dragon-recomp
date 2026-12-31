@@ -28,15 +28,19 @@ SDL_GPUShader* load_shader(SDL_GPUDevice* device, std::span<const std::uint8_t> 
                            SDL_GPUShaderFormat format = SDL_GPU_SHADERFORMAT_DXIL);
 
 SDL_GPUTexture* create_texture(SDL_GPUDevice* device, SDL_GPUTextureFormat format,
-                               SDL_GPUTextureUsageFlags usage, Uint32 w, Uint32 h, Uint32 levels = 1);
+                               SDL_GPUTextureUsageFlags usage, Uint32 w, Uint32 h, Uint32 levels = 1,
+                               std::uint32_t samples = 1);
+
+SDL_GPUSampleCount sample_count(std::uint32_t samples);
 
 // Fills a new texture, and its smaller copies if it has them.
 void upload_texture(SDL_GPUDevice* device, SDL_GPUTexture* texture, const Image& image, bool mipmaps);
 
-// Draws a rectangle, with no blending. On the canvas there is also depth, which is not looked at.
+// Draws a rectangle, with no blending. On the canvas, which has this many samples, there is also
+// depth, which is not looked at.
 SDL_GPUGraphicsPipeline* create_simple_pipeline(SDL_GPUDevice* device, SDL_GPUShader* vertex,
                                                 SDL_GPUShader* pixel, SDL_GPUTextureFormat format,
                                                 SDL_GPUColorComponentFlags channels, bool on_canvas,
-                                                bool write_depth);
+                                                bool write_depth, std::uint32_t samples = 1);
 
 }  // namespace purple

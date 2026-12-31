@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <type_traits>
@@ -59,8 +60,10 @@ SDL_GPUGraphicsPipeline* GxPipelines::find(const PipelineKey& key, const Transfo
             worker_.add([this, combination, &special] { make_special(combination, special); });
         }
     }
-    SDL_GPUGraphicsPipeline*& pipeline = general_[key];
-    if (!pipeline) pipeline = make(key, vertex_, key.logic ? logic_ : pixel_);
+    PipelineKey general = key;
+    general.each_sample = false;
+    SDL_GPUGraphicsPipeline*& pipeline = general_[general];
+    if (!pipeline) pipeline = make(general, vertex_, key.logic ? logic_ : pixel_);
     return pipeline;
 }
 
@@ -109,6 +112,9 @@ std::string GxPipelines::describe(const Combination& c) {
     const auto define = [&](const char* name, const std::string& value) {
         text += std::string("#define ") + name + " " + value + "\n";
     };
+    if (c.key.each_sample) {
+        define("EACH_SAMPLE", std::to_string(1 / std::sqrt(static_cast<float>(c.key.samples))));
+    }
     define("COLOUR_COUNT", list({c.colour_count}));
     define("CHANNEL_LIST", list({c.channels[0], c.channels[1], c.channels[2], c.channels[3]}));
     define("TEXGEN_COUNT", list({c.texgen_count}));
@@ -235,6 +241,7 @@ SDL_GPUGraphicsPipeline* GxPipelines::make(const PipelineKey& key, SDL_GPUShader
     info.depth_stencil_state.enable_depth_test = depth;
     info.depth_stencil_state.enable_depth_write = depth && (key.depth & 16);
     info.depth_stencil_state.compare_op = kCompare[bits(key.depth, 1, 3)];
+    info.multisample_state.sample_count = sample_count(key.samples);
     info.target_info.color_target_descriptions = &target;
     info.target_info.num_color_targets = 1;
     info.target_info.has_depth_stencil_target = true;

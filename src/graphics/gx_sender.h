@@ -29,6 +29,7 @@ public:
     // each frame. Both only while there is nothing to send.
     void set_view(const GxView& view);
     [[nodiscard]] Scale wanted_scale() const;
+    [[nodiscard]] std::uint32_t wanted_samples() const { return static_cast<std::uint32_t>(view_.samples); }
 
     // Seconds on the wall since the start, sending pictures and waiting for the graphics card.
     [[nodiscard]] double send_time() const { return send_time_; }
@@ -37,8 +38,16 @@ public:
 private:
     void draw_and_show();
     void draw_items(SDL_GPUCommandBuffer* commands);
+    // Those from `first` to `last` that go on this surface. `keep_flat` updates the canvas's
+    // `flat` afterwards; `clear` empties the surface before.
+    void draw_on(SDL_GPUCommandBuffer* commands, bool below, std::size_t first, std::size_t last, bool keep_flat,
+                 bool clear = false);
+    void fill(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, const Item& item);
+    // Whether something will read `flat` before the picture changes again.
+    [[nodiscard]] bool reads_flat(std::size_t next) const;
     void upload_textures();
     void upload_shapes(SDL_GPUCommandBuffer* commands);
+    [[nodiscard]] SDL_GPUBuffer* create_buffer(std::size_t size, SDL_GPUBufferUsageFlags usage) const;
     void copy_picture(SDL_GPUCommandBuffer* commands, SDL_GPUGraphicsPipeline* pipeline,
                       SDL_GPUTexture* from, const Float4& part, SDL_GPUTexture* to,
                       std::uint32_t channels, const SDL_GPUViewport* place, bool clear = true);
@@ -49,8 +58,11 @@ private:
     SDL_GPUGraphicsPipeline *copy_pipeline_ = nullptr, *show_pipeline_ = nullptr;
     SDL_GPUSampler* sampler_ = nullptr;
     SDL_GPUTexture* white_ = nullptr;
-    SDL_GPUBuffer *vertex_buffer_ = nullptr, *index_buffer_ = nullptr;
-    std::size_t vertex_room_ = 0, index_room_ = 0;
+    struct Buffer {
+        SDL_GPUBuffer* buffer = nullptr;
+        std::size_t room = 0;
+    };
+    Buffer vertices_, kept_vertices_, indices_;  // GxShapes says what the kept ones are
     // Memory that the graphics card can copy from. It is used again in every frame.
     struct Staging {
         SDL_GPUTransferBuffer* buffer = nullptr;
@@ -59,6 +71,9 @@ private:
     std::uint8_t* open(Staging& staging, std::size_t size);
     Staging shape_staging_, texture_staging_;
     GxFrame frame_;  // the one being sent
+    // What the shaders were given last. SDL keeps it until something else takes its place.
+    static constexpr std::size_t kNone = static_cast<std::size_t>(-1);
+    std::size_t given_matrices_ = kNone, given_transform_ = kNone, given_pixels_ = kNone;
     GxView view_;
     Uint32 window_width_ = 0, window_height_ = 0;
     std::atomic<double> send_time_ = 0, wait_time_ = 0;

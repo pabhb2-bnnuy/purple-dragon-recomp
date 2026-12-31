@@ -170,7 +170,7 @@ MenuPage make_options_page(const OptionsPage& page, std::string_view language) {
         numbers(kFieldOfView, {0, 5, 10, 15, 20, 25, 30}, 0, normal, "+", &Settings::field_of_view));
     out.options.push_back(make_option<int>(
         page, text(kAntialiasing), {1, 2, 3, 4},
-        [=](const int& v) { return v == 1 ? off : std::to_string(v * v) + "x"; },
+        [=](const int& v) { return v == 1 ? off : std::to_string(1 << v) + "x"; },
         [](const Settings& s) { return s.antialiasing; }, [](Settings& s, const int& v) { s.antialiasing = v; }));
     out.options.push_back(yes_or_no(kVsync, &Settings::vsync));
 

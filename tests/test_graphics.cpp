@@ -21,7 +21,7 @@ public:
     void copy(const GxState& state) override { copies.push_back(state.bp[0x4B]); }
     [[nodiscard]] const GxVertex& vertex(std::size_t draw, std::size_t i) const {
         const std::size_t at = draws[draw].first_vertex + i;
-        return draws[draw].wide ? shapes.wide_vertices.data()[at] : shapes.vertices.data()[at];
+        return draws[draw].vertices == GxVertices::Wide ? shapes.wide_vertices.data()[at] : shapes.vertices.data()[at];
     }
     // Counting from the draw's first vertex.
     [[nodiscard]] std::vector<std::size_t> indices(std::size_t draw) const {
@@ -120,12 +120,62 @@ void test_shape_from_arrays() {
     CHECK(chip.seen.draws.size() == 3);
     if (chip.seen.draws.size() != 3) return;
     const GxDraw& last = chip.seen.draws[2];
-    CHECK(!chip.seen.draws[0].wide && last.wide && last.first_vertex == 3 && last.first_index == 12);
+    CHECK(chip.seen.draws[0].vertices == GxVertices::Plain && last.vertices == GxVertices::Wide);
+    CHECK(last.first_vertex == 3 && last.first_index == 12);
     CHECK((chip.seen.indices(2) == std::vector<std::size_t>{0, 1, 2}));
     const GxWideVertex& vertex = chip.seen.shapes.wide_vertices.data()[5];
     CHECK((vertex.uv == std::array<float, 2>{1, 2}));
     CHECK((vertex.more_uv[0] == std::array<float, 2>{7, 2}));
     CHECK((vertex.more_uv[1] == std::array<float, 2>{}));
+}
+
+// A list that is drawn again and again is kept, until the game changes something in it.
+void test_kept_list() {
+    Chip chip;
+    chip.cp(0x50, 2u << 9);
+    chip.cp(0x71, 1u << 1);  // positions of two signed bytes, from byte 16
+    chip.cp(0xA0, 16);
+    chip.cp(0xB0, 2);
+    const std::array<std::uint8_t, 13> list{0x91, 0, 3, 1, 2, 3, 0, 0x99, 0, 3, 3, 2, 4};
+    std::ranges::copy(list, chip.memory.begin() + 100);
+    chip.memory[16 + 2 * 2] = 5;
+    const auto draw = [&] {
+        chip.write(1, 0x40);
+        chip.write(4, 100);
+        chip.write(4, static_cast<std::uint32_t>(list.size()));
+        return chip.seen.draws.back();
+    };
+    GxShapes& shapes = chip.seen.shapes;
+    const auto x = [&](const GxDraw& of, std::size_t i) {
+        const std::size_t vertex = shapes.indices.data()[of.first_index + i];
+        const auto& from = of.vertices == GxVertices::Kept ? shapes.kept : shapes.vertices;
+        return from.data()[vertex - (of.vertices == GxVertices::Kept ? shapes.kept_before : 0)].position[0];
+    };
+    CHECK(draw().vertices == GxVertices::Plain);
+    CHECK(chip.seen.draws.size() == 2 && shapes.kept.size() == 0);
+    // From the second time, both of its shapes are one.
+    GxDraw kept = draw();
+    CHECK(chip.seen.draws.size() == 3 && kept.vertices == GxVertices::Kept);
+    CHECK(kept.index_count == 6 && shapes.kept.size() == 6);
+    CHECK(x(kept, 1) == 5 && x(kept, 4) == 5 && x(kept, 0) == 0);
+    kept = draw();
+    CHECK(chip.seen.draws.size() == 4 && shapes.kept.size() == 6 && x(kept, 1) == 5);
+
+    // The next picture. What is behind the elements that it uses does not matter.
+    shapes.kept.shorten(0);
+    shapes.kept_before = 6;
+    chip.memory[16 + 5 * 2] = 9;
+    draw();
+    CHECK(shapes.kept.size() == 0);
+    chip.memory[16 + 2 * 2] = 7;
+    kept = draw();
+    CHECK(kept.vertices == GxVertices::Kept && shapes.kept.size() == 6 && x(kept, 1) == 7);
+    // If it changes all the time, it is read like any others.
+    for (std::uint8_t i = 0; i < 5; ++i) {
+        chip.memory[16 + 2 * 2] = static_cast<std::uint8_t>(20 + i);
+        CHECK(x(draw(), 1) == static_cast<float>(20 + i));
+    }
+    CHECK(draw().vertices == GxVertices::Plain);
 }
 
 // All kinds of attributes at once, each from a different place.
@@ -274,6 +324,7 @@ void test_pictures() {
 int main() {
     test_shape_in_the_stream();
     test_shape_from_arrays();
+    test_kept_list();
     test_mixed_attributes();
     test_thread();
     test_settings();

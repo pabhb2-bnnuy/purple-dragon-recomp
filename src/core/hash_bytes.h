@@ -22,7 +22,11 @@ inline std::uint64_t hash_bytes(std::span<const std::uint8_t> data) {
     }
     std::uint64_t hash = data.size();
     for (const std::uint64_t one : hashes) hash = mix(hash, one);
-    for (const std::uint8_t byte : data) hash = mix(hash, byte);
+    for (; !data.empty(); data = data.subspan(std::min<std::size_t>(data.size(), 8))) {
+        std::uint64_t word = 0;
+        std::memcpy(&word, data.data(), std::min<std::size_t>(data.size(), 8));
+        hash = mix(hash, word);
+    }
     return hash;
 }
 

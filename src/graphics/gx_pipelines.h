@@ -19,6 +19,9 @@ namespace purple {
 struct PipelineKey {
     std::uint32_t blend = 0, depth = 0, cull = 0;
     bool lines = false, has_alpha = false, logic = false, wide = false;
+    std::uint16_t samples = 1;
+    bool each_sample = false;  // whether to work out the colour of each one
+    bool padding = false;
     auto operator<=>(const PipelineKey&) const = default;
 };
 
