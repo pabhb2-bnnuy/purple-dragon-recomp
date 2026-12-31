@@ -157,6 +157,12 @@ PadState Input::read(int port) const {
     for (const KeyButton& k : kKeys) {
         if (keys[k.key] && !(alt && k.button == Start)) state.buttons |= k.button;
     }
+    if (uses_mouse_) {
+        const SDL_MouseButtonFlags mouse = SDL_GetMouseState(nullptr, nullptr);
+        if (mouse & SDL_BUTTON_LMASK) state.buttons |= B;
+        if (mouse & SDL_BUTTON_RMASK) state.buttons |= X;
+        if (mouse & SDL_BUTTON_MMASK) state.buttons |= Y;
+    }
     set_stick(axis(SDL_SCANCODE_A, SDL_SCANCODE_D), axis(SDL_SCANCODE_S, SDL_SCANCODE_W),
               state.stick_x, state.stick_y);
     set_stick(axis(SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT), axis(SDL_SCANCODE_DOWN, SDL_SCANCODE_UP),

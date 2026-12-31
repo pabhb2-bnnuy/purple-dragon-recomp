@@ -19,6 +19,8 @@ public:
     // to read them does not, and SDL waits for it forever: this notices, and reads it another way.
     void look_for_lost_pads();
     [[nodiscard]] PadState read(int port) const;
+    // Whether the buttons of the mouse are for the game.
+    void use_mouse(bool use) { uses_mouse_ = use; }
 
 private:
     void open(SDL_JoystickID id);
@@ -26,7 +28,7 @@ private:
     std::vector<SDL_Gamepad*> pads_;
     Uint64 next_look_ = 0;
     int times_lost_ = 0;
-    bool other_way_ = false;
+    bool other_way_ = false, uses_mouse_ = false;
 };
 
 }  // namespace ember

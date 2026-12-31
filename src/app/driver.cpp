@@ -73,6 +73,11 @@ std::string Driver::update() {
         return word;
     }
     if (word == "quit") console_.stop();
+    if (word == "mouse" && move_mouse) {
+        float right = 0, down = 0;
+        words >> right >> down;
+        move_mouse(right, down);
+    }
     start(line);
     return {};
 }

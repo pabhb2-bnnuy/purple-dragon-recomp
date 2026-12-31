@@ -12,12 +12,19 @@
 #include <utility>
 #include <string_view>
 
+#include "app/display.h"
 #include "app/driver.h"
 #include "app/frame_times.h"
 #include "app/input.h"
+#include "app/options_page.h"
+#include "app/settings_file.h"
 #include "app/speaker.h"
 #include "core/precise_sleep.h"
 #include "game/main_loop.h"
+#include "game/menu_files.h"
+#include "game/mouse_camera.h"
+#include "game/pc_menu.h"
+#include "game/picture.h"
 #include "graphics/gx_renderer.h"
 #include "graphics/gx_thread.h"
 #include "runtime/console.h"
@@ -29,16 +36,20 @@ namespace {
 constexpr const char* kUsage =
     "usage: emberwing <disc image> [options]\n"
     "\n"
-    "  --fullscreen           start in fullscreen\n"
-    "  --size <w>x<h>         size of the window (1280x896)\n"
+    "The game's Options menu has a page for the window, the picture and the rest. These are only for\n"
+    "this time:\n"
+    "\n"
+    "  --window               start in a window\n"
+    "  --fullscreen           start covering the screen\n"
+    "  --size <w>x<h>         size of the window\n"
     "  --limit <fps>          the most frames in a second (0: as many as the screen shows)\n"
     "  --no-vsync             does not wait for the screen: less delay, but the picture may tear\n"
     "  --mute                 no sound\n"
-    "  --saves <folder>       where to keep saved games (Saved Games/Emberwing)\n"
+    "  --saves <folder>       where to keep saved games and settings (Saved Games/Emberwing)\n"
     "\n"
     "For development:\n"
     "  --one-shader           draws everything with the same shader, which is slower\n"
-    "  --original             the game's own main loop, at 30 fps\n"
+    "  --original             the game's own main loop, menu and picture, at 30 fps\n"
     "  --even                 no hurry: the game waits for the PC, and all frames take the same\n"
     "  --times                say every second how long frames take, and in what\n"
     "  --speed <n>            run the game's clock n times faster\n"
@@ -51,7 +62,8 @@ constexpr const char* kUsage =
     "                         and A at 7.5 s for 2 s. forward, back, west, east: the stick\n"
     "\n"
     "Keyboard: WASD move, arrows camera, Space A, J B, K X, L Y, Q L, E R, Shift Z, Enter Start\n"
-    "F11 or Alt+Enter: fullscreen\n";
+    "Mouse, if the menu says so: camera, left B, right X, middle Y\n"
+    "F11 or Alt+Enter: window or full screen\n";
 
 struct Press {
     double at = 0, until = 0;
@@ -60,10 +72,13 @@ struct Press {
 
 struct Options {
     std::string disc, shots, record, saves, drive;
-    int width = 1280, height = 896, speed = 1;
-    bool fullscreen = false, mute = false, even = false, times = false;
-    bool vsync = true, original = false, one_shader = false;
-    std::uint32_t limit = 0;
+    int speed = 1;
+    bool mute = false, even = false, times = false, original = false, one_shader = false;
+    // For this time, instead of those of the file.
+    std::optional<WindowMode> mode;
+    std::optional<Resolution> size;
+    std::optional<bool> vsync;
+    std::optional<std::uint32_t> limit;
     double seconds = 0, every = 2;
     std::vector<Press> presses;
 };
@@ -102,8 +117,10 @@ bool parse(int argc, char** argv, Options& options) {
         if (!name.starts_with("--")) {
             if (!options.disc.empty()) return false;
             options.disc = name;
+        } else if (name == "--window") {
+            options.mode = WindowMode::Window;
         } else if (name == "--fullscreen") {
-            options.fullscreen = true;
+            options.mode = WindowMode::Borderless;
         } else if (name == "--no-vsync") {
             options.vsync = false;
         } else if (name == "--one-shader") {
@@ -119,11 +136,12 @@ bool parse(int argc, char** argv, Options& options) {
         } else if (++i == argc) {
             return false;
         } else if (name == "--size") {
-            if (std::sscanf(argv[i], "%dx%d", &options.width, &options.height) != 2 ||
-                options.width < 160 || options.height < 120 || options.width > 16384 ||
-                options.height > 16384) {
+            Resolution size;
+            if (std::sscanf(argv[i], "%dx%d", &size.width, &size.height) != 2 || size.width < 160 ||
+                size.height < 120 || size.width > 16384 || size.height > 16384) {
                 return false;
             }
+            options.size = size;
         } else if (name == "--limit") {
             options.limit = static_cast<std::uint32_t>(std::clamp(std::atoi(argv[i]), 0, 1000));
         } else if (name == "--seconds") {
@@ -181,13 +199,71 @@ void save_picture(GxRenderer& renderer, const std::string& path) {
     }
 }
 
+// What the command line changes in the settings.
+void change_settings(const Options& options, Settings& settings) {
+    if (options.mode) settings.mode = *options.mode;
+    if (options.size) settings.window = *options.size;
+    if (options.limit) settings.frame_limit = *options.limit;
+    if (options.vsync) settings.vsync = *options.vsync;
+    // These run without waiting for anything.
+    if (options.original || options.even) settings.vsync = false;
+    // Without waits, time would not pass when it is even.
+    if (options.even && settings.frame_limit == 0) settings.frame_limit = 60;
+}
+
+// The parts of the game that are ours.
+struct Port {
+    MainLoop loop;
+    MenuFiles menus;
+    Picture picture;
+    MouseCamera camera;
+    PcMenu options;
+
+    Port(Console& console, const OptionsPage& page)
+        : loop(console),
+          menus(console.machine()),
+          picture(console.machine(), menus),
+          camera(console.machine()),
+          options(console.machine(), menus,
+                  [&page](std::string_view language) { return make_options_page(page, language); }) {}
+};
+
+// How many frames there have been in the last second.
+class FrameCount {
+public:
+    // Returns whether there is a new one.
+    bool update(std::uint64_t frames, double now) {
+        if (now - since_ < 1) return false;
+        in_a_second_ = std::lround(static_cast<double>(frames - before_) / (now - since_));
+        before_ = frames;
+        since_ = now;
+        return true;
+    }
+    [[nodiscard]] std::string text() const { return std::to_string(in_a_second_) + " fps"; }
+
+private:
+    double since_ = 0;
+    std::uint64_t before_ = 0;
+    long in_a_second_ = 0;
+};
+
 void run(const Options& options) {
     Console console(options.disc);
-    console.card = std::make_unique<MemoryCard>(saves_folder(options));
-    SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-    if (options.fullscreen) flags |= SDL_WINDOW_FULLSCREEN;
+    const std::filesystem::path folder = saves_folder(options);
+    console.card = std::make_unique<MemoryCard>(folder);
+    std::optional<SettingsFile> file;
+    if (!options.original) file.emplace(folder / "settings.ini");
+    Settings original_settings;
+    original_settings.window = {1280, 896};
+    original_settings.shape = kOriginalShape;
+    if (file) file->change_for_now([&](Settings& settings) { change_settings(options, settings); });
+    change_settings(options, original_settings);
+    const auto settings = [&]() -> const Settings& { return file ? file->now() : original_settings; };
+
+    constexpr SDL_WindowFlags kWindow = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    const Resolution size = settings().window;
     const std::unique_ptr<SDL_Window, SdlDeleter> window(
-        SDL_CreateWindow("Emberwing", options.width, options.height, flags));
+        SDL_CreateWindow("Emberwing", size.width, size.height, kWindow));
     if (!window) throw std::runtime_error(std::string("no window: ") + SDL_GetError());
 
     const GxCommands::Memory memory = [&](std::uint32_t address) -> std::span<const std::uint8_t> {
@@ -196,14 +272,13 @@ void run(const Options& options) {
         return {console.machine().memory() + address, MEMORY_SIZE - address};
     };
     GxRenderer renderer(window.get(), memory);
-    std::optional<MainLoop> loop;
-    if (!options.original) {
-        loop.emplace(console);
-        // Without waits, time would not pass when it is even.
-        loop->set_limit(options.even && options.limit == 0 ? 60 : options.limit);
-    }
     if (options.one_shader) renderer.use_one_shader();
-    renderer.set_vsync(options.vsync && !options.original && !options.even);
+    Display display(window.get(), renderer);
+    display.update(settings());
+    const OptionsPage page{settings, [&](const auto& how) { file->change(how); }, display.resolutions(),
+                           display.screen_size(), display.refresh_rate()};
+    std::optional<Port> port;
+    if (!options.original) port.emplace(console, page);
     GxCommands commands(memory, renderer);
     GxThread drawing(commands);
     console.machine().graphics_queue = [&](std::span<const std::uint8_t> stream) { drawing.send(stream); };
@@ -219,7 +294,9 @@ void run(const Options& options) {
     std::optional<Driver> driver;
     if (!options.drive.empty()) {
         driver.emplace(console, to_path(options.drive));
-        if (loop) driver->set_limit = [&](std::uint32_t limit) { loop->set_limit(limit); };
+        driver->set_limit = [&](std::uint32_t limit) {
+            if (file) file->change_for_now([&](Settings& now) { now.frame_limit = limit; });
+        };
     }
     console.read_pad = [&](int port) {
         PadState state = input.read(port);
@@ -247,36 +324,78 @@ void run(const Options& options) {
         speaker.play(samples, rate);
     };
 
-    double next_shot = options.every, title_time = 0;
-    std::uint64_t title_frames = 0;
+    double next_shot = options.every;
     int shot = 0;
     FrameTimes times;
+    // The mouse is for the game only while it moves the camera. In menus it is free.
+    bool has_mouse = false;
+    Uint64 camera_used = 0;
+    const auto move_mouse = [&](float right, float down) {
+        const double radians = 0.0022 * settings().mouse_camera / 100;  // for each step of the mouse
+        if (port) port->camera.turn(right * radians, -down * radians);
+    };
+    const auto take_or_free_mouse = [&] {
+        constexpr Uint64 kWait = 200;  // milliseconds
+        if (port->camera.was_used()) camera_used = SDL_GetTicks();
+        const bool wanted = settings().mouse_camera != 0 && camera_used != 0 &&
+                            SDL_GetTicks() - camera_used < kWait &&
+                            (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_INPUT_FOCUS) != 0;
+        if (wanted == has_mouse) return;
+        has_mouse = wanted;
+        SDL_SetWindowRelativeMouseMode(window.get(), wanted);
+        input.use_mouse(wanted);
+    };
+    if (driver) driver->move_mouse = move_mouse;
     const auto handle_events = [&] {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             input.handle(event);
             if (event.type == SDL_EVENT_QUIT) console.stop();
+            if (event.type == SDL_EVENT_MOUSE_MOTION && has_mouse) {
+                move_mouse(event.motion.xrel, event.motion.yrel);
+            }
             if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
                 (event.key.key == SDLK_F11 ||
                  (event.key.key == SDLK_RETURN && (event.key.mod & SDL_KMOD_ALT)))) {
-                SDL_SetWindowFullscreen(window.get(),
-                                        !(SDL_GetWindowFlags(window.get()) & SDL_WINDOW_FULLSCREEN));
+                if (!file) continue;
+                const bool in_window = settings().mode == WindowMode::Window;
+                const WindowMode mode = in_window ? WindowMode::Borderless : WindowMode::Window;
+                file->change([&](Settings& s) { s.mode = mode; });
+                display.hurry();
             }
         }
         input.look_for_lost_pads();
     };
-    // Often enough for what the player does to be seen in the very next frame.
-    if (loop) {
-        loop->on_frame = [&] {
+    const auto follow_settings = [&] {
+        if (const auto new_size = display.new_window_size()) {
+            file->change([&](Settings& s) { s.window = *new_size; });
+        }
+        if (display.is_behind(settings())) {
+            drawing.finish();
+            renderer.finish();
+            display.update(settings());
+        }
+        port->loop.set_limit(settings().frame_limit);
+        port->picture.set_shape(display.shape(settings()));
+        port->picture.set_extra_view(settings().field_of_view);
+    };
+    FrameCount count;
+    if (port) {
+        follow_settings();
+        // Often enough for what the player does to be seen in the very next frame.
+        port->loop.on_frame = [&] {
             handle_events();
+            follow_settings();
+            take_or_free_mouse();
             if (options.times) times.add_frame(console, renderer, drawing);
         };
+        port->picture.corner_text = [&] { return settings().show_fps ? count.text() : std::string(); };
     }
     std::uint64_t frames = 0;  // drawn when we last looked
     // 60 times a second, also while loading.
     console.on_retrace = [&] {
         handle_events();
-        if (options.times && !loop && std::exchange(frames, renderer.frames()) != renderer.frames()) {
+        if (options.times && !port && std::exchange(frames, renderer.frames()) != renderer.frames()) {
             times.add_frame(console, renderer, drawing);
         }
         if (driver) {
@@ -286,15 +405,9 @@ void run(const Options& options) {
             }
         }
         const double now = console.seconds();
-        if (now - title_time >= 1) {
-            const std::string title =
-                "Emberwing - " +
-                std::to_string(std::lround(static_cast<double>(renderer.frames() - title_frames) /
-                                           (now - title_time))) +
-                " fps";
-            SDL_SetWindowTitle(window.get(), title.c_str());
-            title_time = now;
-            title_frames = renderer.frames();
+        if (count.update(renderer.frames(), now)) {
+            SDL_SetWindowTitle(window.get(), ("Emberwing - " + count.text()).c_str());
+            if (file) file->save();
         }
         if (!options.shots.empty() && now >= next_shot && renderer.frames() > 0) {
             next_shot += options.every;
@@ -310,6 +423,7 @@ void run(const Options& options) {
         if (options.seconds > 0 && now >= options.seconds) console.stop();
     };
     console.run();
+    if (file) file->save();
 }
 
 }  // namespace

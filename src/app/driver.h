@@ -34,6 +34,7 @@ namespace ember {
 //   look <name> [seconds]             turns the camera to whatever is nearest with that in its name
 //   near <distance> [name]            lists what there is around
 //   count <seconds> <text|text...>    how many times those functions are called, and from where
+//   mouse <right> <down>              moves the mouse
 //   rate <fps>                        changes the limit of frames per second
 //   shot <file.bmp>
 //   quit
@@ -46,6 +47,7 @@ public:
     [[nodiscard]] PadState pad() const { return pad_; }
 
     std::function<void(std::uint32_t frames_per_second)> set_limit;
+    std::function<void(float right, float down)> move_mouse;
 
 private:
     using Vector = Place;
