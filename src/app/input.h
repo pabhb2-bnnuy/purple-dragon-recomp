@@ -2,19 +2,31 @@
 
 #include <SDL3/SDL.h>
 
+#include <string>
+#include <vector>
+
 #include "runtime/console.h"
 
 namespace ember {
 
-// Turns the keyboard and any modern controller into the console's controller.
+// Turns the keyboard and any modern controller into the console's controller. All the controllers
+// that are connected work at once, so nobody has to choose one.
 class Input {
 public:
     ~Input();
     void handle(const SDL_Event& event);
+    // To call now and then. On some PCs, Windows knows about an Xbox controller but its usual way
+    // to read them does not, and SDL waits for it forever: this notices, and reads it another way.
+    void look_for_lost_pads();
     [[nodiscard]] PadState read(int port) const;
 
 private:
-    SDL_Gamepad* pad_ = nullptr;
+    void open(SDL_JoystickID id);
+
+    std::vector<SDL_Gamepad*> pads_;
+    Uint64 next_look_ = 0;
+    int times_lost_ = 0;
+    bool other_way_ = false;
 };
 
 }  // namespace ember

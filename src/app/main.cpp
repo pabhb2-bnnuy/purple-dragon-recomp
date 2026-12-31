@@ -222,6 +222,7 @@ void run(const Options& options) {
                                         !(SDL_GetWindowFlags(window.get()) & SDL_WINDOW_FULLSCREEN));
             }
         }
+        input.look_for_lost_pads();
         if (driver) {
             if (const std::string picture = driver->update(); !picture.empty()) save_picture(renderer, picture);
         }

@@ -2,6 +2,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
 
 namespace ember {
 namespace {
@@ -55,20 +62,86 @@ void set_stick(float x, float y, std::int8_t& out_x, std::int8_t& out_y) {
     out_y = static_cast<std::int8_t>(y * strength * kStickReach);
 }
 
+constexpr Uint16 kMicrosoft = 0x045E;
+
+// Xbox controllers by Bluetooth, when they are read as they are.
+constexpr const char* kXboxButtons =
+    "a:b0,b:b1,x:b3,y:b4,leftshoulder:b6,rightshoulder:b7,back:b10,start:b11,guide:b12,"
+    "leftstick:b13,rightstick:b14,leftx:a0,lefty:a1,rightx:a2,righty:a3,lefttrigger:a5,"
+    "righttrigger:a4,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8";
+
+// Whether Windows has an Xbox controller, whoever reads it.
+bool xbox_pad_present() {
+#ifdef _WIN32
+    UINT count = 0;
+    if (GetRawInputDeviceList(nullptr, &count, sizeof(RAWINPUTDEVICELIST)) != 0) return false;
+    std::vector<RAWINPUTDEVICELIST> devices(count);
+    const UINT found = GetRawInputDeviceList(devices.data(), &count, sizeof(RAWINPUTDEVICELIST));
+    if (found == static_cast<UINT>(-1)) return false;
+    devices.resize(found);
+    return std::ranges::any_of(devices, [](const RAWINPUTDEVICELIST& device) {
+        if (device.dwType != RIM_TYPEHID) return false;
+        RID_DEVICE_INFO info{};
+        UINT size = info.cbSize = sizeof info;
+        if (GetRawInputDeviceInfoW(device.hDevice, RIDI_DEVICEINFO, &info, &size) == static_cast<UINT>(-1)) {
+            return false;
+        }
+        constexpr USHORT kGeneric = 1, kGamepad = 5;
+        return info.hid.dwVendorId == kMicrosoft && info.hid.usUsagePage == kGeneric &&
+               info.hid.usUsage == kGamepad;
+    });
+#else
+    return false;
+#endif
+}
+
 }  // namespace
 
 Input::~Input() {
-    if (pad_) SDL_CloseGamepad(pad_);
+    for (SDL_Gamepad* pad : pads_) SDL_CloseGamepad(pad);
+}
+
+void Input::open(SDL_JoystickID id) {
+    if (std::ranges::any_of(pads_, [&](SDL_Gamepad* pad) { return SDL_GetGamepadID(pad) == id; })) return;
+    SDL_Gamepad* pad = SDL_OpenGamepad(id);
+    if (!pad) return;
+    pads_.push_back(pad);
+    const char* name = SDL_GetGamepadName(pad);
+    std::printf("controller: %s\n", name ? name : "without a name");
 }
 
 void Input::handle(const SDL_Event& event) {
-    if (event.type == SDL_EVENT_GAMEPAD_ADDED && !pad_) {
-        pad_ = SDL_OpenGamepad(event.gdevice.which);
-    } else if (event.type == SDL_EVENT_GAMEPAD_REMOVED && pad_ &&
-               SDL_GetGamepadID(pad_) == event.gdevice.which) {
-        SDL_CloseGamepad(pad_);
-        pad_ = nullptr;
+    if (event.type == SDL_EVENT_GAMEPAD_ADDED) {
+        open(event.gdevice.which);
+    } else if (event.type == SDL_EVENT_JOYSTICK_ADDED) {
+        const SDL_JoystickID id = event.jdevice.which;
+        if (SDL_IsGamepad(id) || SDL_GetJoystickVendorForID(id) != kMicrosoft) return;
+        // SDL does not know the buttons of the newest ones read this way.
+        char guid[33];
+        SDL_GUIDToString(SDL_GetJoystickGUIDForID(id), guid, sizeof guid);
+        const char* name = SDL_GetJoystickNameForID(id);
+        std::string plain = name ? name : "Xbox controller";
+        std::ranges::replace(plain, ',', ' ');
+        if (SDL_SetGamepadMapping(id, (std::string(guid) + "," + plain + "," + kXboxButtons).c_str())) open(id);
+    } else if (event.type == SDL_EVENT_GAMEPAD_REMOVED) {
+        std::erase_if(pads_, [&](SDL_Gamepad* pad) {
+            if (SDL_GetGamepadID(pad) != event.gdevice.which) return false;
+            SDL_CloseGamepad(pad);
+            return true;
+        });
     }
+}
+
+void Input::look_for_lost_pads() {
+    if (other_way_ || !pads_.empty() || SDL_GetTicks() < next_look_) return;
+    next_look_ = SDL_GetTicks() + 1000;
+    // It takes a moment from when it is connected until it can be read.
+    times_lost_ = xbox_pad_present() ? times_lost_ + 1 : 0;
+    if (times_lost_ < 3) return;
+    other_way_ = true;
+    SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "0");
+    SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) std::printf("controller: %s\n", SDL_GetError());
 }
 
 PadState Input::read(int port) const {
@@ -89,21 +162,21 @@ PadState Input::read(int port) const {
     set_stick(axis(SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT), axis(SDL_SCANCODE_DOWN, SDL_SCANCODE_UP),
               state.camera_x, state.camera_y);
 
-    if (pad_) {
+    for (SDL_Gamepad* pad : pads_) {
         const auto value = [&](SDL_GamepadAxis a) {
-            return static_cast<float>(SDL_GetGamepadAxis(pad_, a)) / 32767.0f;
+            return static_cast<float>(SDL_GetGamepadAxis(pad, a)) / 32767.0f;
         };
         for (const PadButton& b : kButtons) {
-            if (SDL_GetGamepadButton(pad_, b.from)) state.buttons |= b.button;
+            if (SDL_GetGamepadButton(pad, b.from)) state.buttons |= b.button;
         }
         set_stick(value(SDL_GAMEPAD_AXIS_LEFTX), -value(SDL_GAMEPAD_AXIS_LEFTY), state.stick_x,
                   state.stick_y);
         set_stick(value(SDL_GAMEPAD_AXIS_RIGHTX), -value(SDL_GAMEPAD_AXIS_RIGHTY), state.camera_x,
                   state.camera_y);
-        const float left = value(SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
-        const float right = value(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
-        state.left = static_cast<std::uint8_t>(std::clamp(left, 0.0f, 1.0f) * 255);
-        state.right = static_cast<std::uint8_t>(std::clamp(right, 0.0f, 1.0f) * 255);
+        const float left = std::clamp(value(SDL_GAMEPAD_AXIS_LEFT_TRIGGER), 0.0f, 1.0f);
+        const float right = std::clamp(value(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER), 0.0f, 1.0f);
+        state.left = std::max(state.left, static_cast<std::uint8_t>(left * 255));
+        state.right = std::max(state.right, static_cast<std::uint8_t>(right * 255));
         if (left > 0.6f) state.buttons |= L;
         if (right > 0.6f) state.buttons |= R;
     }
