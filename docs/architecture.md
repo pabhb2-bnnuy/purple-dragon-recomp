@@ -32,9 +32,18 @@ Functions of the game itself are replaced with readable C++ in the same way, in 
 have nothing to do with playing are in `src/runtime/replacements.cpp`: the first one decodes the videos,
 and `tests/test_original.cpp` runs both versions and compares them.
 
-`tools/recompile` has four parts. `program.py` reads the program, `instructions.py` turns each instruction
-into C, `registers.py` finds out which registers each function needs, so that they can be ordinary
-variables, and `recompile.py` puts it all together and applies `frame_steps.txt`.
+`tools/recompile` has these parts:
+
+| File | What it does |
+|---|---|
+| `program.py` | Reads the program |
+| `instructions.py` | Turns each instruction into C |
+| `registers.py` | Finds out which registers each function needs, so that they can be ordinary variables |
+| `decimals.py` | Chooses how to keep each decimal: the console had pairs of doubles, but nearly always used them as floats, which a PC adds and multiplies four at a time |
+| `addresses.py` | Finds out which loads and stores surely go to memory, so that nobody has to look at each one |
+| `recompile.py` | Puts it all together, and applies `frame_steps.txt` |
+
+`decimals.py` and `addresses.py` are only for speed: without them the game does the same, slower.
 
 ## `src/core`
 Pure logic. `FrameClock` and `FrameLimiter` are *given* the time instead of asking for it, so tests

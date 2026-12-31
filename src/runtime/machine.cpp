@@ -7,6 +7,10 @@
 #include <stdexcept>
 #include <utility>
 
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+
 #include "formats/endian.h"
 #include "formats/text.h"
 #include "runtime/frame_steps.h"
@@ -15,27 +19,32 @@
 namespace purple {
 namespace {
 
-constexpr std::uint32_t kScratchStart = 0xE0000000;  // the processor's locked cache
-constexpr std::uint32_t kScratchSize = 0x4000;
+constexpr std::uint32_t kMemoryStart = 0x80000000;
 constexpr std::uint32_t kGraphicsQueue = 0xCC008000;  // 32 bytes; all of them add to its end
 Machine* g_machine = nullptr;
 
 // What the game wrote to the graphics chip and we have not sent yet.
 std::array<std::uint8_t, 8192> g_graphics;
-std::size_t g_graphics_size = 0;
 
 bool is_one_of(char c, std::string_view options) { return options.find(c) != options.npos; }
 
 }  // namespace
 
-// Null if the address is not in the processor's scratch memory.
-std::uint8_t* scratch_at(Cpu* c, std::uint32_t address, std::uint32_t size) {
-    const std::uint32_t offset = address - kScratchStart;
-    return offset <= kScratchSize - size ? c->scratch + offset : nullptr;
+Memory::Memory() {
+    constexpr std::size_t kSize = SCRATCH_START - kMemoryStart + SCRATCH_SIZE;
+    start_ = static_cast<std::uint8_t*>(VirtualAlloc(nullptr, kSize, MEM_RESERVE, PAGE_NOACCESS));
+    if (!start_ || !VirtualAlloc(start_, MEMORY_SIZE, MEM_COMMIT, PAGE_READWRITE) ||
+        !VirtualAlloc(start_ + (SCRATCH_START - kMemoryStart), SCRATCH_SIZE, MEM_COMMIT,
+                      PAGE_READWRITE)) {
+        throw std::runtime_error("there is not enough memory for the game");
+    }
 }
 
+Memory::~Memory() { VirtualFree(start_, 0, MEM_RELEASE); }
+
 void Machine::send_graphics() {
-    const std::size_t size = std::exchange(g_graphics_size, 0);
+    const std::size_t size = static_cast<std::size_t>(g_queue - g_graphics.data());
+    g_queue = g_graphics.data();
     if (graphics_queue) graphics_queue(std::span(g_graphics).first(size));
 }
 
@@ -45,7 +54,7 @@ Machine& Machine::current() {
 }
 
 Machine::Machine(std::span<const std::uint8_t> elf)
-    : memory_(MEMORY_SIZE), scratch_(kScratchSize), functions_(MEMORY_SIZE >> 2) {
+    : functions_(MEMORY_SIZE >> 2) {
     if (elf.size() < 52 || load_be32(elf, 0) != 0x7F454C46) {
         throw FormatError("the game's program is not an ELF file");
     }
@@ -144,14 +153,11 @@ std::vector<std::string> Machine::function_names() const {
 
 Cpu Machine::make_cpu(std::uint32_t stack_top) {
     Cpu cpu{};
-    cpu.memory = memory_.data();
-    cpu.scratch = scratch_.data();
+    cpu.memory = memory_.start();
     cpu.functions = functions_.data();
     cpu.r[1] = (stack_top & ~15u) - 16;
     cpu.r[2] = symbol("_SDA2_BASE_");
     cpu.r[13] = symbol("_SDA_BASE_");
-    // How paired loads convert numbers: unsigned and signed bytes and halves, as the game sets it.
-    for (std::uint32_t type = 4; type < 8; ++type) cpu.gqr[type - 2] = type << 16 | type;
     return cpu;
 }
 
@@ -165,7 +171,7 @@ std::uint32_t Machine::call(Cpu& cpu, std::uint32_t address,
 
 std::span<std::uint8_t> Machine::bytes(std::uint32_t address, std::uint32_t size) {
     if (size > MEMORY_SIZE || !IN_MEMORY(address, size)) return {};
-    return std::span(memory_).subspan(address & 0x3FFFFFFF, size);
+    return {memory_.start() + (address & 0x3FFFFFFF), size};
 }
 
 std::string read_text(std::uint32_t address) {
@@ -267,10 +273,9 @@ void wait_for_change(Cpu*) {
 }
 
 std::uint32_t load_device(Cpu* c, std::uint32_t address, std::uint32_t size) {
-    if (const std::uint8_t* p = purple::scratch_at(c, address, size)) {
-        std::uint32_t value = 0;
-        for (std::uint32_t i = 0; i < size; ++i) value = value << 8 | p[i];
-        return value;
+    if (address - SCRATCH_START <= SCRATCH_SIZE - size) {
+        const std::uint8_t* p = c->memory + (address - purple::kMemoryStart);
+        return size == 1 ? *p : size == 2 ? get16(p) : get32(p);
     }
     // Hardware registers: only the console's own libraries read them, and 0 means "ready".
     if (address >> 24 != 0xCC && address >> 24 != 0xC8) bad_address(c, address);
@@ -278,18 +283,27 @@ std::uint32_t load_device(Cpu* c, std::uint32_t address, std::uint32_t size) {
 }
 
 void store_device(Cpu* c, std::uint32_t address, std::uint32_t size, std::uint32_t value) {
-    if ((address & ~31u) == purple::kGraphicsQueue) {  // first: it is where nearly everything goes
-        value = swap32(value << (32 - 8 * size));
-        std::memcpy(purple::g_graphics.data() + purple::g_graphics_size, &value, 4);
-        purple::g_graphics_size += size;
-        if (purple::g_graphics_size > purple::g_graphics.size() - 4) Machine::current().send_graphics();
-    } else if (std::uint8_t* p = purple::scratch_at(c, address, size)) {
-        for (std::uint32_t i = 0; i < size; ++i) {
-            p[i] = static_cast<std::uint8_t>(value >> 8 * (size - 1 - i));
-        }
+    if ((address & ~31u) == purple::kGraphicsQueue) {
+        put32(g_queue, value << (32 - 8 * size));
+        g_queue += size;
+        if (g_queue > g_queue_limit) Machine::current().send_graphics();
+    } else if (address - SCRATCH_START <= SCRATCH_SIZE - size) {
+        std::uint8_t* p = c->memory + (address - purple::kMemoryStart);
+        if (size == 4) put32(p, value);
+        else if (size == 2) put16(p, value);
+        else *p = static_cast<std::uint8_t>(value);
     } else if (address >> 24 != 0xCC && address >> 24 != 0xC8) {
         bad_address(c, address);
     }
+}
+
+std::uint8_t* g_queue = purple::g_graphics.data();
+std::uint8_t* g_queue_limit = purple::g_graphics.data() + purple::g_graphics.size() - 8;
+
+std::uint8_t* send_queue(std::uint8_t* end) {
+    g_queue = end;
+    Machine::current().send_graphics();
+    return g_queue;
 }
 
 }  // extern "C"

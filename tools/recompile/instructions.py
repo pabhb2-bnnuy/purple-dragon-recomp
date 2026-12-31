@@ -3,9 +3,13 @@
 The processor's registers are variables of the C function: r0 to r31 for integers; f0 to f31 for
 decimals, and g0 to g31 for the second number of each pair; lt0, gt0, eq0 and un0 for the result of
 a comparison (there are eight sets); ctr, ca (the carry) and lr.
+
+Decimals can also be kept in other ways, so what an instruction does with them is a `Decimal`:
+decimals.py explains why. Loads and stores take an address and what to add to it, for addresses.py.
 """
 import dataclasses
 
+from decimals import Decimal
 from program import signed
 
 # The game's small variables are around these two addresses, which never change.
@@ -17,12 +21,19 @@ FLAGS = ("lt", "gt", "eq", "un")
 class Step:
     """An instruction: some C, and then maybe a jump."""
     address: int
-    text: str = ""
+    text: str = ""          # all it does, in the plainest way
+    decimals: list = dataclasses.field(default_factory=list)  # the part of it with decimals
+    rest: str = ""          # and what comes after that
     test: str = ""          # the jump only happens if this is true
     action: str = ""        # "go", "call", "leave" (call and return), "return" or "switch"
     target: object = None   # an address, or the variable that has it
     instead: str = ""       # what happens if a call does not
     gathers: str = ""       # the variable that gets all the flags together
+
+    def add(self, decimal, first=False):
+        """Does something else with decimals, before or after the others."""
+        self.decimals.insert(0 if first else len(self.decimals), decimal)
+        self.text = " ".join([part.text for part in self.decimals] + [self.rest]).strip()
 
 
 def flag(bit):
@@ -75,6 +86,17 @@ FLOAT = {18: "{a} / {b}", 20: "{a} - {b}", 21: "{a} + {b}", 25: "{a} * {c}",
          28: "fma({a}, {c}, -{b})", 29: "fma({a}, {c}, {b})",
          30: "-fma({a}, {c}, -{b})", 31: "-fma({a}, {c}, {b})"}
 FLOAT_MOVES = {72: "{b}", 40: "-{b}", 264: "fabs({b})", 136: "-fabs({b})"}
+# The same for both numbers of a pair at once.
+PAIR = {18: "_mm_div_ps({a}, {b})", 20: "_mm_sub_ps({a}, {b})", 21: "_mm_add_ps({a}, {b})",
+        25: "_mm_mul_ps({a}, {c})", 24: "_mm_div_ps(both(1), {b})", 23: "choose({a}, {c}, {b})",
+        28: "_mm_fmsub_ps({a}, {c}, {b})", 29: "_mm_fmadd_ps({a}, {c}, {b})",
+        30: "negative(_mm_fmsub_ps({a}, {c}, {b}))", 31: "negative(_mm_fmadd_ps({a}, {c}, {b}))",
+        10: "sum_first({a}, {b}, {c})", 11: "sum_second({a}, {b}, {c})",
+        12: "_mm_mul_ps({a}, firsts({c}))", 13: "_mm_mul_ps({a}, seconds({c}))",
+        14: "_mm_fmadd_ps({a}, firsts({c}), {b})", 15: "_mm_fmadd_ps({a}, seconds({c}), {b})"}
+PAIR_MOVES = {72: "{b}", 40: "negative({b})", 264: "positive({b})", 136: "negative(positive({b}))"}
+MERGES = {528: "firsts_of({a}, {b})", 560: "first_and_second({a}, {b})",
+          592: "second_and_first({a}, {b})", 624: "seconds_of({a}, {b})"}
 # Cache and ordering hints. They do nothing on PC.
 NOTHING = {(31, x) for x in (598, 86, 54, 470, 982, 278, 246, 854)} | {(19, 150)}
 
@@ -84,13 +106,23 @@ def carry(target, total):
             f"{target} = (uint32_t)t; }}")
 
 
+def with_floats(text):
+    """The same C for floats instead of doubles."""
+    return text.replace("fma(", "fmaf(").replace("fabs(", "fabsf(").replace("1.0 ", "1.0f ")
+
+
+def place(base, offset, index=""):
+    """Where to load or store: an address and what to add to it, maybe with another register."""
+    if isinstance(base, int):
+        return f"{base + offset & 0xFFFFFFFF:#x}u, 0"
+    return f"{base}{index}, {offset:#x}"
+
+
 def address_of(base, offset):
     """The C for an address. The base may be a number, if we already know it."""
     if isinstance(base, int):
-        return f"{(base + offset) & 0xFFFFFFFF:#x}u"
-    if offset == 0:
-        return base
-    return f"{base} + {offset & 0xFFFFFFFF:#x}u"
+        return f"{base + offset & 0xFFFFFFFF:#x}u"
+    return f"{base} + {offset & 0xFFFFFFFF:#x}u" if offset else base
 
 
 class Reader:
@@ -109,11 +141,16 @@ class Reader:
             return self.branch(address, w, start, end)
         if (op, extended) == (31, 19):
             return Step(address, gathers=f"r{w >> 21 & 31}")
-        text = self.plain(w, op, extended)
-        if text is None:
+        does = self.plain(w, op, extended)
+        if does is None:
             self.missing[(op, extended) if op in (4, 19, 31, 59, 63) else (op,)] += 1
-            text = f'unsupported(c, 0x{address:08X}u, "{w:08X}");'
-        return Step(address, text)
+            does = f'unsupported(c, 0x{address:08X}u, "{w:08X}");'
+        if isinstance(does, str):
+            return Step(address, does)
+        decimal, rest = does if isinstance(does, tuple) else (does, "")
+        step = Step(address, rest=rest)
+        step.add(decimal)
+        return step
 
     def branch(self, address, w, start, end):
         op, extended, link = w >> 26, w >> 1 & 0x3FF, w & 1
@@ -143,6 +180,7 @@ class Reader:
         return step
 
     def plain(self, w, op, extended):
+        """What an instruction does: C, or a Decimal and maybe some C after it."""
         d, a, b = w >> 21 & 31, w >> 16 & 31, w >> 11 & 31
         unsigned, offset = w & 0xFFFF, signed(w & 0xFFFF, 16)
         rd, ra, rb = f"r{d}", f"r{a}", f"r{b}"
@@ -189,21 +227,18 @@ class Reader:
                 value = f"({value}) | ({ra} & {m ^ 0xFFFFFFFF:#x}u)"
             return f"{ra} = {value};" + record.format(ra)
 
-        # Memory. Odd opcodes also update the base register. The stack and the game's small
-        # variables are always in main memory, so there is no need to check.
-        near = "near_" if a in (1, 2, 13) else ""
+        # Memory. Odd opcodes also change the base register.
         if op in (46, 47):
-            do = "r{0} = {1}load32({2});" if op == 46 else "{1}store32({2}, r{0});"
-            return " ".join(do.format(i, near, address_of(base, offset + 4 * (i - d)))
-                            for i in range(d, 32))
+            do = "r{0} = load32({1});" if op == 46 else "store32({1}, r{0});"
+            return " ".join(do.format(i, place(base, offset + 4 * (i - d))) for i in range(d, 32))
         if 32 <= op <= 55:
-            update = op & 1
-            where = "ea" if update else address_of(base, offset)
-            text = self.access(op & ~1, d, near, where)
-            return f"{{ uint32_t ea = {ra} + {literal}; {text} {ra} = ea; }}" if update else text
+            after = f"{ra} = {ra} + {literal};" if op & 1 else ""
+            return self.access(op & ~1, d, place(base, offset), after)
         if op in (56, 57, 60, 61):
-            return self.pair(op < 60, d, w >> 15 & 1, w >> 12 & 7, near, a,
-                             address_of(base, signed(w & 0xFFF, 12)), op & 1)
+            offset = signed(w & 0xFFF, 12)
+            after = f"{ra} = {address_of(ra, offset)};" if op & 1 else ""
+            return self.pair(op < 60, d, w >> 15 & 1, w >> 12 & 7,
+                             lambda more: place(base, offset + more), after)
         if op == 31:
             return self.integer(w, extended, rd, ra, rb, a, b, d, record)
         if op in (4, 59, 63):
@@ -211,34 +246,36 @@ class Reader:
         return None
 
     @staticmethod
-    def access(op, d, near, where):
+    def access(op, d, where, after=""):
         if op in LOADS:
-            verb = LOADS[op].replace("load", near + "load")
-            return f"r{d} = {verb}({where});"
+            return f"r{d} = {LOADS[op]}({where}); {after}".strip()
         if op in STORES:
-            return f"{near}{STORES[op]}({where}, r{d});"
-        return {48: f"f{d} = g{d} = {near}loadf({where});", 50: f"f{d} = {near}loadd({where});",
-                52: f"{near}storef({where}, f{d});", 54: f"{near}stored({where}, f{d});"}[op]
+            return f"{STORES[op]}({where}, r{d}); {after}".strip()
+        load, store = f"loadf({where})", f"storef({where}, f{d});"
+        return {48: Decimal("both", d, load, load),
+                50: Decimal("first", d, f"loadd({where})", result="double"),
+                52: Decimal("", d, store, store),
+                54: Decimal("", d, f"stored({where}, f{d});")}[op], after
 
     @staticmethod
-    def pair(load, d, one, kind, near, a, where, update):
-        """Two decimals at once. Kind 0 is two floats; the others are looked up as we go."""
-        before, after = "", ""
-        if update:
-            before, after, where = f"{{ uint32_t ea = {where}; ", f" r{a} = ea; }}", "ea"
-        if kind == 0 and load:
-            second = "1.0" if one else f"{near}loadf({where} + 4)"
-            text = f"f{d} = {near}loadf({where}); g{d} = {second};"
-        elif kind == 0:
-            second = "" if one else f" {near}storef({where} + 4, g{d});"
-            text = f"{near}storef({where}, f{d});{second}"
-        elif load:
-            second = "1.0" if one else f"load_scaled({where}, {kind}, 1)"
-            text = f"f{d} = load_scaled({where}, {kind}, 0); g{d} = {second};"
+    def pair(load, d, one, kind, where, after):
+        """Two decimals at once. Kind 0 is two floats; others are integers of some size."""
+        if kind == 0:
+            first, second = f"loadf({where(0)})", f"loadf({where(4)})"
+            store, more = f"storef({where(0)}, f{d});", f" storef({where(4)}, g{d});"
+            whole = f"load_pair({where(0)})", f"store_pair({where(0)}, p{d});"
         else:
-            second = "" if one else f" store_scaled({where}, {kind}, 1, g{d});"
-            text = f"store_scaled({where}, {kind}, 0, f{d});{second}"
-        return before + text + after
+            first, second = (f"load_scaled({where(0)}, {kind}, {i})" for i in (0, 1))
+            store = f"store_scaled({where(0)}, {kind}, 0, f{d});"
+            more = f" store_scaled({where(0)}, {kind}, 1, g{d});"
+            whole = f"load_scaled_pair({where(0)}, {kind})", ""
+        if load and one:
+            return Decimal("pair", d, (first, "1.0"), pair=f"pair_of((float){first}, 1)"), after
+        if load:
+            return Decimal("pair", d, (first, second), pair=whole[0]), after
+        if one:
+            return Decimal("", d, store, store), after
+        return Decimal("", d, store + more, pair=whole[1]), after
 
     def integer(self, w, extended, rd, ra, rb, a, b, d, record):
         base = f"{ra} + " if a else ""
@@ -258,16 +295,17 @@ class Reader:
             return compare(d >> 2, f"(int32_t){ra}", f"(int32_t){rb}")
         if extended == 32:
             return compare(d >> 2, ra, rb)
-        update = extended in (55, 119, 311, 183, 247, 439)
-        where, before, after = f"{base}{rb}", "", ""
-        if update:
-            before, after, where = f"{{ uint32_t ea = {where}; ", f" {ra} = ea; }}", "ea"
+        where = place(base + rb, 0)
+        moved = f"{ra} = {ra} + {rb};"
         if extended in INDEXED_LOADS:
-            return f"{before}{rd} = {INDEXED_LOADS[extended]}({where});{after}"
+            if extended in (55, 119, 311):
+                return f"{moved} {rd} = {INDEXED_LOADS[extended]}({ra}, 0);"
+            return f"{rd} = {INDEXED_LOADS[extended]}({where});"
         if extended in INDEXED_STORES:
-            return f"{before}{INDEXED_STORES[extended]}({where}, {rd});{after}"
+            store = f"{INDEXED_STORES[extended]}({where}, {rd});"
+            return f"{store} {moved}" if extended in (183, 247, 439) else store
         if extended in (535, 599, 663, 727):
-            return self.access({535: 48, 599: 50, 663: 52, 727: 54}[extended], d, "", where)
+            return self.access({535: 48, 599: 50, 663: 52, 727: 54}[extended], d, where)
         if extended == 1014:
             return f"zero_block({where});"
         if extended == 144:
@@ -291,55 +329,67 @@ class Reader:
             fields.update(second or {})
             return template.format(**fields)
 
-        def pair(first, other):
-            return (f"{{ double x = (float)({first}), y = (float)({other}); "
-                    f"f{d} = x; g{d} = y; }}")
+        def pair(first, other, whole):
+            return Decimal("pair", d, (f"(float)({first})", f"(float)({other})"),
+                           pair=whole.format(a=f"p{a}", b=f"p{b}", c=f"p{k}"))
+
+        def comparison(name):
+            text = compare(d >> 2, f"{name}{a}", f"{name}{b}", True)
+            return Decimal("", d, text, text, exact=text)
 
         if op == 4:
             if extended & 63 in (6, 7, 38, 39):
-                where = f"r{a} + r{b}" if a else f"r{b}"
-                return self.pair(extended & 1 == 0, d, w >> 10 & 1, w >> 7 & 7, "", a, where,
-                                 extended & 32)
-            if extended in (528, 560, 592, 624):
+                base = f"r{a} + r{b}" if a else f"r{b}"
+                after = f"r{a} = r{a} + r{b};" if extended & 32 else ""
+                return self.pair(extended & 1 == 0, d, w >> 10 & 1, w >> 7 & 7,
+                                 lambda more: place(base, more), after)
+            if extended in MERGES:
                 choice = extended - 528 >> 5
-                return pair(f"{'fg'[choice >> 1]}{a}", f"{'fg'[choice & 1]}{b}")
+                return pair(f"{'fg'[choice >> 1]}{a}", f"{'fg'[choice & 1]}{b}", MERGES[extended])
             if extended in FLOAT_MOVES:
-                return pair(*(lane(name, FLOAT_MOVES[extended]) for name in "fg"))
+                return pair(*(lane(name, FLOAT_MOVES[extended]) for name in "fg"),
+                            PAIR_MOVES[extended])
             if extended in (0, 32, 64, 96):
-                name = "fg"[extended >> 6]
-                return compare(d >> 2, f"{name}{a}", f"{name}{b}", True)
+                return comparison("fg"[extended >> 6])
             if extended == 1014:
-                return f"zero_block({f'r{a} + ' if a else ''}r{b});"
+                return f"zero_block({f'r{a} + ' if a else ''}r{b}, 0);"
             if short in (12, 13, 14, 15):  # one number of the pair multiplies both
                 factor = {"c": f"{'fg'[short & 1]}{k}"}
-                return pair(*(lane(name, FLOAT[25 if short < 14 else 29], factor) for name in "fg"))
+                return pair(*(lane(name, FLOAT[25 if short < 14 else 29], factor) for name in "fg"),
+                            PAIR[short])
             if short == 10:
-                return pair(f"f{a} + g{b}", f"g{k}")
+                return pair(f"f{a} + g{b}", f"g{k}", PAIR[short])
             if short == 11:
-                return pair(f"f{k}", f"f{a} + g{b}")
+                return pair(f"f{k}", f"f{a} + g{b}", PAIR[short])
             if short in FLOAT:
-                return pair(*(lane(name, FLOAT[short]) for name in "fg"))
+                return pair(*(lane(name, FLOAT[short]) for name in "fg"), PAIR.get(short, ""))
             return None
 
         if op == 59:
             if short in FLOAT:
-                return f"f{d} = g{d} = (float)({lane('f', FLOAT[short])});"
+                text = lane("f", FLOAT[short])
+                return Decimal("both", d, f"(float)({text})", f"(float)({with_floats(text)})")
             return None
         if extended in (0, 32):
-            return compare(d >> 2, f"f{a}", f"f{b}", True)
+            return comparison("f")
         if extended in FLOAT_MOVES:
-            return f"f{d} = {lane('f', FLOAT_MOVES[extended])};"
+            text = lane("f", FLOAT_MOVES[extended])
+            return Decimal("first", d, text, with_floats(text), result="same")
         if extended == 12:
-            return f"f{d} = g{d} = (float)f{b};"
+            return Decimal("both", d, f"(float)f{b}", f"f{b}")
         if extended in (14, 15):
-            return f"f{d} = to_integer({f'f{b}' if extended == 15 else f'rint(f{b})'});"
+            text = f"to_integer({f'f{b}' if extended == 15 else f'rint(f{b})'})"
+            return Decimal("first", d, text, result="double")
         if extended == 583:
-            return f"f{d} = double_of_bits(c->fpscr);"
+            return Decimal("first", d, "double_of_bits(c->fpscr)", result="double")
         if extended == 711:
-            return f"c->fpscr = (uint32_t)bits_of_double(f{b});"
+            return Decimal("", d, f"c->fpscr = (uint32_t)bits_of_double(f{b});")
         if extended in (38, 70):
             verb = "|=" if extended == 38 else "&= ~"
             return f"c->fpscr {verb} {0x80000000 >> d:#x}u;"
         if short in FLOAT:
-            return f"f{d} = {lane('f', FLOAT[short])};"
+            text = lane("f", FLOAT[short])
+            if short == 23:
+                return Decimal("first", d, text, text, result="same", exact=f"f{a}")
+            return Decimal("first", d, text, result="double")
         return None

@@ -136,14 +136,15 @@ class Function:
                     todo.append(other)
         for step in self.steps:
             if step.saves:
-                step.text = ""
+                step.text = step.rest = ""
+                step.decimals = []
 
     @staticmethod
     def only_saves(step, unknown):
         """Whether it only stores registers that belong to whoever called this function."""
         parts = [part for part in step.text.split(";") if part.strip()]
         kept = bits(re.findall(r", ([rfg]\d+)\)", step.text))
-        return kept == unknown and all(re.match(r" ?(near_)?store", part) for part in parts)
+        return kept == unknown and all(re.match(r" ?store", part) for part in parts)
 
     def live(self, transfer, seen=None):
         """Goes back through the code, and returns what the function reads that it did not write.

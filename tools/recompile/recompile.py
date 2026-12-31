@@ -7,7 +7,8 @@ The output is the game's code in another form, so it is copyrighted like the ori
 of the repository. docs/architecture.md explains how it fits with the rest.
 
 - program.py reads the ELF, instructions.py knows what each instruction does, and registers.py what
-  functions pass to each other. This file joins them and writes the C.
+  functions pass to each other. decimals.py and addresses.py find the fastest way to do it on a PC.
+  This file joins them and writes the C.
 - frame_steps.txt lists the instructions that only worked at 30 frames per second.
 """
 import argparse
@@ -18,10 +19,14 @@ import functools
 import pathlib
 import re
 
+from addresses import Addresses
+from decimals import Decimal, Kept
 from instructions import Reader, gather_flags
 from program import Program, signed
 from registers import BIT, FLAGS, OWN, SHARED, STACK, Function, Passing, names, reads
 
+FLAG_NAMES = ("lt", "gt", "eq", "un")
+DECIMALS = re.compile(r"\b[spfg]\d+\b")
 FRAME_KINDS = {"step", "keep", "blend", "noise", "speed", "part", "count", "video", "wait",
                "whole", "least", "ahead", "halfway"}
 
@@ -96,19 +101,23 @@ class Translator:
         kind, register = self.frame_steps[step.address]
         if register is None:
             register = word >> 21 & 31
-        value, both = f"f{register}", f"f{register} = g{register}"
+        value = f"f{register}"
+
+        def changed(change):
+            return Decimal("both", register, change, result="given")
+
         if kind == "count" and step.action == "call" and not step.test:
             step.test, step.instead = "g_new_count", "r3 = 0;"
         elif kind == "count" and word >> 26 == 14:
             step.text = step.text.replace(" + ", " + g_new_count * ", 1)
         elif kind == "wait" and word >> 26 == 52:
-            step.text = f"{both} = each_frame_wait({value}); {step.text}"
+            step.add(changed(f"each_frame_wait({value})"), first=True)
         elif kind == "part" and word >> 26 == 52:
-            where = step.text[step.text.index("(") + 1:step.text.index(",")]
-            step.text = f"{both} = part_of_change(loadf({where}), {value}); {step.text}"
+            where = step.text[step.text.index("(") + 1:step.text.rindex(",")]
+            step.add(changed(f"part_of_change(loadf({where}), {value})"), first=True)
         elif kind not in ("count", "part", "wait") and (f"{value} = " in step.text
                                                         or word >> 26 == 63):
-            step.text += f" {both} = each_frame_{kind}({value});"
+            step.add(changed(f"each_frame_{kind}({value})"))
         else:
             raise SystemExit(f"{step.address:08X}: cannot make this instruction a '{kind}'")
 
@@ -119,7 +128,7 @@ class Translator:
                 continue
             loop = steps[i - (step.address - step.target) // 4:i + 1]
             text = " ".join(f"{other.text} {other.test}" for other in loop)
-            if (" = load" not in text and " = near_load" not in text
+            if (" = load" not in text
                     or any(word in text for word in ("store", "ctr", "unsupported"))
                     or any(other.action not in ("", "go") for other in loop)):
                 continue
@@ -143,28 +152,52 @@ class Translator:
             return self.passing.at_call(f, i, step, now)
 
         taken = f.live(transfer, later.__setitem__)
+        given = {i: names(self.given(f, i, now)) for i, now in after.items()}
+        kept, addresses = Kept(f, given), Addresses(f)
         used = taken
         lines = []
         for i, step in enumerate(f.steps):
             if step.address in f.labels:
                 lines.append(f"L_{step.address:08X}:;")
-            plain = "" if self.is_useless(step.text, later.get(i, 0)) else step.text
-            text = " ".join(part for part in (plain, self.jump(f, i, after.get(i, 0))) if part)
+            plain = step.rest if step.decimals else step.text
+            if self.is_useless(plain, later.get(i, 0)):
+                plain = ""
+            parts = kept.write(i), plain, self.jump(f, i, after.get(i, 0), kept)
+            text = addresses.write(i, " ".join(part for part in parts if part))
             if text:
-                lines.append("    " + text)
+                lines.append(text)
             read, written = reads[text]
             used |= read | written
         variables = []
-        for kind, first in (("uint32_t", ("r", "ctr", "ca", "lr")), ("double", ("f", "g")),
-                            ("int", ("lt", "gt", "eq", "un"))):
+        for kind, first in (("uint32_t", ("r", "ctr", "ca", "lr")), ("int", FLAG_NAMES)):
             values = [name + self.first_value(name, taken) for name in names(used)
                       if name.rstrip("0123456789") in first]
             if values:
                 variables.append(f"    {kind} {', '.join(values)};")
+        written = set(DECIMALS.findall("\n".join(lines)))
+        for kind, letters in (("float", "s"), ("Pair", "p"), ("double", "fg")):
+            for letter in letters:
+                start_with = kept.first_values(letter)
+                values = [name + (f" = {start_with[name]}" if name in start_with else "")
+                          for name in sorted(written | set(start_with), key=lambda name: int(name[1:]))
+                          if name[0] == letter]
+                if values:
+                    variables.append(f"    {kind} {', '.join(values)};")
+        if any("queue" in line for line in lines):
+            variables.append("    uint8_t* queue = g_queue;")
+            lines = [self.share_queue(line) for line in lines]
+        lines = [line if line.startswith("L_") else "    " + line for line in lines]
         name = f.name.replace("*/", "")
         opening = [f"/* {name} */", f"void f_{start:08X}(Cpu* c) {{",
                    "    uint8_t* const memory = c->memory;"]
         return "\n".join(opening + variables + lines + ["}\n"])
+
+    @staticmethod
+    def share_queue(line):
+        """Lets others add to the graphics queue too, if they may do it in this line."""
+        if re.search(r"CALL\(|call_address\(|wait_for|\bstore", line):
+            return f"g_queue = queue; {line} queue = g_queue;"
+        return line.replace("return;", "g_queue = queue; return;")
 
     @staticmethod
     def is_useless(text, later):
@@ -178,7 +211,12 @@ class Translator:
             return ""
         return f" = {place(name)}" if BIT[name] & (SHARED | STACK | OWN & ~FLAGS) else " = 0"
 
-    def jump(self, f, i, after):
+    def given(self, f, i, after):
+        """What a step passes on, if it is a call or return, and `after` is what is read later."""
+        given = f.changed[i] & self.passing.given(f, i, after)
+        return given & ~BIT["lr"] if f.steps[i].action == "call" else given
+
+    def jump(self, f, i, after, kept):
         step = f.steps[i]
         if not step.action:
             return ""
@@ -188,17 +226,16 @@ class Translator:
             cases = " ".join(f"case 0x{t:08X}u: goto L_{t:08X};" for t in step.target)
             text = f"switch (ctr) {{ {cases} default: bad_address(c, ctr); return; }}"
         else:
-            text = self.call_or_return(f, i, after)
+            text = self.call_or_return(f, i, after, kept)
         if step.test:
             text = f"if ({step.test}) {{ {text} }}"
         return f"{text} else {{ {step.instead} }}" if step.instead else text
 
-    def call_or_return(self, f, i, after):
+    def call_or_return(self, f, i, after, kept):
         step = f.steps[i]
-        given = f.changed[i] & self.passing.given(f, i, after)
-        if step.action == "call":
-            given &= ~BIT["lr"]
-        text = [f"{place(name)} = {name};" for name in names(given)]
+        given = self.given(f, i, after)
+        text = [f"{place(name)} = {name};" for name in names(given) if name[0] not in "fg"]
+        text += kept.give(i)
         if step.action == "return":
             return " ".join(text + ["return;"])
         if step.action == "call":
@@ -211,14 +248,14 @@ class Translator:
             text.append(f"call_address(c, 0x{step.target:08X}u);")
         if step.action == "leave":
             return " ".join(text + ["return;"])
-        return " ".join(text + [f"{name} = {place(name)};" for name in names(after & SHARED)])
+        text += [f"{name} = {place(name)};" for name in names(after & SHARED) if name[0] not in "fg"]
+        return " ".join(text + kept.take(i))
 
 
 def place(name):
     """Where the value of a variable is while it goes from a function to another."""
-    kind, number = name.rstrip("0123456789"), name.lstrip("abcdefglnqrtu")
-    if kind in ("r", "f", "g"):
-        return f"c->r[{number}]" if kind == "r" else f"c->f[{number}][{'fg'.index(kind)}]"
+    if name[0] == "r":
+        return f"c->r[{name[1:]}]"
     return {"eq1": "c->decimals", "ctr": "c->ctr", "ca": "c->carry", "lr": "c->lr"}[name]
 
 

@@ -10,6 +10,11 @@ foreach(language C CXX)
   string(REPLACE "/Ob1" "/Ob3" CMAKE_${language}_FLAGS_RELWITHDEBINFO
     "${CMAKE_${language}_FLAGS_RELWITHDEBINFO}")
 endforeach()
+# It also asks to link in steps, which is quicker but adds a jump to each call.
+if(MSVC)
+  add_link_options($<$<CONFIG:RelWithDebInfo>:/INCREMENTAL:NO>
+                   $<$<CONFIG:RelWithDebInfo>:/OPT:REF> $<$<CONFIG:RelWithDebInfo>:/OPT:ICF>)
+endif()
 
 option(PURPLE_BUILD_APP "Build the game itself (downloads SDL3)" ON)
 

@@ -12,6 +12,21 @@
 
 namespace purple {
 
+// The addresses that the game uses from 0x80000000 on. There is something in only two parts of
+// them, main memory and the scratch memory, but all are reserved: so an address of the game needs
+// nothing but a sum, and a wrong one stops the program instead of doing harm.
+class Memory {
+public:
+    Memory();
+    ~Memory();
+    Memory(const Memory&) = delete;
+    Memory& operator=(const Memory&) = delete;
+    [[nodiscard]] std::uint8_t* start() const { return start_; }
+
+private:
+    std::uint8_t* start_;
+};
+
 // The memory and functions of the translated game. There is one, because the translated code can
 // only reach it through global functions.
 class Machine {
@@ -45,7 +60,7 @@ public:
     static std::uint32_t call(Cpu& cpu, std::uint32_t address,
                               std::initializer_list<std::uint32_t> arguments = {});
 
-    [[nodiscard]] std::uint8_t* memory() { return memory_.data(); }
+    [[nodiscard]] std::uint8_t* memory() { return memory_.start(); }
     // The bytes at an address, or an empty span if any of them is outside main memory.
     [[nodiscard]] std::span<std::uint8_t> bytes(std::uint32_t address, std::uint32_t size);
 
@@ -60,8 +75,7 @@ public:
     static Machine& current();
 
 private:
-    std::vector<std::uint8_t> memory_;
-    std::vector<std::uint8_t> scratch_;
+    Memory memory_;
     std::vector<Function> functions_;
     struct Symbol {
         std::uint32_t address;

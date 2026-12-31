@@ -29,8 +29,8 @@ add_custom_command(
   OUTPUT ${sources}
   COMMAND Python3::Interpreter ${translator} ${program} ${generated} --files ${count}
           --frame-steps ${frame_steps}
-  DEPENDS ${translator} ${tools}/instructions.py ${tools}/program.py ${tools}/registers.py
-          ${frame_steps} ${program}
+  DEPENDS ${translator} ${tools}/addresses.py ${tools}/decimals.py ${tools}/instructions.py
+          ${tools}/program.py ${tools}/registers.py ${frame_steps} ${program}
   COMMENT "Translating the game"
   VERBATIM
 )
@@ -39,7 +39,8 @@ target_include_directories(purple_translated PRIVATE ${PROJECT_SOURCE_DIR}/src)
 if(MSVC)
   # Generated code has labels, variables and conversions that a person would not write.
   # AVX2 (PCs since 2013) multiplies and adds in one step, as the console did all the time.
-  target_compile_options(purple_translated PRIVATE /W3 /wd4101 /wd4102 /wd4146 /wd4723 /utf-8 /GS- /arch:AVX2)
+  target_compile_options(purple_translated PRIVATE /W3 /wd4101 /wd4102 /wd4146 /wd4244 /wd4723
+                         /utf-8 /GS- /arch:AVX2)
 else()
   target_compile_options(purple_translated PRIVATE -mavx2 -mfma)
 endif()
