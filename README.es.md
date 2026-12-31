@@ -14,8 +14,8 @@ Un experimento para crear un **port nativo a PC** de *The Legend of Spyro: A New
 
 > ### 🚧 Está empezando
 > El juego original funciona en PC con sus vídeos, su sonido y sus partidas guardadas, dibujado a la
-> resolución de tu pantalla. Una persona ha empezado a jugar el primer nivel, los siguientes están sin
-> probar y va a los 30 FPS originales. Consulta la [hoja de ruta](docs/roadmap.md).
+> resolución de tu pantalla y a cualquier tasa de FPS. Una persona ha empezado a jugar el primer nivel y
+> los siguientes están sin probar. Consulta la [hoja de ruta](docs/roadmap.md).
 
 ## Qué buscamos
 
@@ -62,6 +62,13 @@ compartas.
 
 Puedes conectar un mando en cualquier momento y usarlo a la vez que el teclado. `F11` o `Alt+Intro`
 activan la pantalla completa.
+
+El juego muestra tantos fotogramas como tu monitor. Para cambiarlo, hasta que haya un menú para ello,
+añade `--limit 60` o `--no-vsync`:
+
+```powershell
+.\play.cmd --limit 60
+```
 
 Tus partidas se guardan en `Juegos guardados\Emberwing` (`Saved Games`), en tu carpeta de usuario. Son
 archivos `.gci` normales, un formato que usan las herramientas de GameCube para copiar tarjetas de memoria.

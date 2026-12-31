@@ -13,8 +13,8 @@ An experiment in building a **native PC port** of *The Legend of Spyro: A New Be
 
 > ### 🚧 Early days
 > The original game runs on PC with its videos, sound and saved games, drawn at your screen's
-> resolution. A person has started to play the first level, later levels are untested, and it runs at
-> the original 30 fps. See the [roadmap](docs/roadmap.md).
+> resolution and at any frame rate. A person has started to play the first level, and later levels are
+> untested. See the [roadmap](docs/roadmap.md).
 
 ## What we are aiming for
 
@@ -61,6 +61,13 @@ What it makes from your disc stays in `build`. That part is the game's: please d
 You can connect a controller at any moment, and use it together with the keyboard. `F11` or `Alt+Enter`
 toggles fullscreen.
 
+The game shows as many frames as your monitor does. To change that, until there is a menu for it, add
+`--limit 60` or `--no-vsync`:
+
+```powershell
+.\play.cmd --limit 60
+```
+
 Your saved games are in `Saved Games\Emberwing`, in your user folder. They are ordinary `.gci` files,
 one kind that GameCube tools use for copies of a memory card.
 
@@ -91,6 +98,7 @@ Left and right change model, the mouse turns it, its wheel zooms and `Space` pau
 |---|---|
 | `src/core` | Frame clock, frame limiter and maths |
 | `src/formats` | Readers for the disc and Krome's file formats |
+| `src/game` | Functions of the game written again in readable C++ |
 | `src/runtime` | What the translated game needs around it: memory, threads, disc, video |
 | `src/graphics` | Draws the game's own graphics commands with Direct3D 12 |
 | `src/sound`, `src/video`, `src/saves` | Mixes the sound, decodes the videos, keeps the memory card |
