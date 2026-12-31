@@ -80,3 +80,31 @@ whether that was a bug in the port. It is not: they are decoration, with no coll
 **Not checked:** nobody has compared the picture side by side with a real console.
 
 **Next:** sound, saved games and the first level from start to end.
+
+## 31 December 2026: sound, videos and saved games
+
+**Asked for:** go on with the plan, and fix the title screen: "normally there is a background, and now
+it is black".
+
+**What worked**
+- Following the clue to the end. The background is a video. Videos wait for the sound chip, and there
+  was none, so a black picture was fixed by writing the sound.
+- Comparing with the original instead of trusting our own version. The new video decoder differed by up
+  to 19 levels in the middle columns of some blocks. The mistake was the console's: one wrong sign. When
+  ours repeats it, 99.998% of the values are the same and the rest differ by 1.
+- Letting the AI play by orders. It sees the name and place of each object, which says more than a
+  picture and costs less.
+
+**What didn't**
+- Steering Spyro by himself around rocks and roots was slow and clumsy. Taking him to each checkpoint with
+  the game's own function was a better use of the time, but it is not the same as playing.
+- One of the AI's editing scripts cut a test in the wrong place. It was restored from a copy.
+
+**Checked by script:** new game, save, restart, load and automatic saving; the camera lesson; music, voices
+and effects in the level; 12 checkpoints, from the first caves to the temple, with their scenes and
+enemies.
+
+**Not checked:** a person has not listened to it or played the level through. Nobody has compared the
+sound with a real console.
+
+**Next:** a person plays the first level. Then the unlocked frame rate.

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -54,10 +55,14 @@ public:
     [[nodiscard]] double seconds() const;       // since `run`, by that clock
     // Makes that clock faster, to test without waiting. Set it before `run`.
     int speed = 1;
+    // Time that the game must not notice, such as when a test has stopped it.
+    void skip(std::chrono::nanoseconds time) { start_ += static_cast<std::uint64_t>(time.count()); }
     [[nodiscard]] std::uint32_t retraces() const { return retraces_; }
 
     // Runs a function of the game as an interrupt, soon.
     void interrupt(std::uint32_t function, std::initializer_list<std::uint32_t> arguments);
+    // To call functions of the game from the callbacks above.
+    [[nodiscard]] Cpu interrupt_cpu() const { return interrupt_cpu_; }
     void message(const std::string& text);
 
     static Console& current();

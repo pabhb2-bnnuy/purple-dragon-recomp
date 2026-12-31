@@ -12,9 +12,9 @@ An experiment in building a **native PC port** of *The Legend of Spyro: A New Be
 > explains how we work, and the [devlog](docs/devlog.md) records what went right and wrong.
 
 > ### 🚧 Early days
-> The original game starts on PC, and its menus and first level work, drawn at your screen's
-> resolution. There is **no sound, no videos and no saving** yet, and it runs at the original 30 fps.
-> See the [roadmap](docs/roadmap.md).
+> The original game runs on PC with its videos, sound and saved games, drawn at your screen's
+> resolution. Nobody has played the first level through yet, later levels are untested, and it runs at
+> the original 30 fps. See the [roadmap](docs/roadmap.md).
 
 ## What we are aiming for
 
@@ -60,6 +60,9 @@ What it makes from your disc stays in `build`. That part is the game's: please d
 
 `F11` or `Alt+Enter` toggles fullscreen.
 
+Your saved games are in `Saved Games\Emberwing`, in your user folder. They are ordinary `.gci` files,
+one kind that GameCube tools use for copies of a memory card.
+
 ## Tools
 
 To build and test without a disc image, run
@@ -89,6 +92,7 @@ Left and right change model, the mouse turns it, its wheel zooms and `Space` pau
 | `src/formats` | Readers for the disc and Krome's file formats |
 | `src/runtime` | What the translated game needs around it: memory, threads, disc, video |
 | `src/graphics` | Draws the game's own graphics commands with Direct3D 12 |
+| `src/sound`, `src/video`, `src/saves` | Mixes the sound, decodes the videos, keeps the memory card |
 | `src/app` | The game: window, controls and options |
 | `src/renderer`, `tools/viewer` | The model viewer |
 | `tools/extract` | `ember-extract`, the command-line extractor |

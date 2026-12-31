@@ -131,7 +131,7 @@ void check_video(Game& game) {
     };
     constexpr std::uint32_t kData = 0x80C00000, kWork = 0x80D00000;
     constexpr std::array<std::uint32_t, 2> kPictures{0x80E00000, 0x80F00000};
-    game.machine.restore("THPVideoDecode");
+    game.machine.replace("THPVideoDecode", game.machine.original("THPVideoDecode"));
     game.call("THPInit");
     std::array<double, 2> ms{};
     int worst = 0, frames = 0;

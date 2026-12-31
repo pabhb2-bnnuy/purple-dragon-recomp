@@ -7,9 +7,11 @@
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
+#include "app/driver.h"
 #include "app/input.h"
 #include "app/speaker.h"
 #include "graphics/gx_renderer.h"
@@ -33,6 +35,7 @@ constexpr const char* kUsage =
     "  --shots <folder>       save a picture every so often, as .bmp\n"
     "  --every <n>            seconds between those pictures (2)\n"
     "  --record <file>        save the sound, as .wav\n"
+    "  --drive <file>         play by the orders in a file, see src/app/driver.h\n"
     "  --press <text>         press buttons by itself: \"5:start 7.5:a:2\" presses Start at 5 s,\n"
     "                         and A at 7.5 s for 2 s. forward, back, west, east: the stick\n"
     "\n"
@@ -45,7 +48,7 @@ struct Press {
 };
 
 struct Options {
-    std::string disc, shots, record, saves;
+    std::string disc, shots, record, saves, drive;
     int width = 1280, height = 896, speed = 1;
     bool fullscreen = false, mute = false;
     double seconds = 0, every = 2;
@@ -110,6 +113,8 @@ bool parse(int argc, char** argv, Options& options) {
             options.saves = argv[i];
         } else if (name == "--record") {
             options.record = argv[i];
+        } else if (name == "--drive") {
+            options.drive = argv[i];
         } else if (name == "--press") {
             if (!parse_presses(argv[i], options.presses)) return false;
         } else {
@@ -174,8 +179,11 @@ void run(const Options& options) {
 
     Input input;
     console.speed = options.speed;
+    std::optional<Driver> driver;
+    if (!options.drive.empty()) driver.emplace(console, to_path(options.drive));
     console.read_pad = [&](int port) {
         PadState state = input.read(port);
+        if (driver && port == 0) state = driver->pad();
         if (port == 0) {
             for (const Press& press : options.presses) {
                 const double now = console.seconds();
@@ -213,6 +221,9 @@ void run(const Options& options) {
                 SDL_SetWindowFullscreen(window.get(),
                                         !(SDL_GetWindowFlags(window.get()) & SDL_WINDOW_FULLSCREEN));
             }
+        }
+        if (driver) {
+            if (const std::string picture = driver->update(); !picture.empty()) save_picture(renderer, picture);
         }
         const double now = console.seconds();
         if (now - title_time >= 1) {

@@ -111,11 +111,12 @@ void Machine::replace(std::string_view name, Function function) {
     functions_[(symbol(name) - TEXT_START) >> 2] = function;
 }
 
-void Machine::restore(std::string_view name) {
+Function Machine::original(std::string_view name) const {
     const std::uint32_t address = symbol(name);
     for (unsigned i = 0; i < k_function_count; ++i) {
-        if (k_functions[i].address == address) replace(name, k_functions[i].function);
+        if (k_functions[i].address == address) return k_functions[i].function;
     }
+    throw std::runtime_error("not a function of the game: " + std::string(name));
 }
 
 Cpu Machine::make_cpu(std::uint32_t stack_top) {

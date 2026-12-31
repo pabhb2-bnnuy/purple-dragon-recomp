@@ -19,10 +19,12 @@ Yes, with a change of plan. [What we found](feasibility.md).
 - [x] The original game starts, with its threads, files and clock
 - [x] Its graphics, at the window's resolution
 - [x] Main menu
-- [ ] First level playable from start to end
-- [ ] Sound and music
+- [ ] First level playable from start to end. Every part of it loads and works when a script takes
+      Spyro there, but a person still has to play it through
+- [x] Sound and music
+- [x] Videos
 - [x] Controller and keyboard
-- [ ] Saved games
+- [x] Saved games
 
 ## Phase 3: Unlocked frame rate
 - [ ] Drive the game with the new clock
@@ -39,7 +41,7 @@ Yes, with a change of plan. [What we found](feasibility.md).
 - [ ] A tool that makes a pack from the player's own copy
 
 ## Phase 6: 1.0
-- [ ] The whole game finished from start to end, with the videos
+- [ ] The whole game finished from start to end
 - [ ] An installer that asks for the player's disc image
 
 ## Later
