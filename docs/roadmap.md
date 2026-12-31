@@ -43,15 +43,27 @@ Yes, with a change of plan. [What we found](feasibility.md).
 - [x] Any picture shape from 4:3 to 32:9, field of view, antialiasing
 - [x] A camera for the mouse, except when flying
 - [x] A button to skip cutscenes, also the prologue and the logos, which the original does not let you skip
+- [ ] How fast the camera turns, to taste, in PC Options: for the stick, and in finer steps for the mouse
 - [ ] Choose which key or button does each thing
 - [ ] Things that the original also leaves in the middle of a wide picture: the icon of the automatic
       saving, and the glare of the sun near the edges
 
-## Phase 5: Texture packs
+## Phase 5: Much faster
+Before the 4K textures, which will need the room. On our test PC, at 1920x1080 with the highest antialiasing,
+a fight in the first level runs at about 150 fps: it should hold 180, with time to spare.
+
+- [ ] Measure the heaviest places again, fights included: the processor, the graphics card, and the slowest
+      frames and not only the average
+- [ ] Take work away from the game's thread, starting with the functions that cost the most
+- [ ] Take work away from the graphics card, above all with antialiasing
+- [ ] No stutters: the slowest frames close to the usual ones
+- [ ] Check that everything still looks and plays the same
+
+## Phase 6: Texture packs
 - [ ] Load replacement textures up to 4K
 - [ ] A tool that makes a pack from the player's own copy
 
-## Phase 6: 1.0
+## Phase 7: 1.0
 - [ ] The whole game finished from start to end
 - [ ] An installer that asks for the player's disc image
 
