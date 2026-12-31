@@ -33,6 +33,8 @@ public:
     // Puts our function in place of one of the game's. This is how the port moves over to clean
     // code: arguments are in c->r[3]... and c->f[1]..., and the result goes in c->r[3].
     void replace(std::string_view name, Function function);
+    // Puts the game's own function back, to compare both.
+    void restore(std::string_view name);
 
     // A processor ready to run code, with its own stack.
     [[nodiscard]] Cpu make_cpu(std::uint32_t stack_top);

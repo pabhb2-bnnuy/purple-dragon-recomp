@@ -1,6 +1,8 @@
 // Runs functions of the original game, translated from the player's disc, and checks their results.
 // Only built when EMBER_DISC is set, because it needs the disc.
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -9,6 +11,7 @@
 #include "core/math.h"
 #include "formats/crc32.h"
 #include "runtime/console.h"
+#include "video/thp.h"
 
 using namespace ember;
 
@@ -116,6 +119,60 @@ void check_clock(Game& game) {
     CHECK(std::abs(original_step_ms(game, 5) - 4000.0 / 60) < 0.01);
 }
 
+// The menu's background, decoded by the game and by us.
+void check_video(Game& game) {
+    const DiscFile* file = game.console.disc().find("video/menu_60.thp");
+    CHECK(file != nullptr);
+    if (!file) return;
+    const auto video = game.console.disc().open(*file);
+    const auto number = [&](std::uint64_t at) {
+        const auto b = video->read(at, 4);
+        return static_cast<std::uint32_t>(b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]);
+    };
+    constexpr std::uint32_t kData = 0x80C00000, kWork = 0x80D00000;
+    constexpr std::array<std::uint32_t, 2> kPictures{0x80E00000, 0x80F00000};
+    game.machine.restore("THPVideoDecode");
+    game.call("THPInit");
+    std::array<double, 2> ms{};
+    int worst = 0, frames = 0;
+    std::uint64_t different = 0, total = 0;
+    std::uint64_t at = number(0x28);
+    for (std::uint32_t size = number(0x18); frames < 10; ++frames) {
+        const auto frame = game.machine.bytes(kData, size);
+        std::ranges::copy(video->read(at, size), frame.begin());
+        const ThpPicture picture = read_thp_size(frame.subspan(16));
+        const std::uint32_t pixels = picture.width * picture.height;
+        const auto time = [](auto&& work) {
+            const auto start = std::chrono::steady_clock::now();
+            work();
+            return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        };
+        const std::uint32_t to = kPictures[0];
+        ms[0] += time([&] {
+            CHECK(game.call("THPVideoDecode", {kData + 16, to, to + pixels, to + pixels * 5 / 4, kWork}) == 0);
+        });
+        const auto out = game.machine.bytes(kPictures[1], pixels * 3 / 2);
+        ms[1] += time([&] {
+            decode_thp(frame.subspan(16), out.first(pixels), out.subspan(pixels, pixels / 4),
+                       out.subspan(pixels * 5 / 4), ThpMistake::kKeep);
+        });
+        const auto theirs = game.machine.bytes(kPictures[0], pixels * 3 / 2);
+        for (std::size_t i = 0; i < out.size(); ++i) {
+            const int difference = std::abs(int{out[i]} - int{theirs[i]});
+            worst = std::max(worst, difference);
+            different += difference != 0;
+        }
+        total += out.size();
+        at += size;
+        size = number(at - size);
+    }
+    std::printf("        video: the original takes %.2f ms a picture, ours %.2f; %.3f%% of the values "
+                "differ, by %d at most\n",
+                ms[0] / frames, ms[1] / frames,
+                100.0 * static_cast<double>(different) / static_cast<double>(total), worst);
+    CHECK(worst <= 1);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -124,6 +181,7 @@ int main(int argc, char** argv) {
     check_strings(game);
     check_crc(game);
     check_matrices(game);
+    check_video(game);
     check_clock(game);
     return check::finish();
 }

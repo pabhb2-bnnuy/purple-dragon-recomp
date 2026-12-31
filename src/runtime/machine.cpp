@@ -111,6 +111,13 @@ void Machine::replace(std::string_view name, Function function) {
     functions_[(symbol(name) - TEXT_START) >> 2] = function;
 }
 
+void Machine::restore(std::string_view name) {
+    const std::uint32_t address = symbol(name);
+    for (unsigned i = 0; i < k_function_count; ++i) {
+        if (k_functions[i].address == address) replace(name, k_functions[i].function);
+    }
+}
+
 Cpu Machine::make_cpu(std::uint32_t stack_top) {
     Cpu cpu{};
     cpu.memory = memory_.data();

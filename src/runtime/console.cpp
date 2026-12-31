@@ -72,6 +72,7 @@ Console::Console(const std::filesystem::path& disc_image)
     mixer_ = std::make_unique<Mixer>(std::span(machine_->memory(), MEMORY_SIZE), sound_memory);
     install_cards(*this);
     install_pads(*this);
+    install_replacements(*this);
 
     threads_->interrupts = [this] { check_interrupts(); };
     machine_->waiting = [this] { threads_->check(); };

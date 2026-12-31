@@ -115,6 +115,8 @@ void install_graphics(Console& console);
 void install_sound(Console& console);
 void install_cards(Console& console);
 void install_pads(Console& console);
+// Functions of the game that we have written again, faster or better.
+void install_replacements(Console& console);
 
 inline void nothing(Cpu*) {}
 inline void return_zero(Cpu* c) { c->r[3] = 0; }
