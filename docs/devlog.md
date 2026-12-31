@@ -200,3 +200,18 @@ with a limit; that `--original` still draws exactly the same pictures.
 larger field of view. The page is translated, but the USA version of the game always starts in English.
 
 **Next:** texture packs up to 4K.
+
+## 31 December 2026: skipping cutscenes
+
+**Asked for:** a button to skip them, on the controller and on the keyboard.
+
+**What worked:** looking first at what the game has. It can already skip the cutscenes of the levels, with L
+and after three seconds, but nothing on the screen says so. Our button uses that same way, without the
+wait. The prologue and the logos could not be skipped, so for those we send the event that they send when
+they end.
+
+**Checked by script:** the logos, the prologue, and five cutscenes and one video of the first level, some as
+soon as they start and some one after another. Two of them were also left to end by themselves, and the hero
+was in the same place afterwards. `Esc` was pressed in the real window.
+
+**Not checked:** the button of a real controller, and the cutscenes of the later levels.

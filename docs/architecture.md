@@ -52,6 +52,7 @@ The rest is for the options:
   choices from `src/app/options_page.cpp`. **To add an option**, put it in `Settings` and in that list.
 - `Picture` makes the game draw for any shape of picture, and widens the view.
 - `MouseCamera` turns the camera as far as the mouse has moved.
+- `CutsceneSkip` skips a cutscene as the game itself does, so that whatever comes after it still happens.
 
 ## `src/formats`
 Everything reads through `ByteSource`, a block of bytes with random access. Sources stack:

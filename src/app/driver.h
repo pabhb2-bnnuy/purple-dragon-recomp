@@ -35,6 +35,9 @@ namespace ember {
 //   near <distance> [name]            lists what there is around
 //   count <seconds> <text|text...>    how many times those functions are called, and from where
 //   mouse <right> <down>              moves the mouse
+//   skip                              skips the cutscene, as its button does
+//   script <text>                     gives an order to the game's own console, as its levels do:
+//                                     `send CutsceneBegin 476` starts the cutscene with that number
 //   rate <fps>                        changes the limit of frames per second
 //   shot <file.bmp>
 //   quit
@@ -48,6 +51,7 @@ public:
 
     std::function<void(std::uint32_t frames_per_second)> set_limit;
     std::function<void(float right, float down)> move_mouse;
+    std::function<void()> skip_cutscene;
 
 private:
     using Vector = Place;
@@ -60,6 +64,7 @@ private:
     void start(const std::string& line);
     bool obey();
     void place(const Vector& to);
+    void run_script(const std::string& text);
     void look_for_way();
     bool follow_way();
     void map(float size, float above, const std::string& path) const;

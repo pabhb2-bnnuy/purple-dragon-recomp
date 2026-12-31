@@ -20,6 +20,7 @@
 #include "app/settings_file.h"
 #include "app/speaker.h"
 #include "core/precise_sleep.h"
+#include "game/cutscene_skip.h"
 #include "game/main_loop.h"
 #include "game/menu_files.h"
 #include "game/mouse_camera.h"
@@ -217,6 +218,7 @@ struct Port {
     MenuFiles menus;
     Picture picture;
     MouseCamera camera;
+    CutsceneSkip skip;
     PcMenu options;
 
     Port(Console& console, const OptionsPage& page)
@@ -224,6 +226,7 @@ struct Port {
           menus(console.machine()),
           picture(console.machine(), menus),
           camera(console.machine()),
+          skip(console.machine()),
           options(console.machine(), menus,
                   [&page](std::string_view language) { return make_options_page(page, language); }) {}
 };
@@ -345,7 +348,12 @@ void run(const Options& options) {
         SDL_SetWindowRelativeMouseMode(window.get(), wanted);
         input.use_mouse(wanted);
     };
-    if (driver) driver->move_mouse = move_mouse;
+    if (driver) {
+        driver->move_mouse = move_mouse;
+        driver->skip_cutscene = [&] {
+            if (port) port->skip.ask();
+        };
+    }
     const auto handle_events = [&] {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
@@ -364,6 +372,7 @@ void run(const Options& options) {
                 display.hurry();
             }
         }
+        if (input.asked_to_skip() && port) port->skip.ask();
         input.look_for_lost_pads();
     };
     const auto follow_settings = [&] {

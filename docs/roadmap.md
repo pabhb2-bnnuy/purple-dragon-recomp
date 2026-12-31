@@ -42,6 +42,7 @@ Yes, with a change of plan. [What we found](feasibility.md).
 - [x] Resolution, fullscreen and borderless, VSync, frame limit
 - [x] Any picture shape from 4:3 to 32:9, field of view, antialiasing
 - [x] A camera for the mouse, except when flying
+- [x] A button to skip cutscenes, also the prologue and the logos, which the original does not let you skip
 - [ ] Choose which key or button does each thing
 - [ ] Things that the original also leaves in the middle of a wide picture: the icon of the automatic
       saving, and the glare of the sun near the edges

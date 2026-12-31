@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "runtime/console.h"
@@ -19,6 +20,9 @@ public:
     // to read them does not, and SDL waits for it forever: this notices, and reads it another way.
     void look_for_lost_pads();
     [[nodiscard]] PadState read(int port) const;
+    // Whether the player has pressed the button to skip cutscenes since the last time that this was
+    // called. The console had no such button.
+    [[nodiscard]] bool asked_to_skip() { return std::exchange(asked_to_skip_, false); }
     // Whether the buttons of the mouse are for the game.
     void use_mouse(bool use) { uses_mouse_ = use; }
 
@@ -28,7 +32,7 @@ private:
     std::vector<SDL_Gamepad*> pads_;
     Uint64 next_look_ = 0;
     int times_lost_ = 0;
-    bool other_way_ = false, uses_mouse_ = false;
+    bool other_way_ = false, uses_mouse_ = false, asked_to_skip_ = false;
 };
 
 }  // namespace ember

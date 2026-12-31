@@ -73,11 +73,6 @@ std::string Driver::update() {
         return word;
     }
     if (word == "quit") console_.stop();
-    if (word == "mouse" && move_mouse) {
-        float right = 0, down = 0;
-        words >> right >> down;
-        move_mouse(right, down);
-    }
     start(line);
     return {};
 }
@@ -102,6 +97,8 @@ void Driver::start(const std::string& line) {
             for (const Name& button : kButtons) {
                 if (word == button.name) held_.buttons |= static_cast<std::uint16_t>(button.button);
             }
+            if (word == "l") held_.left = 255;
+            if (word == "r") held_.right = 255;
             if (word == "forward") held_.stick_y = 100;
             if (word == "back") held_.stick_y = -100;
             if (word == "east") held_.stick_x = 100;
@@ -154,6 +151,16 @@ void Driver::start(const std::string& line) {
         std::uint32_t limit = 0;
         words >> limit;
         if (set_limit) set_limit(limit);
+    } else if (order_ == "mouse") {
+        float right = 0, down = 0;
+        words >> right >> down;
+        if (move_mouse) move_mouse(right, down);
+    } else if (order_ == "skip") {
+        if (skip_cutscene) skip_cutscene();
+    } else if (order_ == "script") {
+        std::string text;
+        std::getline(words >> std::ws, text);
+        run_script(text);
     } else if (order_ == "trace") {
         trace_ = !trace_;
     } else if (order_ == "ray") {
@@ -180,7 +187,7 @@ void Driver::start(const std::string& line) {
             std::printf("  %-32s %8.0f %7.0f %8.0f  at %.0f\n", p.name.c_str(), p.at.x, p.at.y, p.at.z,
                         distance(p.at.x - here.x, p.at.z - here.z));
         }
-    } else {
+    } else if (order_ != "quit") {
         std::printf("  unknown order\n");
     }
     started_ = checked_ = console_.seconds();
@@ -241,6 +248,16 @@ void Driver::place(const Vector& to) {
     storef(&cpu, at, to.x), storef(&cpu, at + 4, to.y), storef(&cpu, at + 8, to.z);
     cpu.f[1][0] = cpu.f[1][1] = 0;  // where he looks
     Machine::call(cpu, console_.machine().symbol("Teleport__5SpyroFRC9MKVector3fibb"), {spyro, at, 30, 0, 0});
+}
+
+void Driver::run_script(const std::string& text) {
+    Cpu cpu = console_.interrupt_cpu();
+    cpu.r[1] = (cpu.r[1] - static_cast<std::uint32_t>(text.size()) - 32) & ~15u;
+    const std::uint32_t at = cpu.r[1] + 16;
+    for (std::uint32_t i = 0; i <= text.size(); ++i) {
+        store8(&cpu, at + i, static_cast<unsigned char>(text.c_str()[i]));
+    }
+    Machine::call(cpu, console_.machine().symbol("Console_Execute__FPCc"), {at});
 }
 
 std::optional<Place> Driver::ray(const Place& from, const Place& to, float radius) const {

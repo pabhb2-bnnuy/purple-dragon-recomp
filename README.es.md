@@ -59,6 +59,7 @@ compartas.
 | L, R, Z | `Q`, `E`, `Mayús` | Gatillos (o LB), RB |
 | Start | `Intro` | Menú |
 | Cruceta | `1` izquierda, `2` derecha, `3` abajo, `4` arriba | Cruceta |
+| Saltar una cinemática | `Esc` | Vista (el que está a la izquierda de Menú) |
 
 Puedes conectar un mando en cualquier momento y usarlo a la vez que el teclado. `F11` o `Alt+Intro`
 cambian entre ventana y pantalla completa.

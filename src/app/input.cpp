@@ -50,6 +50,10 @@ constexpr std::array kButtons{
     PadButton{SDL_GAMEPAD_BUTTON_DPAD_UP, Up},
 };
 
+// For cutscenes. On the controller it is View on Xbox, Create or Share on PlayStation.
+constexpr SDL_Scancode kSkipKey = SDL_SCANCODE_ESCAPE;
+constexpr SDL_GamepadButton kSkipButton = SDL_GAMEPAD_BUTTON_BACK;
+
 // The console's sticks do not reach 127.
 constexpr float kStickReach = 100;
 constexpr float kDeadZone = 0.2f;
@@ -129,6 +133,10 @@ void Input::handle(const SDL_Event& event) {
             SDL_CloseGamepad(pad);
             return true;
         });
+    } else if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+        if (event.gbutton.button == kSkipButton) asked_to_skip_ = true;
+    } else if (event.type == SDL_EVENT_KEY_DOWN) {
+        if (event.key.scancode == kSkipKey && !event.key.repeat) asked_to_skip_ = true;
     }
 }
 
