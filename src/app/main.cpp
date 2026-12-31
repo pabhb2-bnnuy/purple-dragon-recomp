@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <string_view>
 
 #include "app/driver.h"
@@ -202,7 +203,11 @@ void run(const Options& options) {
     GxCommands commands(memory, renderer);
     GxThread drawing(commands);
     console.machine().graphics_queue = [&](std::span<const std::uint8_t> stream) { drawing.send(stream); };
-    console.graphics.finish = [&] { drawing.finish(); };
+    // One picture at a time: with more, what the player does would take longer to be seen.
+    console.graphics.finish = [&] {
+        drawing.finish();
+        renderer.finish();
+    };
 
     Input input;
     console.speed = options.speed;
@@ -242,7 +247,7 @@ void run(const Options& options) {
     std::uint64_t title_frames = 0;
     int shot = 0;
     FrameTimes times;
-    console.on_retrace = [&] {
+    const auto handle_events = [&] {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             input.handle(event);
@@ -255,6 +260,21 @@ void run(const Options& options) {
             }
         }
         input.look_for_lost_pads();
+    };
+    // Often enough for what the player does to be seen in the very next frame.
+    if (loop) {
+        loop->on_frame = [&] {
+            handle_events();
+            if (options.times) times.add_frame(console, renderer, drawing);
+        };
+    }
+    std::uint64_t frames = 0;  // drawn when we last looked
+    // 60 times a second, also while loading.
+    console.on_retrace = [&] {
+        handle_events();
+        if (options.times && !loop && std::exchange(frames, renderer.frames()) != renderer.frames()) {
+            times.add_frame(console, renderer, drawing);
+        }
         if (driver) {
             if (const std::string picture = driver->update(); !picture.empty()) {
                 drawing.finish();
@@ -262,7 +282,6 @@ void run(const Options& options) {
             }
         }
         const double now = console.seconds();
-        if (options.times) times.update(console, renderer, drawing);
         if (now - title_time >= 1) {
             const std::string title =
                 "Emberwing - " +

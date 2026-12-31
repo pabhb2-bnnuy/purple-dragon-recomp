@@ -21,6 +21,9 @@ public:
     void draw(const GxState& state, const GxDraw& draw) override;
     void copy(const GxState& state) override;
 
+    // Waits until the last picture is on its way to the screen.
+    void finish();
+
     // False if the display cannot do it.
     bool set_vsync(bool enabled);
 
