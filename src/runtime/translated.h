@@ -123,6 +123,12 @@ INLINE double each_frame_keep(double factor) {
 INLINE double each_frame_blend(double share) {
     return share >= 1 ? 1 : (float)(1 - pow(1 - share, g_frame_length));
 }
+INLINE double each_frame_ahead(double time) {
+    return g_frame_length >= 1 ? time : (float)(time / g_frame_length);
+}
+INLINE double each_frame_halfway(double time) {
+    return (float)(time * 0.5 / each_frame_blend(0.5));
+}
 /* The original noticed that a wait was over in the first frame after it. */
 INLINE double each_frame_wait(double seconds) {
     double frames = ceil(seconds * 30 - 0.001);

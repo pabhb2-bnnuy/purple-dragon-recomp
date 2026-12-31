@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "game/spyro_speed.h"
 #include "game/trails.h"
 
 namespace ember {
@@ -30,6 +31,7 @@ MainLoop::MainLoop(Console& console) : console_(console) {
     m.replace("System_Update_Normal__Fv", update);
     m.replace("GPDoneRender__Fv", finish_frame);
     install_trails(m);
+    install_spyro_speed(m);
     g_loop = this;
 }
 

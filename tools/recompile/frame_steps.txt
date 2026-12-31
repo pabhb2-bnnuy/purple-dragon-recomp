@@ -16,6 +16,9 @@
 #   wait    a time to wait, which used to last a whole number of frames
 #   whole   a number of things to make, which loses what it has after the point
 #   least   something that divides, which would be 0
+#   ahead   a time to look ahead, for something that then goes part of the way there in each frame.
+#           Two short steps, one after the other, would be almost none
+#   halfway the same, if what it goes is half of the way
 #   video   like step, but in screens that play videos, which ran at 60
 
 # Screens
@@ -35,6 +38,11 @@ Update__17KDCameraDeltaDragFRC9MKVector3+0xa0    speed   # it is left behind whe
 CameraEffectsUpdate__8KDCameraFv+0x54            keep    # shakes
 CameraEffectsUpdate__8KDCameraFv+0x108           keep
 CameraEffectsUpdate__8KDCameraFv+0x4cc           keep
+
+# Spyro turns in two steps: he chooses a direction between his own and the stick's, and then goes
+# towards it. In the air that is half of the way in each frame (see src/game/spyro_speed.h).
+CalcYawTurnDir__5SpyroFf+0x74                    ahead
+CalcVelTurnDir__5SpyroFf+0xac                    halfway
 
 # Characters
 MKRumble_Update__Fv+0x1a4                        step    # length of a rumble

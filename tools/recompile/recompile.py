@@ -23,7 +23,7 @@ from program import Program, signed
 from registers import BIT, FLAGS, OWN, SHARED, STACK, Function, Passing, names, reads
 
 FRAME_KINDS = {"step", "keep", "blend", "noise", "speed", "part", "count", "video", "wait",
-               "whole", "least"}
+               "whole", "least", "ahead", "halfway"}
 
 
 def read_frame_steps(path, program):
