@@ -8,8 +8,8 @@
 #include <cstring>
 #include <map>
 #include <stdexcept>
+#include <string>
 #include <tuple>
-#include <unordered_map>
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -113,7 +113,7 @@ struct PipelineKey {
 // Something to do for a frame. They are collected first, so that all the vertices can be sent to
 // the graphics card at once, and then done in order.
 struct Item {
-    enum Kind { Draw, Copy, Fill } kind = Draw;
+    enum Kind { Draw, Copy, Fill, Join } kind = Draw;
     // Draw
     SDL_GPUGraphicsPipeline* pipeline = nullptr;
     bool logic = false;
@@ -127,6 +127,12 @@ struct Item {
     std::uint32_t channels = 0;
     Float4 colour{};
     float depth = 1;
+    // Join
+    struct Part {
+        SDL_GPUTexture* texture = nullptr;
+        SDL_GPUViewport place{};
+    };
+    std::vector<Part> parts;
 };
 
 // The alpha that the colour stages give, if it is the same everywhere: the shader's sums, done with
@@ -212,8 +218,12 @@ struct GxRenderer::Impl {
         std::uint64_t hash = 0;  // of the memory it would be in
         std::size_t size = 0;
         std::uint64_t checked = 0;
+        std::uint32_t columns = 0, rows = 0;  // what the game believes its size is
+        // Together with the copies that come after it in memory, for when the game reads them as one.
+        SDL_GPUTexture* whole = nullptr;
+        Uint32 whole_width = 0, whole_height = 0;
     };
-    std::unordered_map<std::uint32_t, CopiedTexture> copies;
+    std::map<std::uint32_t, CopiedTexture> copies;  // by address
     std::uint64_t moment = 1;  // grows when the game says that textures may have changed
 
     // No longer needed, but the items of this frame may still use them.
@@ -245,12 +255,16 @@ struct GxRenderer::Impl {
     std::size_t vertex_room = 0, index_room = 0, staging_room = 0;
     std::uint64_t frames = 0;
     Stats current, last;
+    double send_time = 0, wait_time = 0;
 
     ~Impl() {
         if (!device) return;
         SDL_WaitForGPUIdle(device);
         for (auto& [key, cached] : textures) SDL_ReleaseGPUTexture(device, cached.texture);
-        for (auto& [address, copied] : copies) SDL_ReleaseGPUTexture(device, copied.texture);
+        for (auto& [address, copied] : copies) {
+            SDL_ReleaseGPUTexture(device, copied.texture);
+            SDL_ReleaseGPUTexture(device, copied.whole);
+        }
         for (SDL_GPUTexture* t : discarded) SDL_ReleaseGPUTexture(device, t);
         for (auto* targets : {&spare_targets, &used_targets}) {
             for (auto& [size, target] : *targets) SDL_ReleaseGPUTexture(device, target.texture);
@@ -501,6 +515,55 @@ struct GxRenderer::Impl {
         bool opaque = false;
     };
 
+    // A texture to copy to, of a size.
+    SDL_GPUTexture* take_target(Uint32 w, Uint32 h) {
+        if (const auto spare = spare_targets.find({w, h}); spare != spare_targets.end()) {
+            SDL_GPUTexture* texture = spare->second.texture;
+            spare_targets.erase(spare);
+            return texture;
+        }
+        return create_texture(kColourFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
+                              w, h);
+    }
+
+    void forget_whole(CopiedTexture& copied) {
+        if (!copied.whole) return;
+        used_targets.insert({{copied.whole_width, copied.whole_height}, {copied.whole, frames}});
+        copied.whole = nullptr;
+    }
+
+    // The game makes some pictures out of several copies, one right after the other in memory, and
+    // then reads all as a single one. Returns nothing if that is not the case.
+    SDL_GPUTexture* join_copies(std::uint32_t address, PixelFormat format, std::uint32_t w, std::uint32_t h) {
+        CopiedTexture& first = copies[address];
+        if (first.columns != w || first.rows >= h) return nullptr;
+        if (first.whole) return first.whole;
+        std::vector<const CopiedTexture*> parts;
+        std::uint32_t rows = 0;
+        while (rows < h) {
+            const auto next = copies.find(address + static_cast<std::uint32_t>(pixels_size(format, w, rows)));
+            if (next == copies.end() || next->second.columns != w || next->second.rows == 0) return nullptr;
+            parts.push_back(&next->second);
+            rows += next->second.rows;
+        }
+        const float row = static_cast<float>(first.height) / static_cast<float>(first.rows);
+        first.whole_width = first.width;
+        first.whole_height = static_cast<Uint32>(std::lround(row * static_cast<float>(h)));
+        first.whole = take_target(first.whole_width, first.whole_height);
+        Item item;
+        item.kind = Item::Join;
+        item.target = first.whole;
+        rows = 0;
+        for (const CopiedTexture* part : parts) {
+            const float top = std::round(row * static_cast<float>(rows));
+            rows += part->rows;
+            const float bottom = std::round(row * static_cast<float>(rows));
+            item.parts.push_back({part->texture, {0, top, static_cast<float>(first.width), bottom - top, 0, 1}});
+        }
+        items.push_back(std::move(item));
+        return first.whole;
+    }
+
     Bound texture_for(const GxState& state, std::uint32_t map) {
         const std::uint32_t reg = map < 4 ? map : 0x20 + map - 4;
         const std::uint32_t size = state.bp[0x88 + reg], mode = state.bp[0x80 + reg];
@@ -515,12 +578,16 @@ struct GxRenderer::Impl {
                 // If the game has written something else there since, the copy is gone.
                 copied.checked = moment;
                 if (hash_bytes(from.first(std::min(copied.size, from.size()))) != copied.hash) {
+                    forget_whole(copied);
                     used_targets.insert({{copied.width, copied.height}, {copied.texture, frames}});
                     copies.erase(it);
                 }
             }
         }
-        if (const auto it = copies.find(address); it != copies.end()) return {it->second.texture, w, h};
+        if (const auto it = copies.find(address); it != copies.end()) {
+            SDL_GPUTexture* whole = join_copies(address, format, w, h);
+            return {whole ? whole : it->second.texture, w, h};
+        }
 
         std::size_t bytes = 0;
         try {
@@ -762,7 +829,9 @@ struct GxRenderer::Impl {
         const auto first_index = static_cast<Uint32>(indices.size());
         const auto count = static_cast<Uint32>(draw.indices.size());
         vertices.insert(vertices.end(), draw.vertices.begin(), draw.vertices.end());
-        for (const std::uint32_t index : draw.indices) indices.push_back(first_vertex + index);
+        indices.resize(indices.size() + count);
+        std::ranges::transform(draw.indices, indices.begin() + first_index,
+                               [&](std::uint32_t index) { return first_vertex + index; });
         current.triangles += draw.indices.size() / 3;
         if (same && joinable && prepared.items.size() == 1) {
             items.back().index_count += count;
@@ -798,10 +867,10 @@ struct GxRenderer::Impl {
 
     void copy_picture(SDL_GPUCommandBuffer* commands, SDL_GPUGraphicsPipeline* pipeline,
                       SDL_GPUTexture* from, const Float4& part, SDL_GPUTexture* to,
-                      std::uint32_t channels, const SDL_GPUViewport* place) {
+                      std::uint32_t channels, const SDL_GPUViewport* place, bool clear = true) {
         SDL_GPUColorTargetInfo target{};
         target.texture = to;
-        target.load_op = SDL_GPU_LOADOP_CLEAR;
+        target.load_op = clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
         target.clear_color = {0, 0, 0, 1};
         target.store_op = SDL_GPU_STOREOP_STORE;
         SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(commands, &target, 1, nullptr);
@@ -885,6 +954,15 @@ struct GxRenderer::Impl {
             pass = nullptr;
         };
         for (const Item& item : items) {
+            if (item.kind == Item::Join) {
+                end();
+                for (const Item::Part& part : item.parts) {
+                    copy_picture(commands, copy_pipeline, part.texture, {0, 0, 1, 1}, item.target, 0, &part.place,
+                                 &part == item.parts.data());
+                }
+                bound_matrices = bound_transform = bound_pixels = kNone;
+                continue;
+            }
             if (item.kind == Item::Copy) {
                 end();
                 const Float4 part{item.area[0] / kCanvasWidth, item.area[1] / kCanvasHeight,
@@ -958,6 +1036,29 @@ struct GxRenderer::Impl {
         pixels.clear();
     }
 
+    static std::size_t copy_size(std::uint32_t format, std::uint32_t columns, std::uint32_t rows) {
+        const bool two_bytes = (format >= 3 && format <= 5) || format >= 11;
+        const PixelFormat same = format == 6 ? PixelFormat::Rgba8 : two_bytes ? PixelFormat::Rgb565 : PixelFormat::I8;
+        return pixels_size(same, columns, rows);
+    }
+
+    // A new copy replaces what there was in its place, except for the one with the same address,
+    // whose texture can be used again.
+    void forget_overwritten(std::uint32_t address, std::uint32_t format, std::uint32_t columns, std::uint32_t rows) {
+        const std::size_t end = address + copy_size(format, columns, rows);
+        for (auto it = copies.begin(); it != copies.end() && it->first < end;) {
+            CopiedTexture& old = it->second;
+            if (it->first <= address) {
+                forget_whole(old);  // may reach here
+                ++it;
+            } else {
+                forget_whole(old);
+                used_targets.insert({{old.width, old.height}, {old.texture, frames}});
+                it = copies.erase(it);
+            }
+        }
+    }
+
     void add_copy(const GxState& state) {
         forget_settings();
         const std::uint32_t corner = state.bp[0x49], size = state.bp[0x4A], how = state.bp[0x52];
@@ -970,13 +1071,7 @@ struct GxRenderer::Impl {
         const auto prepare = [&](SDL_GPUTexture*& texture, Uint32& old_w, Uint32& old_h) {
             if (texture && old_w == w && old_h == h) return;
             if (texture) used_targets.insert({{old_w, old_h}, {texture, frames}});
-            if (const auto spare = spare_targets.find({w, h}); spare != spare_targets.end()) {
-                texture = spare->second.texture;
-                spare_targets.erase(spare);
-            } else {
-                texture = create_texture(
-                    kColourFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h);
-            }
+            texture = take_target(w, h);
             old_w = w;
             old_h = h;
         };
@@ -989,9 +1084,13 @@ struct GxRenderer::Impl {
         } else {
             const std::uint32_t address = (state.bp[0x4B] << 5) & 0x3FFFFFFF;
             const std::uint32_t format = bits(how, 4, 3) | bits(how, 3, 1) << 3;
+            const std::uint32_t half = bits(how, 9, 1);
+            const std::uint32_t columns = (bits(size, 0, 10) + 1) >> half, rows = (bits(size, 10, 10) + 1) >> half;
+            forget_overwritten(address, format, columns, rows);
             CopiedTexture& copied = copies[address];
             prepare(copied.texture, copied.width, copied.height);
-            const std::uint32_t half = bits(how, 9, 1);
+            copied.columns = columns;
+            copied.rows = rows;
             const auto from = memory(address);
             // What is in memory now, to notice when the game puts something else there.
             copied.size = std::min<std::size_t>(
@@ -1030,11 +1129,14 @@ struct GxRenderer::Impl {
     void show() {
         SDL_GPUCommandBuffer* commands =
             check(SDL_AcquireGPUCommandBuffer(device), "The graphics card is not responding");
+        const std::uint64_t start = SDL_GetTicksNS();
         play_items(commands);
+        const std::uint64_t sent = SDL_GetTicksNS();
         SDL_GPUTexture* screen = nullptr;
         Uint32 w = 0, h = 0;
         check(SDL_WaitAndAcquireGPUSwapchainTexture(commands, window, &screen, &w, &h),
               "Could not draw in the window");
+        const std::uint64_t acquired = SDL_GetTicksNS();
         if (screen) {
             // As big as fits, with black at the sides.
             const float fit = std::min(static_cast<float>(w) / kPictureShape, static_cast<float>(h));
@@ -1044,6 +1146,8 @@ struct GxRenderer::Impl {
             copy_picture(commands, show_pipeline, shown, {0, 0, 1, 1}, screen, 1, &place);
         }
         check(SDL_SubmitGPUCommandBuffer(commands), "The graphics card is not responding");
+        wait_time += static_cast<double>(acquired - sent) / 1e9;
+        send_time += static_cast<double>(SDL_GetTicksNS() - acquired + sent - start) / 1e9;
         for (SDL_GPUTexture* texture : discarded) SDL_ReleaseGPUTexture(device, texture);
         discarded.clear();
         std::erase_if(spare_targets, [this](auto& entry) {
@@ -1106,6 +1210,8 @@ void GxRenderer::draw(const GxState& state, const GxDraw& draw) { impl_->add_dra
 void GxRenderer::copy(const GxState& state) { impl_->add_copy(state); }
 std::uint64_t GxRenderer::frames() const { return impl_->frames; }
 GxRenderer::Stats GxRenderer::stats() const { return impl_->last; }
+double GxRenderer::send_time() const { return impl_->send_time; }
+double GxRenderer::wait_time() const { return impl_->wait_time; }
 
 bool GxRenderer::set_vsync(bool enabled) {
     SDL_GPUPresentMode mode = SDL_GPU_PRESENTMODE_VSYNC;

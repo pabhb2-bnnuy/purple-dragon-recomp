@@ -31,6 +31,9 @@ public:
         std::size_t shapes = 0, draws = 0, triangles = 0, textures = 0, copies = 0;
     };
     [[nodiscard]] Stats stats() const;
+    // Seconds on the wall sending pictures to the graphics card, and waiting for it, since the start.
+    [[nodiscard]] double send_time() const;
+    [[nodiscard]] double wait_time() const;
     // Reads back the last finished picture.
     [[nodiscard]] Image read_picture();
 
