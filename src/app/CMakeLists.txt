@@ -1,4 +1,4 @@
-add_executable(emberwing main.cpp driver.cpp input.cpp speaker.cpp)
+add_executable(emberwing main.cpp driver.cpp input.cpp path.cpp speaker.cpp)
 target_link_libraries(emberwing PRIVATE ember_graphics ember_runtime ember_warnings)
 target_sources(emberwing PRIVATE ${PROJECT_SOURCE_DIR}/cmake/utf8.manifest)
 target_compile_options(emberwing PRIVATE /EHc-)

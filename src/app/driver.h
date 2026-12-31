@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "app/path.h"
 #include "runtime/console.h"
 
 namespace ember {
@@ -18,7 +19,13 @@ namespace ember {
 //   wait <seconds>
 //   hold <seconds> <button>...        a b x y z l r start up down left right, and for the sticks
 //                                     forward back west east, look-up look-down look-left look-right
-//   go <x> <z> [seconds]              walks to a place, and jumps if something is in the way
+//   travel <x> <y> <z> [seconds]      looks for a way to a place, and follows it
+//   go <x> <z> [seconds]              walks straight to a place, and jumps if it cannot go on
+//   ray <x> <y> <z> <x> <y> <z>       what there is between two places
+//   map <size> <above> <file>         the height of the ground around the hero, as text
+//   show <name> <range> <hex> <hex>   the memory of the objects with that in their name: from, count
+//   peek <hex> <hex>                  the memory at an address: address, count
+//   trace                             says where the hero is while he travels, or stops saying it
 //   fight <name> [seconds]            attacks whatever is nearest with that in its name
 //   place <x> <y> <z>                 takes the hero there at once, as the game does itself
 //   look <name> [seconds]             turns the camera to whatever is nearest with that in its name
@@ -34,9 +41,7 @@ public:
     [[nodiscard]] PadState pad() const { return pad_; }
 
 private:
-    struct Vector {
-        float x = 0, y = 0, z = 0;
-    };
+    using Vector = Place;
     struct Prop {
         std::string name;
         std::uint32_t address = 0;
@@ -46,6 +51,10 @@ private:
     void start(const std::string& line);
     bool obey();
     void place(const Vector& to);
+    void look_for_way();
+    bool follow_way();
+    void map(float size, float above, const std::string& path) const;
+    [[nodiscard]] std::optional<Place> ray(const Place& from, const Place& to, float radius) const;
     void walk(const Vector& to);
     void report();
     [[nodiscard]] std::string next_order();
@@ -68,6 +77,12 @@ private:
     int stuck_ = 0;
     Vector to_, last_;
     PadState held_;
+
+    std::vector<PathStep> way_;
+    std::size_t next_ = 0;
+    double jumped_ = 0;
+    int still_ = 0;
+    bool trace_ = false, twice_ = false;
 };
 
 }  // namespace ember

@@ -112,6 +112,46 @@ void Driver::start(const std::string& line) {
     } else if (order_ == "fight" || order_ == "look") {
         seconds = 20;
         words >> name_ >> seconds;
+    } else if (order_ == "travel") {
+        seconds = 40;
+        words >> to_.x >> to_.y >> to_.z >> seconds;
+        jumped_ = 0;
+        look_for_way();
+    } else if (order_ == "show") {
+        std::uint32_t from = 0, count = 0;
+        float range = 0;
+        words >> name_ >> range >> std::hex >> from >> count;
+        const Vector here = hero();
+        for (const Prop& p : props()) {
+            if (!contains(p.name, name_) || distance(p.at.x - here.x, p.at.z - here.z) > range) continue;
+            std::printf("  %s %08X %.0f %.0f %.0f:", p.name.c_str(), p.address, p.at.x, p.at.y, p.at.z);
+            for (std::uint32_t i = 0; i < count; ++i) {
+                const std::uint32_t at = p.address + from + 4 * i;
+                std::printf(" +%X %X(%g)", from + 4 * i, load32(&cpu_, at), loadf(&cpu_, at));
+            }
+            std::printf("\n");
+        }
+    } else if (order_ == "map") {
+        float size = 0, above = 0;
+        std::string path;
+        words >> size >> above >> path;
+        map(size, above, path);
+    } else if (order_ == "peek") {
+        std::uint32_t at = 0, count = 0;
+        for (words >> std::hex >> at >> count; count > 0; --count, at += 4) {
+            std::printf(" %08X(%g)", load32(&cpu_, at), loadf(&cpu_, at));
+        }
+        std::printf("\n");
+    } else if (order_ == "trace") {
+        trace_ = !trace_;
+    } else if (order_ == "ray") {
+        Place a, b;
+        words >> a.x >> a.y >> a.z >> b.x >> b.y >> b.z;
+        if (const auto hit = ray(a, b, 0)) {
+            std::printf("  touches %.0f %.0f %.0f\n", hit->x, hit->y, hit->z);
+        } else {
+            std::printf("  nothing\n");
+        }
     } else if (order_ == "place") {
         words >> to_.x >> to_.y >> to_.z;
         place(to_);
@@ -147,6 +187,8 @@ bool Driver::obey() {
         const Vector here = hero();
         if (distance(to_.x - here.x, to_.z - here.z) < kClose) return true;
         walk(to_);
+    } else if (order_ == "travel") {
+        return follow_way();
     } else if (order_ == "fight" || order_ == "look") {
         const Vector here = hero();
         const Prop target = find(name_);
@@ -166,14 +208,16 @@ bool Driver::obey() {
 }
 
 std::pair<float, float> Driver::direction(const Vector& to) const {
-    const Vector here = hero(), eye = find("GameCamera").at;
-    // The camera always looks more or less at the hero.
-    float ahead_x = here.x - eye.x, ahead_z = here.z - eye.z;
-    const float length = std::max(distance(ahead_x, ahead_z), 1.0f);
-    ahead_x /= length, ahead_z /= length;
+    Cpu cpu = console_.interrupt_cpu();
+    const std::uint32_t camera = Machine::call(cpu, console_.machine().symbol("MKView_GetCameraMatrix__Fv"));
+    const Vector here = hero(), axis = vector(camera + 0x20), eye = vector(camera + 0x30);
+    // The third row is the line of sight, but may point backwards.
+    const bool backwards = axis.x * (here.x - eye.x) + axis.z * (here.z - eye.z) < 0;
+    const float length = std::max(distance(axis.x, axis.z), 0.001f) * (backwards ? -1.0f : 1.0f);
+    const float ahead_x = axis.x / length, ahead_z = axis.z / length;
     const float x = to.x - here.x, z = to.z - here.z;
     const float left = std::max(distance(x, z), 1.0f);
-    return {(x * -ahead_z + z * ahead_x) / left, (x * ahead_x + z * ahead_z) / left};
+    return {(x * ahead_z - z * ahead_x) / left, (x * ahead_x + z * ahead_z) / left};
 }
 
 void Driver::place(const Vector& to) {
@@ -185,6 +229,119 @@ void Driver::place(const Vector& to) {
     storef(&cpu, at, to.x), storef(&cpu, at + 4, to.y), storef(&cpu, at + 8, to.z);
     cpu.f[1][0] = cpu.f[1][1] = 0;  // where he looks
     Machine::call(cpu, console_.machine().symbol("Teleport__5SpyroFRC9MKVector3fibb"), {spyro, at, 30, 0, 0});
+}
+
+std::optional<Place> Driver::ray(const Place& from, const Place& to, float radius) const {
+    static const std::uint32_t line = console_.machine().symbol(
+        "MKCollision_RayCollide__FRC9MKVector3RC9MKVector3P17MKCollisionResult15MKCollisionModei");
+    static const std::uint32_t ball = console_.machine().symbol(
+        "MKCollision_SweepSphereCollide__FRC9MKVector3RC9MKVector3fP17MKCollisionResult15MKCollisionModei");
+    Cpu cpu = console_.interrupt_cpu();
+    cpu.r[1] -= 0x100;
+    const std::uint32_t a = cpu.r[1] + 0x20, b = a + 0x10, result = b + 0x10;
+    storef(&cpu, a, from.x), storef(&cpu, a + 4, from.y), storef(&cpu, a + 8, from.z);
+    storef(&cpu, b, to.x), storef(&cpu, b + 4, to.y), storef(&cpu, b + 8, to.z);
+    // 5: the ground, and objects that do not move by themselves.
+    cpu.f[1][0] = cpu.f[1][1] = radius;
+    if ((Machine::call(cpu, radius > 0 ? ball : line, {a, b, result, 5, 0}) & 0xFF) == 0) return std::nullopt;
+    return vector(result);
+}
+
+void Driver::look_for_way() {
+    const Vector here = hero();
+    const auto touch = [this](const Place& a, const Place& b, float radius) { return ray(a, b, radius); };
+    way_ = find_path(touch, here, to_, Legs{});
+    next_ = way_.size() > 1 ? 1 : 0;
+    const Place end = way_.back().at;
+    std::printf("  way of %zu steps, %td jumps, ends %.0f from there\n", way_.size(),
+                std::ranges::count(way_, true, &PathStep::jump), distance(end.x - to_.x, end.z - to_.z));
+}
+
+bool Driver::follow_way() {
+    const double now = console_.seconds();
+    const Vector here = hero();
+    const auto away = [&](const Place& p) { return distance(p.x - here.x, p.z - here.z); };
+    if (away(to_) < 100 && std::abs(to_.y - here.y) < 200) return true;
+    if (next_ >= way_.size()) return true;
+
+    if (jumped_ > 0) {
+        // In the air: one jump, and another before the first one ends if it is far or high.
+        const PathStep& landing = way_[next_];
+        const double t = now - jumped_;
+        walk(landing.at);
+        pad_.buttons = 0;
+        if (t < 0.3 || (twice_ && t > 0.45 && t < 0.8)) pad_.buttons = 0x100;
+        still_ = std::abs(here.y - last_.y) < 1 ? still_ + 1 : 0;
+        last_ = here;
+        if (t < 0.6 || (still_ < 6 && t < 3)) return false;
+        jumped_ = 0, checked_ = now;
+        if (away(landing.at) < 160 && std::abs(landing.at.y - here.y) < 120) return ++next_ == way_.size();
+        ++stuck_;
+        look_for_way();
+        return false;
+    }
+    if (now - checked_ > 1) {
+        const bool stuck = distance(here.x - last_.x, here.z - last_.z) < 40;
+        checked_ = now, last_ = here;
+        if (stuck || away(way_[next_].at) > 500) {
+            if (++stuck_ > 8) {
+                std::printf("  no way on\n");
+                return true;
+            }
+            look_for_way();
+        }
+    }
+    // Past the places that are already behind.
+    std::size_t nearest = next_;
+    for (std::size_t i = next_; i < std::min(next_ + 6, way_.size()) && !way_[i].jump; ++i) {
+        if (away(way_[i].at) < away(way_[nearest].at)) nearest = i;
+    }
+    const bool before_jump = nearest + 1 < way_.size() && way_[nearest + 1].jump;
+    if (way_[next_].jump || (away(way_[nearest].at) < (before_jump ? 50 : 90) &&
+                             std::abs(way_[nearest].at.y - here.y) < 160)) {
+        if (!way_[next_].jump) next_ = nearest + 1;
+        if (next_ == way_.size()) return true;
+        if (way_[next_].jump) {
+            const Place& landing = way_[next_].at;
+            twice_ = landing.y - here.y > 170 || away(landing) > 420;
+            jumped_ = now, still_ = 0, last_ = here;
+            return false;
+        }
+    }
+    // A little further, so that he runs instead of stepping on each place.
+    std::size_t target = next_;
+    while (target + 1 < way_.size() && !way_[target + 1].jump && away(way_[target + 1].at) < 260 &&
+           target < next_ + 3) {
+        ++target;
+    }
+    walk(way_[target].at);
+    pad_.buttons = 0;
+    if (trace_ && std::fmod(now, 0.5) < 0.017) {
+        std::printf("   at %.0f %.0f %.0f, step %zu to %.0f %.0f %.0f\n", here.x, here.y, here.z, next_,
+                    way_[next_].at.x, way_[next_].at.y, way_[next_].at.z);
+    }
+    return false;
+}
+
+// A picture of the ground around the hero from above, as text for a tool to draw.
+void Driver::map(float size, float above, const std::string& path) const {
+    const Vector here = hero();
+    std::ofstream file(path);
+    const float cell = size / 100;
+    file << here.x << ' ' << here.y << ' ' << here.z << ' ' << cell << '\n';
+    for (int z = -50; z <= 50; ++z) {
+        for (int x = -50; x <= 50; ++x) {
+            const float px = here.x + static_cast<float>(x) * cell, pz = here.z + static_cast<float>(z) * cell;
+            const auto hit = ray({px, here.y + above, pz}, {px, here.y - 2500, pz}, 0);
+            file << (hit ? static_cast<int>(hit->y) : -99999) << ' ';
+        }
+        file << '\n';
+    }
+    for (const Prop& p : props()) {
+        if (std::abs(p.at.x - here.x) < size / 2 && std::abs(p.at.z - here.z) < size / 2) {
+            file << p.name << ' ' << p.at.x << ' ' << p.at.y << ' ' << p.at.z << '\n';
+        }
+    }
 }
 
 void Driver::walk(const Vector& to) {
