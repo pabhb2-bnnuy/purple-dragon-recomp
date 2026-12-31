@@ -36,7 +36,7 @@ public:
 private:
     void draw_and_show();
     void draw_items(SDL_GPUCommandBuffer* commands);
-    void upload_textures(SDL_GPUCommandBuffer* commands);
+    void upload_textures();
     void upload_shapes(SDL_GPUCommandBuffer* commands);
     void copy_picture(SDL_GPUCommandBuffer* commands, SDL_GPUGraphicsPipeline* pipeline,
                       SDL_GPUTexture* from, const Float4& part, SDL_GPUTexture* to,

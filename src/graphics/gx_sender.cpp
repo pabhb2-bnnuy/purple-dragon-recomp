@@ -76,9 +76,10 @@ void GxSender::send(GxFrame& frame) {
 }
 
 void GxSender::draw_and_show() {
+    const std::uint64_t start = SDL_GetTicksNS();
+    upload_textures();
     SDL_GPUCommandBuffer* commands =
         check(SDL_AcquireGPUCommandBuffer(device_), "The graphics card is not responding");
-    const std::uint64_t start = SDL_GetTicksNS();
     draw_items(commands);
     const std::uint64_t drawn = SDL_GetTicksNS();
     SDL_GPUTexture* screen = nullptr;
@@ -146,7 +147,9 @@ std::uint8_t* GxSender::open(Staging& staging, std::size_t size) {
     return static_cast<std::uint8_t*>(check(SDL_MapGPUTransferBuffer(device_, staging.buffer, true), "Out of memory"));
 }
 
-void GxSender::upload_textures(SDL_GPUCommandBuffer* commands) {
+// This cannot go with the commands that draw: to make the smaller copies, SDL uses textures one by
+// one, and all the others have to be in groups of the same size (see kTextureCount).
+void GxSender::upload_textures() {
     if (frame_.uploads.empty()) return;
     // Direct3D wants rows to start every 256 bytes, and images every 512.
     const auto row_pixels = [](const Image& image) { return (image.width + 63) / 64 * 64; };
@@ -165,6 +168,8 @@ void GxSender::upload_textures(SDL_GPUCommandBuffer* commands) {
         }
     }
     SDL_UnmapGPUTransferBuffer(device_, texture_staging_.buffer);
+    SDL_GPUCommandBuffer* commands =
+        check(SDL_AcquireGPUCommandBuffer(device_), "The graphics card is not responding");
     SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(commands);
     for (std::size_t i = 0; i < places.size(); ++i) {
         const Image& image = frame_.uploads[i].image;
@@ -181,6 +186,7 @@ void GxSender::upload_textures(SDL_GPUCommandBuffer* commands) {
     for (const TextureUpload& upload : frame_.uploads) {
         if (upload.mipmaps) SDL_GenerateMipmapsForGPUTexture(commands, upload.texture);
     }
+    check(SDL_SubmitGPUCommandBuffer(commands), "The graphics card is not responding");
     frame_.uploads.clear();
 }
 
@@ -215,7 +221,6 @@ void GxSender::upload_shapes(SDL_GPUCommandBuffer* commands) {
 }
 
 void GxSender::draw_items(SDL_GPUCommandBuffer* commands) {
-    upload_textures(commands);
     upload_shapes(commands);
     const Canvas& canvas = frame_.canvas;
     SDL_GPURenderPass* pass = nullptr;

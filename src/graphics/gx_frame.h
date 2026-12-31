@@ -18,7 +18,7 @@ constexpr float kPictureShape = 640.0f / 448.0f;
 
 // Every shader takes this many textures, even if it uses one. SDL (3.4.22) writes them to lists of
 // 2048 and starts another when one is full, but does not see that a group does not fit. Groups of
-// 8 always do; with other sizes it writes past the end.
+// 8 always do; if there is a single one of another size among them, it writes past the end.
 constexpr Uint32 kTextureCount = 8;
 
 using Float4 = std::array<float, 4>;
