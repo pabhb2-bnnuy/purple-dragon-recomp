@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "core/hash_bytes.h"
+#include "core/slow_notes.h"
 #include "graphics/gpu_tools.h"
 #include "graphics/shader_compiler.h"
 
@@ -24,6 +25,8 @@
 namespace purple {
 namespace {
 
+constexpr Uint32 kVertexBlocks = 4;  // the cbuffers of vertex_main
+
 inline std::uint32_t bits(std::uint32_t value, unsigned at, unsigned count) {
     return value >> at & ((1u << count) - 1);
 }
@@ -37,34 +40,34 @@ std::string list(std::initializer_list<std::uint32_t> numbers) {
 }  // namespace
 
 GxPipelines::GxPipelines(SDL_GPUDevice* device) : device_(device) {
-    vertex_ = load_shader(device, k_gx_vertex_main, "vertex_main", false, 0, 2);
+    vertex_ = load_shader(device, k_gx_vertex_main, "vertex_main", false, 0, kVertexBlocks);
     pixel_ = load_shader(device, k_gx_pixel_main, "pixel_main", true, kTextureCount, 1);
     logic_ = load_shader(device, k_gx_logic_main, "logic_main", true, kTextureCount, 1);
 }
 
 GxPipelines::~GxPipelines() {
-    worker_.stop();
+    for (Worker& worker : workers_) worker.stop();
     for (auto& [key, pipeline] : general_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     for (auto& [combination, special] : special_) SDL_ReleaseGPUGraphicsPipeline(device_, special.pipeline);
-    for (auto& [settings, shader] : special_shaders_) SDL_ReleaseGPUShader(device_, shader);
+    for (auto& [settings, special] : special_shaders_) SDL_ReleaseGPUShader(device_, special.shader);
     for (SDL_GPUShader* shader : {vertex_, pixel_, logic_}) SDL_ReleaseGPUShader(device_, shader);
 }
 
-SDL_GPUGraphicsPipeline* GxPipelines::find(const PipelineKey& key, const Transform& transform,
-                                           const Pixels& pixels) {
+GxPipelines::Found GxPipelines::find(const PipelineKey& key, const Transform& transform, const Pixels& pixels) {
     if (specialize) {
         const Combination combination = combine(key, transform, pixels);
         Special& special = special_[combination];
-        if (SDL_GPUGraphicsPipeline* ready = special.pipeline) return ready;
-        if (!std::exchange(special.asked, true)) {
-            worker_.add([this, combination, &special] { make_special(combination, special); });
-        }
+        if (SDL_GPUGraphicsPipeline* ready = special.pipeline) return {ready, true};
+        if (!special.asked) ask(combination, special);
     }
     PipelineKey general = key;
     general.each_sample = false;
     SDL_GPUGraphicsPipeline*& pipeline = general_[general];
-    if (!pipeline) pipeline = make(general, vertex_, key.logic ? logic_ : pixel_);
-    return pipeline;
+    if (!pipeline) {
+        const SlowNote note("making a pipeline");
+        pipeline = make(general, vertex_, key.logic ? logic_ : pixel_);
+    }
+    return {pipeline, false};
 }
 
 bool GxPipelines::Combination::operator==(const Combination& other) const {
@@ -129,28 +132,80 @@ std::string GxPipelines::describe(const Combination& c) {
     return text;
 }
 
+void GxPipelines::use_file(const std::filesystem::path& path, std::uint32_t samples) {
+    file_ = std::make_unique<RecordFile>(path, hash_bytes(k_gx_source) + sizeof(Combination));
+    std::vector<Combination> combinations;
+    for (RecordFile::Record& record : file_->take()) {
+        if (record.kind == kCombination && record.bytes.size() == sizeof(Combination)) {
+            std::memcpy(&combinations.emplace_back(), record.bytes.data(), sizeof(Combination));
+        } else if (record.kind == kCode && record.bytes.size() > sizeof(std::uint64_t)) {
+            std::uint64_t key = 0;
+            std::memcpy(&key, record.bytes.data(), sizeof key);
+            special_shaders_[key].code.assign(record.bytes.begin() + sizeof key, record.bytes.end());
+        }
+    }
+    remembered_.insert(combinations.begin(), combinations.end());
+    for (Combination& combination : combinations) {
+        if (combination.key.samples > 1) combination.key.samples = static_cast<std::uint16_t>(samples);
+        if (samples == 1) combination.key.each_sample = false;
+        Special& special = special_[combination];
+        if (!special.asked) ask(combination, special);
+    }
+}
+
+void GxPipelines::ask(const Combination& combination, Special& special) {
+    special.asked = true;
+    workers_[next_worker_++ % workers_.size()].add([this, combination, &special] { make_special(combination, special); });
+}
+
+// With any number of samples it is the same: the player may change it.
+void GxPipelines::remember(const Combination& combination) {
+    Combination one = combination;
+    if (one.key.samples > 1) one.key.samples = 2;
+    {
+        const std::scoped_lock lock(mutex_);
+        if (!remembered_.insert(one).second) return;
+    }
+    if (file_) file_->add(kCombination, {reinterpret_cast<const std::uint8_t*>(&one), sizeof one});
+}
+
 void GxPipelines::make_special(const Combination& combination, Special& special) {
     SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
     try {
+        const SlowNote note("making special shaders");
         const std::string settings = describe(combination);
         SDL_GPUShader* const vertex = special_shader(settings, "vertex_main", false);
         SDL_GPUShader* const pixel =
             special_shader(settings, combination.key.logic ? "logic_main" : "pixel_main", true);
         special.pipeline = make(combination.key, vertex, pixel);
+        remember(combination);
     } catch (const std::exception& error) {
         std::fprintf(stderr, "drawing something more slowly: %s\n", error.what());
     }
 }
 
 SDL_GPUShader* GxPipelines::special_shader(const std::string& settings, const char* entry, bool pixel) {
-    SDL_GPUShader*& shader = special_shaders_[entry + settings];
-    if (!shader) {
-        const std::string_view source(reinterpret_cast<const char*>(k_gx_source), sizeof k_gx_source);
-        const auto code = compile_shader(settings + std::string(source), entry, pixel ? "ps" : "vs");
-        shader = load_shader(device_, code, entry, pixel, pixel ? kTextureCount : 0, pixel ? 1 : 2,
-                             SDL_GPU_SHADERFORMAT_DXBC);
+    const std::string name = entry + settings;
+    const std::uint64_t key = hash_bytes({reinterpret_cast<const std::uint8_t*>(name.data()), name.size()});
+    SpecialShader* special = nullptr;
+    {
+        const std::scoped_lock lock(mutex_);
+        special = &special_shaders_[key];  // stays in place while others are added
     }
-    return shader;
+    std::call_once(special->once, [&] {
+        std::vector<std::uint8_t> code = std::exchange(special->code, {});
+        if (code.empty()) {
+            const std::string_view source(reinterpret_cast<const char*>(k_gx_source), sizeof k_gx_source);
+            code = compile_shader(settings + std::string(source), entry, pixel ? "ps" : "vs");
+            std::vector<std::uint8_t> record(sizeof key);
+            std::memcpy(record.data(), &key, sizeof key);
+            record.insert(record.end(), code.begin(), code.end());
+            if (file_) file_->add(kCode, record);
+        }
+        special->shader = load_shader(device_, code, entry, pixel, pixel ? kTextureCount : 0,
+                                      pixel ? 1 : kVertexBlocks, SDL_GPU_SHADERFORMAT_DXBC);
+    });
+    return special->shader;
 }
 
 SDL_GPUGraphicsPipeline* GxPipelines::make(const PipelineKey& key, SDL_GPUShader* vertex, SDL_GPUShader* pixel) {

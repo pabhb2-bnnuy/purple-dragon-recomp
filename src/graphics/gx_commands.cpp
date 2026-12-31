@@ -300,7 +300,14 @@ std::size_t GxCommands::step(std::span<const std::uint8_t> in) {
 void GxCommands::set_xf(std::size_t at, std::uint32_t value) {
     if (state_.xf[at] == value) return;
     state_.xf[at] = value;
-    ++(at < 0x600 ? state_.matrices_version : state_.transform_version);
+    if (at < 0x400) {
+        ++state_.matrices_version;
+    } else if (at < 0x500) {
+        ++state_.normals_version;
+    } else {
+        if (at < 0x600) ++state_.finals_version;
+        ++state_.transform_version;
+    }
 }
 
 void GxCommands::set_cp(std::uint8_t reg, std::uint32_t value) {
@@ -351,7 +358,8 @@ const GxLayout& GxCommands::layout(unsigned format) {
 }
 
 template <typename Vertex>
-bool GxCommands::read_vertices(const GxLayout& l, std::span<const std::uint8_t> in, std::size_t count, Vertex* to) {
+GxCommands::About GxCommands::read_vertices(const GxLayout& l, std::span<const std::uint8_t> in,
+                                            std::size_t count, Vertex* to) {
     Vertex usual;
     usual.matrices[0] = static_cast<std::uint8_t>(bits(state_.cp[0x30], 0, 6));
     for (unsigned i = 0; i < 4; ++i) {
@@ -359,7 +367,7 @@ bool GxCommands::read_vertices(const GxLayout& l, std::span<const std::uint8_t> 
         usual.matrices[5 + i] = static_cast<std::uint8_t>(bits(state_.cp[0x40], 6 * i, 6));
     }
     std::uninitialized_fill_n(to, count, usual);
-    bool opaque_colours = true;
+    About about;
     const auto place = [&](std::size_t offset) {
         return Place{reinterpret_cast<std::byte*>(to) + offset, sizeof(Vertex)};
     };
@@ -389,7 +397,10 @@ bool GxCommands::read_vertices(const GxLayout& l, std::span<const std::uint8_t> 
         if (!(l.matrices >> i & 1)) continue;
         read_column<std::uint8_t>(
             next(Direct, 0, 1), place(offsetof(GxVertex, matrices) + i), count,
-            [](std::uint8_t* to, const std::uint8_t* from) { *to = static_cast<std::uint8_t>(*from & 63); });
+            [&](std::uint8_t* to, const std::uint8_t* from) {
+                *to = static_cast<std::uint8_t>(*from & 63);
+                i == 0 ? about.rows.add_position(*to) : about.rows.add_texture(*to);
+            });
     }
     if (l.position) {
         const auto read = l.position_count == 2 ? read_numbers<2> : read_numbers<3>;
@@ -414,7 +425,7 @@ bool GxCommands::read_vertices(const GxLayout& l, std::span<const std::uint8_t> 
                                 *to = read_colour(from, type);
                                 alphas &= (*to)[3];
                             });
-        opaque_colours &= alphas == 255;
+        about.opaque_colours &= alphas == 255;
     }
     for (unsigned i = 0; i < 8; ++i) {
         if (!l.uv[i]) continue;
@@ -423,20 +434,33 @@ bool GxCommands::read_vertices(const GxLayout& l, std::span<const std::uint8_t> 
         read(next(l.uv[i], 4 + i, l.uv_count[i] * kNumberSize[l.uv_type[i]]), place(offset), count,
              l.uv_type[i], l.uv_shift[i]);
     }
-    return opaque_colours;
+    return about;
+}
+
+void GxCommands::draw(const About& vertices) {
+    if (draw_.index_count == 0) return;
+    draw_.opaque_colours = vertices.opaque_colours;
+    draw_.rows = vertices.rows;
+    draw_.rows.add_position(bits(state_.cp[0x30], 0, 6));
+    const std::uint32_t textures = std::min(state_.xf[0x103F] & 15, 8u);
+    for (std::uint32_t i = 0; i < textures; ++i) {
+        draw_.rows.add_texture(i < 4 ? bits(state_.cp[0x30], 6 + 6 * i, 6) : bits(state_.cp[0x40], 6 * (i - 4), 6));
+    }
+    listener_.draw(state_, draw_);
 }
 
 void GxCommands::draw_shape(const GxLayout& layout, std::uint8_t command, std::span<const std::uint8_t> in,
                             std::uint32_t count) {
     GxShapes& shapes = listener_.shapes;
+    About about;
     if (layout.wide) {
         draw_.vertices = GxVertices::Wide;
         draw_.first_vertex = shapes.wide_vertices.size();
-        draw_.opaque_colours = read_vertices(layout, in, count, shapes.wide_vertices.add(count));
+        about = read_vertices(layout, in, count, shapes.wide_vertices.add(count));
     } else {
         draw_.vertices = GxVertices::Plain;
         draw_.first_vertex = shapes.vertices.size();
-        draw_.opaque_colours = read_vertices(layout, in, count, shapes.vertices.add(count));
+        about = read_vertices(layout, in, count, shapes.vertices.add(count));
     }
     draw_.shape = are_lines(command) ? GxShape::Lines : GxShape::Triangles;
     draw_.first_index = shapes.indices.size();
@@ -444,7 +468,7 @@ void GxCommands::draw_shape(const GxLayout& layout, std::uint8_t command, std::s
     std::uint32_t* const end = join(command, static_cast<std::uint32_t>(draw_.first_vertex), count, start);
     draw_.index_count = static_cast<std::size_t>(end - start);
     shapes.indices.shorten(draw_.first_index + draw_.index_count);
-    if (draw_.index_count > 0) listener_.draw(state_, draw_);
+    draw(about);
 }
 
 std::size_t GxCommands::ListHash::operator()(const ListKey& key) const {
@@ -502,12 +526,11 @@ bool GxCommands::draw_kept(std::uint32_t address, std::span<const std::uint8_t> 
     GxShapes& shapes = listener_.shapes;
     draw_.shape = GxShape::Triangles;
     draw_.vertices = GxVertices::Kept;
-    draw_.opaque_colours = kept.opaque_colours;
     draw_.first_vertex = 0;
     draw_.first_index = shapes.indices.size();
     draw_.index_count = kept.indices.size();
     std::ranges::copy(kept.indices, shapes.indices.add(kept.indices.size()));
-    listener_.draw(state_, draw_);
+    draw(kept.about);
     return true;
 }
 
@@ -516,7 +539,7 @@ bool GxCommands::keep(std::span<const std::uint8_t> list, const GxLayout& l, Kep
     const std::size_t before = shapes.kept.size();
     std::array<Used, 12> used;
     kept.indices.clear();
-    kept.opaque_colours = true;
+    kept.about = {};
     for (std::size_t at = 0; at < list.size();) {
         const std::uint8_t command = list[at];
         if (command == 0) {
@@ -532,7 +555,10 @@ bool GxCommands::keep(std::span<const std::uint8_t> list, const GxLayout& l, Kep
         }
         const auto first = static_cast<std::uint32_t>(shapes.kept_before + shapes.kept.size());
         used_ = &used;
-        kept.opaque_colours &= read_vertices(l, list.subspan(at + 3, size - 3), count, shapes.kept.add(count));
+        const About about = read_vertices(l, list.subspan(at + 3, size - 3), count, shapes.kept.add(count));
+        kept.about.opaque_colours &= about.opaque_colours;
+        kept.about.rows.positions = std::max(kept.about.rows.positions, about.rows.positions);
+        kept.about.rows.normals = std::max(kept.about.rows.normals, about.rows.normals);
         used_ = nullptr;
         const std::size_t joined = kept.indices.size();
         kept.indices.resize(joined + count * 3);

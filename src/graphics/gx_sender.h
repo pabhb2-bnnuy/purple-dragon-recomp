@@ -36,6 +36,7 @@ public:
     [[nodiscard]] double wait_time() const { return wait_time_; }
 
 private:
+    void get_ready();
     void draw_and_show();
     void draw_items(SDL_GPUCommandBuffer* commands);
     // Those from `first` to `last` that go on this surface. `keep_flat` updates the canvas's
@@ -72,8 +73,8 @@ private:
     Staging shape_staging_, texture_staging_;
     GxFrame frame_;  // the one being sent
     // What the shaders were given last. SDL keeps it until something else takes its place.
-    static constexpr std::size_t kNone = static_cast<std::size_t>(-1);
-    std::size_t given_matrices_ = kNone, given_transform_ = kNone, given_pixels_ = kNone;
+    std::array<Block, 4> given_;  // to the vertices, by number
+    Block given_pixels_;
     GxView view_;
     Uint32 window_width_ = 0, window_height_ = 0;
     std::atomic<double> send_time_ = 0, wait_time_ = 0;

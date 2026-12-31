@@ -81,7 +81,8 @@ Entra en **Options → PC Options**, en el menú principal o en la pausa:
 
 Se guardan en `settings.ini`, junto a tus partidas: `Juegos guardados\Purple Dragon Recomp` (`Saved
 Games`), en tu carpeta de usuario. Las partidas son archivos `.gci` normales, un formato que usan las herramientas de
-GameCube para copiar tarjetas de memoria.
+GameCube para copiar tarjetas de memoria. `shaders.bin` solo está para evitar tirones: si lo borras, se vuelve a
+hacer mientras juegas.
 
 ## Herramientas
 

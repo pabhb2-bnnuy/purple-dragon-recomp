@@ -1,6 +1,7 @@
 // The console's disc drive, video output, sound and controllers.
 #include <algorithm>
 
+#include "core/slow_notes.h"
 #include "runtime/console.h"
 
 namespace purple {
@@ -34,6 +35,7 @@ void read_file(Cpu* c) {
     // Reads are rounded up to 32 bytes, so the last one can go past the end of the file.
     const std::uint32_t available = std::min(length, size - offset);
     const DiscFile file{"", load32(c, info + kFileStart), size};
+    const SlowNote note("reading the disc");
     Console::current().disc().open(file)->read(offset, target.first(available));
     c->r[3] = length;
 }

@@ -1,6 +1,6 @@
 add_library(purple_gx STATIC gx_commands.cpp gx_thread.cpp)
 target_include_directories(purple_gx PUBLIC ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(purple_gx PRIVATE purple_warnings)
+target_link_libraries(purple_gx PRIVATE purple_core purple_warnings)
 
 if(PURPLE_BUILD_APP)
   include(${PROJECT_SOURCE_DIR}/cmake/Shaders.cmake)

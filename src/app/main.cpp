@@ -277,9 +277,10 @@ void run(const Options& options) {
         return {console.machine().memory() + address, MEMORY_SIZE - address};
     };
     GxRenderer renderer(window.get(), memory);
-    if (options.one_shader) renderer.use_one_shader();
     Display display(window.get(), renderer);
     display.update(settings());
+    if (options.one_shader) renderer.use_one_shader();
+    else if (file) renderer.use_shader_file(folder / "shaders.bin");
     const OptionsPage page{settings, [&](const auto& how) { file->change(how); }, display.resolutions(),
                            display.screen_size(), display.refresh_rate()};
     std::optional<Port> port;

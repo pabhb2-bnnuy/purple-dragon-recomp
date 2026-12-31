@@ -14,6 +14,7 @@
 #include <tuple>
 
 #include "core/hash_bytes.h"
+#include "core/slow_notes.h"
 #include "graphics/gpu_tools.h"
 #include "graphics/gx_frame.h"
 #include "graphics/gx_pipelines.h"
@@ -140,13 +141,20 @@ struct GxRenderer::Impl {
     // size and how many smaller copies they have.
     std::multimap<std::array<Uint32, 3>, Target> old_textures;
     // What the last shape needed, to use it again while the game changes nothing.
-    std::uint32_t matrices_version = 0, transform_version = 0;
+    struct Given {
+        std::uint32_t version = 0;
+        Block block;
+    };
+    Given positions, normals, finals, transform_given;
+    Transform transform{};
+    std::uint32_t transform_version = 0;
     struct {
         std::uint32_t pixels_version = 0, transform_version = 0;
         GxShape shape = GxShape::Triangles;
         GxVertices vertices = GxVertices::Plain;
         bool opaque_colours = false;
         bool all_joinable = false;  // see add_draw
+        bool all_special = false;   // see GxPipelines::Found
         std::vector<Item> items;  // with everything but the shape itself; empty if it is not seen
     } prepared;
     bool joinable = false;  // whether more shapes can be added to the last items
@@ -355,32 +363,83 @@ struct GxRenderer::Impl {
         const std::uint64_t hash = hash_bytes(from.first(bytes));
         if (cached.texture && hash == cached.hash) return {cached.texture, w, h, cached.opaque};
 
+        const SlowNote note("reading a texture");
         cached.hash = hash;
         Uint32 levels = 1;
         while (mipmaps && std::max(w, h) >> levels) ++levels;
         if (cached.texture) old_textures.insert({{w, h, levels}, {cached.texture, frames}});
         cached.texture = take_texture({w, h, levels});
         Image image = decode_pixels(format, w, h, from);
-        cached.opaque = true;
-        for (std::size_t i = 3; i < image.rgba.size() && cached.opaque; i += 4) {
-            cached.opaque = image.rgba[i] == 255;
-        }
+        std::uint8_t alphas = 255;
+        for (std::size_t i = 3; i < image.rgba.size(); i += 4) alphas &= image.rgba[i];
+        cached.opaque = alphas == 255;
         frame.uploads.push_back({cached.texture, std::move(image), levels > 1});
         ++current.textures;
         return {cached.texture, w, h, cached.opaque};
     }
 
-    static Matrices read_matrices(const GxState& state) {
-        Matrices m{};
-        std::copy_n(state.xf.begin(), 256, m.positions.begin());
-        std::copy_n(state.xf.begin() + 0x500, 256, m.finals.begin());
-        for (std::size_t i = 0; i < 96; ++i) m.normals[i / 3][i % 3] = state.xf_float(0x400 + i);
-        return m;
+    // Adds numbers for the shaders if they are not there yet, or not so many of them. `write` gets
+    // the place. Returns whether they were there.
+    template <typename Write>
+    bool give(Given& given, std::uint32_t version, std::size_t size, const Write& write) {
+        if (given.version == version && given.block.size >= size) return true;
+        given = {version, {static_cast<std::uint32_t>(frame.numbers.size()), static_cast<std::uint32_t>(size)}};
+        write(frame.numbers.add(size));
+        return false;
+    }
+
+    bool give_matrices(const GxState& state, const GxRows& rows) {
+        const bool same = give(positions, state.matrices_version, rows.positions * 4, [&](std::uint32_t* to) {
+            constexpr std::size_t kMoved = GxRows::kMoved * 4;
+            std::copy_n(state.xf.begin() + 256 - kMoved, kMoved, to);
+            std::copy_n(state.xf.begin(), rows.positions * 4 - kMoved, to + kMoved);
+        });
+        const bool same_normals = give(normals, state.normals_version, rows.normals * 4, [&](std::uint32_t* to) {
+            for (std::size_t row = 0; row < rows.normals; ++row) {
+                std::copy_n(state.xf.begin() + 0x400 + row * 3, 3, to + row * 4);
+                to[row * 4 + 3] = 0;
+            }
+        });
+        const bool same_finals = give(finals, state.finals_version, 256, [&](std::uint32_t* to) {
+            std::copy_n(state.xf.begin() + 0x500, 256, to);
+        });
+        return same && same_normals && same_finals;
+    }
+
+    // How many lights the colours use, or rather the last one of them.
+    static std::size_t light_count(const Transform& t) {
+        std::uint32_t used = 0;
+        for (std::uint32_t i = 0; i < 4; ++i) {
+            const std::uint32_t settings = t.channels[i];
+            if (i % 2 >= t.colour_count || !(settings & 2)) continue;
+            used |= (settings >> 2 & 15) | (settings >> 11 & 15) << 4;
+        }
+        return static_cast<std::size_t>(std::bit_width(used));
+    }
+
+    // Games give each texture coordinate a second matrix, even if it is one that changes nothing.
+    static bool uses_finals(const GxState& state, const Transform& t) {
+        if (!(state.xf[0x1012] & 1)) return false;
+        for (std::size_t i = 0; i < t.texgen_count; ++i) {
+            const std::uint32_t second = t.texgen[i][1];
+            if (second & 256) return true;
+            for (std::size_t n = 0; n < 12; ++n) {
+                const float number = state.xf_float(0x500 + ((second & 63) * 4 + n) % 256);
+                if (number != (n % 5 == 0 ? 1.0f : 0.0f)) return true;
+            }
+        }
+        return false;
     }
 
     static Transform read_transform(const GxState& state) {
         Transform t{};
-        for (std::size_t i = 0; i < 8; ++i) {
+        for (std::size_t i = 0; i < 4; ++i) t.channels[i] = state.xf[0x100E + i];
+        for (std::size_t i = 0; i < 8; ++i) t.texgen[i] = {state.xf[0x1040 + i], state.xf[0x1050 + i], 0, 0};
+        t.colour_count = state.xf[0x1009] & 3;
+        t.texgen_count = std::min(state.xf[0x103F] & 15, 8u);
+        t.use_finals = uses_finals(state, t);
+        const std::size_t lights = light_count(t);
+        for (std::size_t i = 0; i < lights; ++i) {
             const std::size_t at = 0x600 + i * 16;
             const auto three = [&](std::size_t from) {
                 return Float4{state.xf_float(from), state.xf_float(from + 1), state.xf_float(from + 2), 0};
@@ -409,11 +468,6 @@ struct GxRenderer::Impl {
             t.ambient[i] = unpack_colour(state.xf[0x100A + i]);
             t.material[i] = unpack_colour(state.xf[0x100C + i]);
         }
-        for (std::size_t i = 0; i < 4; ++i) t.channels[i] = state.xf[0x100E + i];
-        for (std::size_t i = 0; i < 8; ++i) t.texgen[i] = {state.xf[0x1040 + i], state.xf[0x1050 + i], 0, 0};
-        t.colour_count = state.xf[0x1009] & 3;
-        t.texgen_count = std::min(state.xf[0x103F] & 15, 8u);
-        t.use_finals = state.xf[0x1012] & 1;
         return t;
     }
 
@@ -446,9 +500,9 @@ struct GxRenderer::Impl {
         p.fog_b = static_cast<float>(state.bp[0xEF]) * shift / 16777216;
         p.fog_c = short_float(fog, true);
         p.fog_colour = unpack_colour(state.bp[0xF2] << 8);
-        p.has_alpha = bits(state.bp[0x43], 0, 3) == 1;
+        const bool has_alpha = bits(state.bp[0x43], 0, 3) == 1;
         const std::uint32_t fixed = state.bp[0x42];
-        p.fixed_alpha = p.has_alpha && bits(fixed, 8, 1) ? static_cast<std::int32_t>(bits(fixed, 0, 8)) : -1;
+        p.fixed_alpha = has_alpha && bits(fixed, 8, 1) ? static_cast<std::int32_t>(bits(fixed, 0, 8)) : -1;
         return p;
     }
 
@@ -481,6 +535,7 @@ struct GxRenderer::Impl {
         prepared.vertices = draw.vertices;
         prepared.opaque_colours = draw.opaque_colours;
         prepared.items.clear();
+        prepared.all_special = true;
 
         const std::uint32_t cull = bits(state.bp[0], 14, 2);
         if (cull == 3) return;
@@ -518,7 +573,7 @@ struct GxRenderer::Impl {
         }
 
         // Most of the world is mixed with what is behind by its alpha, and is opaque.
-        const int alpha = known_alpha(p, lit_alpha(frame.transforms.back(), draw.opaque_colours), opaque_textures);
+        const int alpha = known_alpha(p, lit_alpha(transform, draw.opaque_colours), opaque_textures);
         if ((key.blend & 0xFE1) == 0x4A1 && alpha == 255) key.blend &= ~1u;
         // Sometimes one alpha is used to mix the colours and another, always the same, is kept.
         // Graphics cards can, but not SDL_GPU: a second drawing writes the one that is kept.
@@ -553,17 +608,28 @@ struct GxRenderer::Impl {
         item.area = {left, top, right - left, bottom - top};
         if (item.viewport.w <= 0 || item.viewport.h <= 0 || right <= left || bottom <= top) return;
 
+        std::size_t maps = 0;  // up to the last one that it uses
+        for (std::uint32_t i = 0; i < p.stage_count; ++i) {
+            if (p.stages[i].order & 64) maps = std::max<std::size_t>(maps, (p.stages[i].order & 7) + 1);
+        }
         const auto add = [&] {
-            item.pixels = frame.pixels.size();
-            frame.pixels.push_back(p);
+            const std::size_t first = prepared.items.size();
+            bool all_special = true;
             for (const bool below : {false, true}) {
                 if (!is_on(below, item.area)) continue;
                 item.below = below;
                 key.samples = static_cast<std::uint16_t>(below ? 1 : frame.canvas.samples);
                 key.each_sample = key.samples > 1 && each_sample;
-                item.pipeline = pipelines->find(key, frame.transforms.back(), p);
+                const GxPipelines::Found found = pipelines->find(key, transform, p);
+                item.pipeline = found.pipeline;
+                all_special &= found.special;
                 prepared.items.push_back(item);
             }
+            prepared.all_special &= all_special;
+            const std::size_t bytes = all_special ? offsetof(Pixels, scales) + maps * sizeof(Float4) : sizeof p;
+            const Block block{static_cast<std::uint32_t>(frame.numbers.size()), static_cast<std::uint32_t>(bytes / 4)};
+            std::memcpy(frame.numbers.add(block.size), &p, bytes);
+            for (std::size_t i = first; i < prepared.items.size(); ++i) prepared.items[i].pixels = block;
         };
         add();
         if (second) {
@@ -577,15 +643,9 @@ struct GxRenderer::Impl {
     void add_draw(const GxState& state, const GxDraw& draw) {
         ++current.shapes;
         bool same = true;
-        if (matrices_version != state.matrices_version) {
-            matrices_version = state.matrices_version;
-            frame.matrices.push_back(read_matrices(state));
-            same = false;
-        }
         if (transform_version != state.transform_version) {
             transform_version = state.transform_version;
-            frame.transforms.push_back(read_transform(state));
-            same = false;
+            transform = read_transform(state);
         }
         if (prepared.pixels_version != state.pixels_version ||
             prepared.transform_version != state.transform_version || prepared.shape != draw.shape ||
@@ -599,6 +659,11 @@ struct GxRenderer::Impl {
             if (draw.vertices == GxVertices::Plain) shapes.vertices.shorten(draw.first_vertex);
             return;
         }
+        same &= give_matrices(state, draw.rows);
+        const std::size_t transform_size =
+            prepared.all_special ? offsetof(Transform, lights) + light_count(transform) * sizeof(Light) : sizeof transform;
+        same &= give(transform_given, state.transform_version, transform_size / 4,
+                     [&](std::uint32_t* to) { std::memcpy(to, &transform, transform_size); });
         const auto count = static_cast<Uint32>(draw.index_count);
         current.triangles += count / 3;
         // Two shapes with the same settings are one longer shape. If they are drawn in two steps, all
@@ -610,8 +675,10 @@ struct GxRenderer::Impl {
             return;
         }
         for (Item item : prepared.items) {
-            item.matrices = frame.matrices.size() - 1;
-            item.transform = frame.transforms.size() - 1;
+            item.positions = positions.block;
+            item.normals = normals.block;
+            item.finals = finals.block;
+            item.transform = transform_given.block;
             item.first_index = static_cast<Uint32>(draw.first_index);
             item.index_count = count;
             frame.items.push_back(item);
@@ -622,7 +689,8 @@ struct GxRenderer::Impl {
 
     // Settings are worked out again after this: textures may be others.
     void forget_settings() {
-        matrices_version = transform_version = prepared.pixels_version = 0;
+        transform_version = prepared.pixels_version = 0;
+        positions = normals = finals = transform_given = {};
         joinable = false;
     }
 
@@ -802,6 +870,9 @@ GxRenderer::Stats GxRenderer::stats() const {
 double GxRenderer::send_time() const { return impl_->sender->send_time(); }
 double GxRenderer::wait_time() const { return impl_->sender->wait_time(); }
 void GxRenderer::use_one_shader() { impl_->pipelines->specialize = false; }
+void GxRenderer::use_shader_file(const std::filesystem::path& path) {
+    impl_->pipelines->use_file(path, impl_->sender->wanted_samples());
+}
 void GxRenderer::finish() { impl_->sender->finish(); }
 
 void GxRenderer::set_view(const GxView& view) {

@@ -6,10 +6,16 @@
 #include <atomic>
 #include <compare>
 #include <cstdint>
+#include <filesystem>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
+#include "core/record_file.h"
 #include "core/worker.h"
 #include "graphics/gx_frame.h"
 
@@ -27,7 +33,8 @@ struct PipelineKey {
 
 // Finds what to draw with. There is a pair of shaders that can do everything the console's chip
 // could, but slowly. When a combination of settings is used for the first time, a pair just for
-// it is compiled in another thread, and replaces the general one when it is ready.
+// it is compiled in another thread, and replaces the general one when it is ready. All of them are
+// kept in a file, and the next time they are ready before the game needs them.
 class GxPipelines {
 public:
     explicit GxPipelines(SDL_GPUDevice* device);
@@ -35,7 +42,15 @@ public:
     GxPipelines(const GxPipelines&) = delete;
     GxPipelines& operator=(const GxPipelines&) = delete;
 
-    SDL_GPUGraphicsPipeline* find(const PipelineKey& key, const Transform& transform, const Pixels& pixels);
+    struct Found {
+        SDL_GPUGraphicsPipeline* pipeline;
+        bool special;  // made just for these settings, so it does not need to be told all of them
+    };
+    Found find(const PipelineKey& key, const Transform& transform, const Pixels& pixels);
+
+    // Remembers in this file what it makes, and starts making what it had. Call it before drawing.
+    // `samples` is how many places of each pixel the picture will have; it can change later.
+    void use_file(const std::filesystem::path& path, std::uint32_t samples);
 
     // Whether to compile shaders for each combination.
     bool specialize = true;
@@ -62,17 +77,29 @@ private:
 
     static Combination combine(const PipelineKey& key, const Transform& transform, const Pixels& pixels);
     static std::string describe(const Combination& combination);
-    // In the other thread.
+    void ask(const Combination& combination, Special& special);
+    // In the other threads.
     void make_special(const Combination& combination, Special& special);
     SDL_GPUShader* special_shader(const std::string& settings, const char* entry, bool pixel);
+    void remember(const Combination& combination);
     SDL_GPUGraphicsPipeline* make(const PipelineKey& key, SDL_GPUShader* vertex, SDL_GPUShader* pixel);
 
     SDL_GPUDevice* device_;
     SDL_GPUShader *vertex_ = nullptr, *pixel_ = nullptr, *logic_ = nullptr;  // the general ones
     std::map<PipelineKey, SDL_GPUGraphicsPipeline*> general_;
     std::unordered_map<Combination, Special, Hash> special_;
-    std::map<std::string, SDL_GPUShader*> special_shaders_;  // only for the other thread
-    Worker worker_;  // the last one, so that it ends before the rest goes away
+    struct SpecialShader {
+        std::once_flag once;
+        std::vector<std::uint8_t> code;  // if it was in the file
+        SDL_GPUShader* shader = nullptr;
+    };
+    std::mutex mutex_;  // for the next two
+    std::unordered_map<std::uint64_t, SpecialShader> special_shaders_;  // by a hash of their settings
+    std::unordered_set<Combination, Hash> remembered_;  // those in the file
+    enum Kind : std::uint32_t { kCombination, kCode };
+    std::unique_ptr<RecordFile> file_;
+    std::size_t next_worker_ = 0;
+    std::array<Worker, 4> workers_;  // the last ones, so that they end before the rest goes away
 };
 
 }  // namespace purple

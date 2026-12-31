@@ -9,6 +9,7 @@
 #include <span>
 #include <utility>
 
+#include "core/slow_notes.h"
 #include "graphics/gpu_tools.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -55,6 +56,7 @@ GxSender::GxSender(SDL_GPUDevice* device, SDL_Window* window) : device_(device),
     SDL_GetWindowSizeInPixels(window, &w, &h);
     window_width_ = static_cast<Uint32>(w);
     window_height_ = static_cast<Uint32>(h);
+    worker_.add([this] { get_ready(); });
 }
 
 GxSender::~GxSender() {
@@ -93,21 +95,59 @@ void GxSender::send(GxFrame& frame) {
     worker_.add([this] { draw_and_show(); });
 }
 
+// SDL asks for memory as it needs it, and does not give it back. Each time takes about half a
+// millisecond, and the first pictures of a level need hundreds: they would stop for a moment. So
+// this uses as much as the heaviest places do.
+void GxSender::get_ready() {
+    constexpr std::size_t kNumbers = 6 << 20, kVertices = 6 << 20, kIndices = 2 << 20;
+    constexpr int kPictures = 3;  // that the graphics card may be drawing, or waiting to
+    static constexpr std::array<std::uint8_t, 16384> kNothing{};  // half of what SDL asks for each time
+    SDL_GPUCommandBuffer* const commands =
+        check(SDL_AcquireGPUCommandBuffer(device_), "The graphics card is not responding");
+    for (std::size_t i = 0; i < kNumbers / kNothing.size() / 2; ++i) {
+        SDL_PushGPUVertexUniformData(commands, 0, kNothing.data(), static_cast<Uint32>(kNothing.size()));
+    }
+    vertices_ = {create_buffer(kVertices, SDL_GPU_BUFFERUSAGE_VERTEX), kVertices};
+    indices_ = {create_buffer(kIndices, SDL_GPU_BUFFERUSAGE_INDEX), kIndices};
+    for (int i = 0; i < kPictures; ++i) {
+        // While there is something to do with them, SDL uses others.
+        open(shape_staging_, (kVertices + kIndices) / 2);
+        SDL_UnmapGPUTransferBuffer(device_, shape_staging_.buffer);
+        SDL_GPUCopyPass* const pass = SDL_BeginGPUCopyPass(commands);
+        const SDL_GPUTransferBufferLocation source{shape_staging_.buffer, 0};
+        for (const Buffer& buffer : {vertices_, indices_}) {
+            const SDL_GPUBufferRegion place{buffer.buffer, 0, 256};
+            SDL_UploadToGPUBuffer(pass, &source, &place, true);
+        }
+        SDL_EndGPUCopyPass(pass);
+    }
+    check(SDL_SubmitGPUCommandBuffer(commands), "The graphics card is not responding");
+}
+
 void GxSender::draw_and_show() {
     const std::uint64_t start = SDL_GetTicksNS();
     upload_textures();
     SDL_GPUCommandBuffer* commands =
         check(SDL_AcquireGPUCommandBuffer(device_), "The graphics card is not responding");
-    draw_items(commands);
-    check(SDL_SubmitGPUCommandBuffer(commands), "The graphics card is not responding");
+    {
+        const SlowNote note("asking for what to draw");
+        draw_items(commands);
+    }
+    {
+        const SlowNote note("sending what to draw");
+        check(SDL_SubmitGPUCommandBuffer(commands), "The graphics card is not responding");
+    }
     // Anything sent together with the window's picture waits until the monitor lets go of it. This
     // way the graphics card can already draw meanwhile.
     commands = check(SDL_AcquireGPUCommandBuffer(device_), "The graphics card is not responding");
     const std::uint64_t drawn = SDL_GetTicksNS();
     SDL_GPUTexture* screen = nullptr;
     Uint32 w = 0, h = 0;
-    check(SDL_WaitAndAcquireGPUSwapchainTexture(commands, window_, &screen, &w, &h),
-          "Could not draw in the window");
+    {
+        const SlowNote note("waiting for the card");
+        check(SDL_WaitAndAcquireGPUSwapchainTexture(commands, window_, &screen, &w, &h),
+              "Could not draw in the window");
+    }
     const std::uint64_t acquired = SDL_GetTicksNS();
     if (screen) {
         const SDL_GPUViewport place = place_in_window(w, h, view_.shape);
@@ -153,7 +193,7 @@ void GxSender::copy_picture(SDL_GPUCommandBuffer* commands, SDL_GPUGraphicsPipel
         SDL_PushGPUVertexUniformData(commands, 0, &vertex, sizeof vertex);
         SDL_PushGPUFragmentUniformData(commands, 0, &pixel, sizeof pixel);
         SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
-        given_matrices_ = given_pixels_ = kNone;
+        given_[0] = given_pixels_ = {};
     }
     SDL_EndGPURenderPass(pass);
 }
@@ -175,6 +215,7 @@ std::uint8_t* GxSender::open(Staging& staging, std::size_t size) {
 // one, and all the others have to be in groups of the same size (see kTextureCount).
 void GxSender::upload_textures() {
     if (frame_.uploads.empty()) return;
+    const SlowNote note("sending textures");
     // Direct3D wants rows to start every 256 bytes, and images every 512.
     const auto row_pixels = [](const Image& image) { return (image.width + 63) / 64 * 64; };
     std::vector<std::size_t> places;
@@ -226,6 +267,7 @@ void GxSender::upload_shapes(SDL_GPUCommandBuffer* commands) {
     const std::size_t old_bytes = shapes.kept_before * sizeof(GxVertex);
     const std::size_t all = plain_bytes + wide_bytes + index_bytes + new_bytes;
     if (all == 0) return;
+    const SlowNote note("sending shapes");
     std::uint8_t* const to = open(shape_staging_, all);
     std::memcpy(to, shapes.vertices.data(), plain_bytes);
     std::memcpy(to + plain_bytes, shapes.wide_vertices.data(), wide_bytes);
@@ -273,7 +315,8 @@ bool GxSender::reads_flat(std::size_t next) const {
 
 void GxSender::draw_items(SDL_GPUCommandBuffer* commands) {
     upload_shapes(commands);
-    given_matrices_ = given_transform_ = given_pixels_ = kNone;
+    given_ = {};
+    given_pixels_ = {};
     const Canvas& canvas = frame_.canvas;
     const std::vector<Item>& items = frame_.items;
     const bool several = canvas.samples > 1;
@@ -331,9 +374,7 @@ void GxSender::draw_items(SDL_GPUCommandBuffer* commands) {
     frame_.shapes.wide_vertices.shorten(0);
     frame_.shapes.kept.shorten(0);
     frame_.shapes.indices.shorten(0);
-    frame_.matrices.clear();
-    frame_.transforms.clear();
-    frame_.pixels.clear();
+    frame_.numbers.shorten(0);
 }
 
 void GxSender::fill(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, const Item& item) {
@@ -346,7 +387,7 @@ void GxSender::fill(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, con
     SDL_PushGPUVertexUniformData(commands, 0, &vertex, sizeof vertex);
     SDL_PushGPUFragmentUniformData(commands, 0, &pixel, sizeof pixel);
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
-    given_matrices_ = given_pixels_ = kNone;
+    given_[0] = given_pixels_ = {};
 }
 
 void GxSender::draw_on(SDL_GPUCommandBuffer* commands, bool below, std::size_t first, std::size_t last,
@@ -415,18 +456,16 @@ void GxSender::draw_on(SDL_GPUCommandBuffer* commands, bool below, std::size_t f
             SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), kTextureCount);
             bound_textures = item.logic ? nullptr : &item;
         }
-        if (given_matrices_ != item.matrices) {
-            SDL_PushGPUVertexUniformData(commands, 0, &frame_.matrices[item.matrices], sizeof(Matrices));
-        }
-        if (given_transform_ != item.transform) {
-            SDL_PushGPUVertexUniformData(commands, 1, &frame_.transforms[item.transform], sizeof(Transform));
-        }
-        if (given_pixels_ != item.pixels) {
-            SDL_PushGPUFragmentUniformData(commands, 0, &frame_.pixels[item.pixels], sizeof(Pixels));
-        }
-        given_matrices_ = item.matrices;
-        given_transform_ = item.transform;
-        given_pixels_ = item.pixels;
+        const auto give = [&](Block& given, const Block& block, auto push, Uint32 number) {
+            if (given == block) return;
+            push(commands, number, frame_.numbers.data() + block.first, block.size * 4);
+            given = block;
+        };
+        give(given_[0], item.positions, SDL_PushGPUVertexUniformData, 0);
+        give(given_[1], item.transform, SDL_PushGPUVertexUniformData, 1);
+        give(given_[2], item.normals, SDL_PushGPUVertexUniformData, 2);
+        give(given_[3], item.finals, SDL_PushGPUVertexUniformData, 3);
+        give(given_pixels_, item.pixels, SDL_PushGPUFragmentUniformData, 0);
         SDL_DrawGPUIndexedPrimitives(pass, item.index_count, 1, item.first_index, 0, 0);
     }
     SDL_EndGPURenderPass(pass);

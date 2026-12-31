@@ -79,6 +79,7 @@ Go to **Options → PC Options**, in the main menu or in the pause:
 
 They are kept in `settings.ini`, next to your saved games: `Saved Games\Purple Dragon Recomp`, in your user
 folder. Those are ordinary `.gci` files, one kind that GameCube tools use for copies of a memory card.
+`shaders.bin` is only there to avoid stutters: if you delete it, it is made again as you play.
 
 ## Tools
 

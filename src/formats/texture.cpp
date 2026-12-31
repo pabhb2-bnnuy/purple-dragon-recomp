@@ -35,26 +35,37 @@ Rgba decode_rgb5a3(unsigned c) {
 }
 
 // Like DXT1, but with mixes of 3/8 and 5/8 instead of thirds, and a visible colour under
-// transparent pixels so that filtering does not darken the edges. Writes 4 rows of 4, 8 apart.
-void decode_cmpr_block(std::span<const std::uint8_t> block, Rgba* out) {
+// transparent pixels so that filtering does not darken the edges. Writes 4 rows of 4. Most of the
+// game's textures are like this, and a level has dozens of them in its first picture.
+void decode_cmpr_block(const std::uint8_t* block, Rgba* out, std::size_t stride) {
     const unsigned first = unsigned{block[0]} << 8 | block[1];
     const unsigned second = unsigned{block[2]} << 8 | block[3];
-    std::array<Rgba, 4> palette{decode_rgb565(first), decode_rgb565(second), {}, {}};
-    for (std::size_t c = 0; c < 3; ++c) {
-        const unsigned a = palette[0][c], b = palette[1][c];
-        if (first > second) {
-            palette[2][c] = static_cast<std::uint8_t>((a * 5 + b * 3) >> 3);
-            palette[3][c] = static_cast<std::uint8_t>((a * 3 + b * 5) >> 3);
-        } else {
-            palette[2][c] = palette[3][c] = static_cast<std::uint8_t>((a + b) / 2);
-        }
+    // Red and blue in one number and green in another, with room for the sums.
+    const auto split = [](unsigned c) {
+        const std::uint32_t red = c >> 11, green = c >> 5 & 0x3F, blue = c & 0x1F;
+        return std::array<std::uint32_t, 2>{(red << 3 | red >> 2) | (blue << 3 | blue >> 2) << 16,
+                                            green << 2 | green >> 4};
+    };
+    const auto pack = [](std::uint32_t red_blue, std::uint32_t green, std::uint32_t alpha) {
+        return red_blue | green << 8 | alpha << 24;
+    };
+    const auto a = split(first), b = split(second);
+    std::array<std::uint32_t, 4> palette{pack(a[0], a[1], 255), pack(b[0], b[1], 255)};
+    if (first > second) {
+        const auto mix = [&](std::uint32_t x, std::uint32_t y) {
+            return pack((a[0] * x + b[0] * y) >> 3 & 0xFF00FF, (a[1] * x + b[1] * y) >> 3, 255);
+        };
+        palette[2] = mix(5, 3);
+        palette[3] = mix(3, 5);
+    } else {
+        palette[2] = pack((a[0] + b[0]) >> 1 & 0xFF00FF, (a[1] + b[1]) >> 1, 255);
+        palette[3] = palette[2] & 0xFFFFFF;
     }
-    palette[2][3] = 255;
-    palette[3][3] = first > second ? 255 : 0;
-    for (std::uint32_t row = 0; row < 4; ++row) {
-        for (std::uint32_t column = 0; column < 4; ++column) {
-            out[row * 8 + column] = palette[block[4 + row] >> (6 - 2 * column) & 3];
-        }
+    for (std::size_t row = 0; row < 4; ++row, out += stride) {
+        const unsigned choices = block[4 + row];
+        const std::array<std::uint32_t, 4> four{palette[choices >> 6], palette[choices >> 4 & 3],
+                                                palette[choices >> 2 & 3], palette[choices & 3]};
+        std::memcpy(out, four.data(), sizeof four);
     }
 }
 
@@ -147,7 +158,7 @@ Image decode_pixels(PixelFormat format, std::uint32_t width, std::uint32_t heigh
         case PixelFormat::C14: return fill(16, [&](std::size_t i) { return colour(half(i) & 0x3FFF); });
         case PixelFormat::Cmpr:
             for (std::size_t i = 0; i < 4; ++i) {
-                decode_cmpr_block(tile.subspan(i * 8, 8), &out[i / 2 * 32 + i % 2 * 4]);
+                decode_cmpr_block(&tile[i * 8], &out[i / 2 * 32 + i % 2 * 4], 8);
             }
             return;
         }
@@ -157,6 +168,17 @@ Image decode_pixels(PixelFormat format, std::uint32_t width, std::uint32_t heigh
     Image image{width, height, {}};
     image.rgba.resize(std::size_t{width} * height * 4);
     std::size_t at = 0;
+    if (format == PixelFormat::Cmpr && width % 8 == 0 && height % 8 == 0) {  // straight to its place
+        auto* const to = reinterpret_cast<Rgba*>(image.rgba.data());
+        for (std::size_t y = 0; y < height; y += 8) {
+            for (std::size_t x = 0; x < width; x += 8, at += 32) {
+                for (std::size_t i = 0; i < 4; ++i) {
+                    decode_cmpr_block(&pixels[at + i * 8], to + (y + i / 2 * 4) * width + x + i % 2 * 4, width);
+                }
+            }
+        }
+        return image;
+    }
     for (std::uint32_t y = 0; y < height; y += layout.tile_height) {
         for (std::uint32_t x = 0; x < width; x += layout.tile_width, at += layout.tile_bytes) {
             decode_tile(pixels.subspan(at, layout.tile_bytes));

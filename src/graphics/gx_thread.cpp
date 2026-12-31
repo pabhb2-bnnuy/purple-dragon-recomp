@@ -3,6 +3,8 @@
 #include <chrono>
 #include <utility>
 
+#include "core/slow_notes.h"
+
 namespace purple {
 namespace {
 
@@ -45,6 +47,7 @@ void GxThread::finish() {
     std::unique_lock lock(mutex_);
     if (!sent_.empty() || drawing_) {
         const Clock::time_point start = Clock::now();
+        const SlowNote note("waiting for the drawing thread");
         finished_.wait(lock, [this] { return sent_.empty() && !drawing_; });
         wait_time_ += seconds_since(start);
     }

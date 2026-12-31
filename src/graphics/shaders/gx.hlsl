@@ -6,11 +6,12 @@
 
 // ---- Vertices ----
 
-cbuffer Matrices : register(b0, space1) {
-    float4 positions[64];  // rows; each matrix is three of them
-    float4 finals[64];     // a second set for texture coordinates
-    float4 normals[32];
-};
+// Rows; each matrix is three of them. Only as many as the shape needs have something, and the first
+// four are the last ones (see GxRows).
+cbuffer Positions : register(b0, space1) { float4 positions[64]; };
+cbuffer Normals : register(b2, space1) { float4 normals[32]; };
+cbuffer Finals : register(b3, space1) { float4 finals[64]; };  // a second set for texture coordinates
+#define POSITION_ROW(i) positions[((i) + 4) & 63]
 
 struct Light {
     float4 colour;
@@ -21,10 +22,10 @@ struct Light {
 };
 
 cbuffer Transform : register(b1, space1) {
-    Light lights[8];
     float4 projection[4];
     float4 ambient[2];
     float4 material[2];
+    Light lights[8];
     uint4 channels;             // settings of colour 0, colour 1, alpha 0 and alpha 1
     uint4 texgen[8];            // settings; settings of the second matrix
     uint colour_count;
@@ -118,8 +119,8 @@ PixelInput vertex_main(VertexInput input) {
                         input.matrices[1].z, input.matrices[1].w, input.matrices[2].x};
     float4 raw = input.position;
     uint m = matrices[0];
-    float3 position = float3(dot(positions[m], raw), dot(positions[(m + 1) & 63], raw),
-                             dot(positions[(m + 2) & 63], raw));
+    float3 position = float3(dot(POSITION_ROW(m), raw), dot(POSITION_ROW(m + 1), raw),
+                             dot(POSITION_ROW(m + 2), raw));
     uint n = m & 31;
     float3 normal = float3(dot(normals[n].xyz, input.normal.xyz),
                            dot(normals[(n + 1) & 31].xyz, input.normal.xyz),
@@ -155,8 +156,8 @@ PixelInput vertex_main(VertexInput input) {
         float4 from = source == 0 ? raw : source == 1 ? input.normal
                     : source >= 5 ? float4(uvs[(source - 5) & 7], 1, 1) : float4(0, 0, 1, 1);
         uint t = matrices[1 + i];
-        float3 uv = float3(dot(positions[t], from), dot(positions[(t + 1) & 63], from),
-                           (settings & 2) ? dot(positions[(t + 2) & 63], from) : 1);
+        float3 uv = float3(dot(POSITION_ROW(t), from), dot(POSITION_ROW(t + 1), from),
+                           (settings & 2) ? dot(POSITION_ROW(t + 2), from) : 1);
         if (USE_FINALS) {
             uint second = TEXGENS[i].y;
             if (second & 256) uv = normalize(uv);
@@ -184,21 +185,20 @@ struct Stage {
 };
 
 cbuffer Pixels : register(b0, space3) {
-    Stage stages[16];
     int4 registers[4];
     int4 constants[4];
-    uint4 swaps;          // four orders for the channels, 2 bits each
-    float4 scales[8];     // texture coordinates; x and y, then detail bias
     float4 fog_colour;
-    uint stage_count;
-    uint alpha_test;
-    uint fog_settings;
     float fog_a;
     float fog_b;
     float fog_c;
-    uint has_alpha;       // whether the picture being drawn keeps alpha
+    uint fog_settings;
+    uint alpha_test;
     int fixed_alpha;      // written instead of the result; -1 for none
     uint logic_operation;
+    uint stage_count;
+    float4 scales[8];     // texture coordinates; x and y, then detail bias
+    uint4 swaps;          // four orders for the channels, 2 bits each
+    Stage stages[16];
 };
 
 float4 sample_texture(uint map, float2 uv, float2 dx, float2 dy) {

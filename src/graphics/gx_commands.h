@@ -70,11 +70,28 @@ struct GxShapes {
 enum class GxShape { Triangles, Lines };
 enum class GxVertices { Plain, Wide, Kept };  // in which list they are
 
+// How many rows of the matrices something uses, from the first one. The first four are the numbers
+// 60 to 63, because games keep there the matrix that changes nothing: most shapes use that one and
+// the one of number 0.
+struct GxRows {
+    unsigned positions = 0, normals = 0;
+    static constexpr std::size_t kCount = 64, kNormals = 32, kMoved = 4;
+
+    void add_position(unsigned matrix) {
+        add_texture(matrix);
+        normals = std::max(normals, std::min<unsigned>(matrix % kNormals + 3, kNormals));
+    }
+    void add_texture(unsigned matrix) {
+        positions = std::max(positions, std::min<unsigned>((matrix + kMoved) % kCount + 3, kCount));
+    }
+};
+
 // The last thing added to the shapes.
 struct GxDraw {
     GxShape shape = GxShape::Triangles;
     GxVertices vertices = GxVertices::Plain;
     bool opaque_colours = true;  // no vertex colour is see-through
+    GxRows rows;  // of the matrices that it uses
     std::size_t first_vertex = 0, first_index = 0;  // the first vertex does not matter if they are kept
     std::size_t index_count = 0;
 };
@@ -90,7 +107,9 @@ struct GxState {
     std::array<std::array<std::int32_t, 4>, 4> tev_constant{};
 
     // Each grows when something in its part changes, so that nobody has to compare it all.
-    std::uint32_t matrices_version = 1;   // xf up to 0x5FF
+    std::uint32_t matrices_version = 1;   // xf up to 0x3FF
+    std::uint32_t normals_version = 1;    // xf from 0x400
+    std::uint32_t finals_version = 1;     // xf from 0x500 to 0x5FF. These also count as the next one
     std::uint32_t transform_version = 1;  // the rest of xf
     std::uint32_t pixels_version = 1;     // bp
 
@@ -141,9 +160,16 @@ private:
     void set_cp(std::uint8_t reg, std::uint32_t value);
     void set_bp(std::uint32_t value);
     const GxLayout& layout(unsigned format);
-    // Reads vertices to a place for them. Returns whether no colour is see-through.
+    // What is worth knowing about some vertices.
+    struct About {
+        bool opaque_colours = true;
+        GxRows rows;  // of the matrices that each one chooses
+    };
+    // Reads vertices to a place for them.
     template <typename Vertex>
-    bool read_vertices(const GxLayout& layout, std::span<const std::uint8_t> in, std::size_t count, Vertex* to);
+    About read_vertices(const GxLayout& layout, std::span<const std::uint8_t> in, std::size_t count, Vertex* to);
+    // Tells the listener about shapes that have just been added.
+    void draw(const About& vertices);
     // Both add to the listener's shapes.
     void draw_shape(const GxLayout& layout, std::uint8_t command, std::span<const std::uint8_t> in, std::uint32_t count);
     // Draws a list with vertices that are kept, if it is of those that do not change.
@@ -169,7 +195,7 @@ private:
         };
         std::vector<Part> parts;
         std::vector<std::uint32_t> indices;
-        bool opaque_colours = true;
+        About about;
         unsigned changes = 0;  // times that the game wrote something else there
     };
     [[nodiscard]] ListKey key_of(std::uint32_t address, std::uint32_t size, const GxLayout& layout, unsigned format) const;

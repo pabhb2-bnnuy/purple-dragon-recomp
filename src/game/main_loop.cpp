@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "core/slow_notes.h"
 #include "game/spyro_speed.h"
 #include "game/trails.h"
 #include "runtime/frame_steps.h"
@@ -40,6 +41,7 @@ MainLoop::~MainLoop() { g_loop = nullptr; }
 
 // Advances the game. Returns whether it wants to end.
 void MainLoop::update(Cpu* c) {
+    const SlowNote note("the game itself");
     MainLoop& loop = *g_loop;
     const double step =
         std::max(to_seconds(loop.clock_.tick(loop.console_.nanoseconds())), kShortestStep);

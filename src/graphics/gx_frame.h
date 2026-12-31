@@ -26,18 +26,16 @@ using Float4 = std::array<float, 4>;
 using Uint4 = std::array<std::uint32_t, 4>;
 using Int4 = std::array<std::int32_t, 4>;
 
-// These match the cbuffers in gx.hlsl.
-struct Matrices {
-    std::array<std::uint32_t, 256> positions, finals;  // floats, copied as they are
-    std::array<Float4, 32> normals;
-};
+// These match the cbuffers in gx.hlsl. Those numbers are sent for nearly every shape, so what is
+// always needed goes first, and only the start of each block is sent.
 struct Light {
     Float4 colour, angle, distance, position, direction;
 };
 struct Transform {
-    std::array<Light, 8> lights;
     std::array<Float4, 4> projection;
     std::array<Float4, 2> ambient, material;
+    std::array<Light, 8> lights;
+    // From here on, the shaders for a single combination have it written in them.
     Uint4 channels;
     std::array<Uint4, 8> texgen;
     std::uint32_t colour_count, texgen_count, use_finals, padding;
@@ -46,16 +44,21 @@ struct Stage {
     std::uint32_t colour, alpha, order, constants;
 };
 struct Pixels {
-    std::array<Stage, 16> stages;
     std::array<Int4, 4> registers, constants;
-    Uint4 swaps;
-    std::array<Float4, 8> scales;
     Float4 fog_colour;
-    std::uint32_t stage_count, alpha_test, fog_settings;
     float fog_a, fog_b, fog_c;
-    std::uint32_t has_alpha;
+    std::uint32_t fog_settings, alpha_test;
     std::int32_t fixed_alpha;
-    std::uint32_t logic_operation, padding[3];
+    std::uint32_t logic_operation, stage_count;
+    std::array<Float4, 8> scales;
+    // From here on, the same.
+    Uint4 swaps;
+    std::array<Stage, 16> stages;
+};
+// A part of GxFrame::numbers.
+struct Block {
+    std::uint32_t first = 0, size = 0;  // in 32-bit numbers
+    bool operator==(const Block&) const = default;
 };
 
 // Something to do for a frame. They are collected first, so that all the vertices can be sent to
@@ -68,7 +71,7 @@ struct Item {
     GxVertices vertices = GxVertices::Plain;
     bool below = false;  // Draw, Copy and Fill: on the surface below the picture
     Uint32 first_index = 0, index_count = 0;
-    std::size_t matrices = 0, transform = 0, pixels = 0;
+    Block positions, normals, finals, transform, pixels;
     std::array<SDL_GPUTextureSamplerBinding, kTextureCount> textures{};
     SDL_GPUViewport viewport{};
     std::array<float, 4> area{};  // corner and size, in the game's pixels
@@ -123,9 +126,7 @@ struct GxFrame {
     std::vector<TextureUpload> uploads;
     GxShapes shapes;
     std::vector<Item> items;
-    std::vector<Matrices> matrices;
-    std::vector<Transform> transforms;
-    std::vector<Pixels> pixels;
+    GxList<std::uint32_t> numbers;  // matrices and settings, for the shaders
     Canvas canvas;
     bool canvas_is_new = true;
     SDL_GPUTexture* shown = nullptr;  // the finished picture

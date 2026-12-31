@@ -17,6 +17,7 @@ public:
 private:
     double last_time_ = 0, last_idle_ = 0;  // at the last frame
     std::vector<double> busy_;              // of each frame since we last printed
+    double usual_ = 1;                      // how long most frames took before that
     // When we last printed.
     double time_ = 0, idle_ = 0, sending_ = 0, card_ = 0, waiting_ = 0, drawing_ = 0;
 };

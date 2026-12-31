@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL_gpu.h>
 
+#include <filesystem>
 #include <memory>
 
 #include "formats/texture.h"
@@ -27,6 +28,10 @@ public:
 
     // Draws everything with the general shaders, as it does until the special ones are ready.
     void use_one_shader();
+
+    // Keeps in this file the shaders that it makes, to have them ready the next time. After the
+    // first `set_view`, and before drawing.
+    void use_shader_file(const std::filesystem::path& path);
 
     // False if the display cannot do it.
     bool set_vsync(bool enabled);

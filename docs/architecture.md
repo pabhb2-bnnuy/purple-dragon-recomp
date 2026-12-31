@@ -48,7 +48,8 @@ and `tests/test_original.cpp` runs both versions and compares them.
 ## `src/core`
 Pure logic. `FrameClock` and `FrameLimiter` are *given* the time instead of asking for it, so tests
 can run ten seconds at 5000 fps instantly. `Worker` does things in another thread, one after another.
-`Settings` are the player's options, and the text of the file where they are kept.
+`Settings` are the player's options, and the text of the file where they are kept. `RecordFile` keeps things
+that take a while to make. `SlowNote` notes what may have held up a frame, for `--times`.
 
 ## `src/game`
 The game's own functions, written again. `MainLoop` drives it at any frame rate, `trails.cpp` and
@@ -117,8 +118,12 @@ frame it waits for the one before, so there is never more than one on its way.
 - One pair of shaders does what the chip did with fixed circuits. The game's settings are data for
   them, so there are no pauses to compile shaders while playing.
 - That is slow for the graphics card, so `GxPipelines` also makes shaders for the exact settings that the
-  game is using, in a low-priority thread. They are the same source with the settings as constants. While
-  one is not ready, the general one draws the same picture. `--one-shader` uses only that one.
+  game is using, in low-priority threads. They are the same source with the settings as constants. While
+  one is not ready, the general one draws the same picture. `--one-shader` uses only that one. All of them
+  are kept in `shaders.bin`, next to `settings.ini`, and made again when the program starts. That file can
+  be deleted at any time.
+- What the shaders need to know, like matrices, is different for nearly every shape. Each block of numbers
+  has first what is always needed, and only that part is sent.
 - Shapes are collected for a whole frame, and those drawn alike are joined.
 - The picture is drawn at the window's size, not enlarged from the original 640 pixels. `GxView` says its
   shape and size, and how many times larger to draw it for antialiasing.
