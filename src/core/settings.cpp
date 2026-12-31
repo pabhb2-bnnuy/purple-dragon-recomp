@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cstdio>
 #include <optional>
+#include <system_error>
 
 namespace purple {
 namespace {

@@ -1,6 +1,7 @@
 // purple-extract: looks inside a GameCube disc image and unpacks its files.
 #include <algorithm>
 #include <cstdio>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <functional>
