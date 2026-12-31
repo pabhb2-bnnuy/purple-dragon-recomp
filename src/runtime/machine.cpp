@@ -244,12 +244,12 @@ std::uint32_t load_device(Cpu* c, std::uint32_t address, std::uint32_t size) {
 }
 
 void store_device(Cpu* c, std::uint32_t address, std::uint32_t size, std::uint32_t value) {
-    if (std::uint8_t* p = ember::scratch_at(c, address, size)) {
+    if ((address & ~31u) == ember::kGraphicsQueue) {  // first: it is where nearly everything goes
+        Machine::current().graphics_queue(size, value);
+    } else if (std::uint8_t* p = ember::scratch_at(c, address, size)) {
         for (std::uint32_t i = 0; i < size; ++i) {
             p[i] = static_cast<std::uint8_t>(value >> 8 * (size - 1 - i));
         }
-    } else if ((address & ~31u) == ember::kGraphicsQueue) {
-        Machine::current().graphics_queue(size, value);
     } else if (address >> 24 != 0xCC && address >> 24 != 0xC8) {
         bad_address(c, address);
     }

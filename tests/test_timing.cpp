@@ -1,9 +1,13 @@
+#include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
 #include <initializer_list>
 
 #include "check.h"
 #include "core/frame_clock.h"
 #include "core/frame_limiter.h"
+#include "core/precise_sleep.h"
 
 using namespace ember;
 
@@ -78,6 +82,20 @@ void test_limiter_edges() {
     CHECK(limiter.wait_time(late) == 10'000'000);  // back to the normal pace at once
 }
 
+// Never early, and usually not late. "Usually", because other programs also want the processor.
+void test_sleep_is_precise() {
+    using Clock = std::chrono::steady_clock;
+    std::array<double, 15> late{};
+    for (double& ms : late) {
+        const auto start = Clock::now();
+        precise_sleep(4'000'000);
+        ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count() - 4;
+        CHECK(ms >= 0);
+    }
+    std::ranges::sort(late);
+    CHECK(late[late.size() / 2] < 1);
+}
+
 }  // namespace
 
 int main() {
@@ -86,5 +104,6 @@ int main() {
     test_clock_edges();
     test_limiter_keeps_pace();
     test_limiter_edges();
+    test_sleep_is_precise();
     return check::finish();
 }

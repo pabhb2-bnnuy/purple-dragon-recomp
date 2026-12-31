@@ -1,6 +1,7 @@
 // The reader of the console's drawing commands, fed by hand, and the decoder of its pictures.
 #include <bit>
 #include <algorithm>
+#include <initializer_list>
 #include <stdexcept>
 #include <vector>
 
@@ -87,6 +88,53 @@ void test_shape_from_arrays() {
     CHECK(draw.opaque_colours);
 }
 
+// All kinds of attributes at once, each from a different place.
+void test_mixed_attributes() {
+    Chip chip;
+    const auto put = [&](std::size_t at, std::initializer_list<int> values) {
+        for (const int value : values) chip.memory[at++] = static_cast<std::uint8_t>(value);
+    };
+    put(32 + 6, {0x01, 0x80, 0xFF, 0x00, 0x00, 0x40});  // position 1: halves with 8 bits after the point
+    put(128 + 9 * 2, {64, 0, -32});                     // normal 2
+    chip.cp(0x50, 1u | 2u << 9 | 3u << 11 | 1u << 13);
+    chip.cp(0x60, 1);
+    chip.cp(0x70, 1u | 3u << 1 | 8u << 4 | 1u << 9 | 1u << 10 | 1u << 21 | 2u << 22 | 4u << 25 | 1u << 31);
+    chip.cp(0xA0, 32);
+    chip.cp(0xB0, 6);
+    chip.cp(0xA1, 128);
+    chip.cp(0xB1, 9);
+    const auto triangle = [&](std::uint32_t position) {
+        chip.commands.write(1, 0x90);
+        chip.commands.write(2, 3);
+        for (std::uint32_t i = 0; i < 3; ++i) {
+            chip.commands.write(1, 30 + i);     // matrix
+            chip.commands.write(1, position);
+            for (int k = 0; k < 3; ++k) chip.commands.write(2, 2);  // a position for each direction
+            chip.commands.write(2, i == 1 ? 0xF800 : 0x001F);
+            chip.commands.write(4, 0x00180000 + i);
+        }
+    };
+    triangle(1);
+    CHECK(chip.seen.draws.size() == 1);
+    if (chip.seen.draws.empty()) return;
+    const GxVertex& vertex = chip.seen.draws[0].vertices[1];
+    CHECK(vertex.matrices[0] == 31);
+    CHECK((vertex.position == std::array<float, 3>{1.5f, -1, 0.25f}));
+    CHECK((vertex.normal == std::array<float, 3>{1, 0, -0.5f}));
+    CHECK((vertex.colour[0] == std::array<std::uint8_t, 4>{255, 0, 0, 255}));
+    CHECK((vertex.colour[1] == std::array<std::uint8_t, 4>{255, 255, 255, 255}));
+    CHECK((vertex.uv[0] == std::array<float, 2>{1.5f, 0.0625f}));
+
+    // A new format has to be noticed, and what is outside memory reads as nothing.
+    chip.cp(0x70, 1u | 3u << 1 | 7u << 4 | 1u << 9 | 1u << 10 | 1u << 21 | 2u << 22 | 4u << 25 | 1u << 31);
+    triangle(1);
+    triangle(200);
+    CHECK(chip.seen.draws.size() == 3);
+    if (chip.seen.draws.size() != 3) return;
+    CHECK(chip.seen.draws[1].vertices[0].position[0] == 3);
+    CHECK((chip.seen.draws[2].vertices[0].position == std::array<float, 3>{}));
+}
+
 void test_settings() {
     Chip chip;
     const auto version = chip.commands.state().pixels_version;
@@ -147,6 +195,7 @@ void test_pictures() {
 int main() {
     test_shape_in_the_stream();
     test_shape_from_arrays();
+    test_mixed_attributes();
     test_settings();
     test_pictures();
     return check::finish();

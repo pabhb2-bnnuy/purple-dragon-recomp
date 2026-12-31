@@ -12,8 +12,10 @@
 #include <string_view>
 
 #include "app/driver.h"
+#include "app/frame_times.h"
 #include "app/input.h"
 #include "app/speaker.h"
+#include "core/precise_sleep.h"
 #include "graphics/gx_renderer.h"
 #include "runtime/console.h"
 
@@ -30,6 +32,8 @@ constexpr const char* kUsage =
     "  --saves <folder>       where to keep saved games (Saved Games/Emberwing)\n"
     "\n"
     "For development:\n"
+    "  --even                 no hurry: the game waits for the PC, and all frames take the same\n"
+    "  --times                say every second how long frames take, and in what\n"
     "  --speed <n>            run the game's clock n times faster\n"
     "  --seconds <n>          close by itself; these seconds are the game's\n"
     "  --shots <folder>       save a picture every so often, as .bmp\n"
@@ -50,7 +54,7 @@ struct Press {
 struct Options {
     std::string disc, shots, record, saves, drive;
     int width = 1280, height = 896, speed = 1;
-    bool fullscreen = false, mute = false;
+    bool fullscreen = false, mute = false, even = false, times = false;
     double seconds = 0, every = 2;
     std::vector<Press> presses;
 };
@@ -91,6 +95,10 @@ bool parse(int argc, char** argv, Options& options) {
             options.disc = name;
         } else if (name == "--fullscreen") {
             options.fullscreen = true;
+        } else if (name == "--even") {
+            options.even = true;
+        } else if (name == "--times") {
+            options.times = true;
         } else if (name == "--mute") {
             options.mute = true;
         } else if (++i == argc) {
@@ -179,6 +187,7 @@ void run(const Options& options) {
 
     Input input;
     console.speed = options.speed;
+    console.even = options.even;
     std::optional<Driver> driver;
     if (!options.drive.empty()) driver.emplace(console, to_path(options.drive));
     console.read_pad = [&](int port) {
@@ -201,7 +210,7 @@ void run(const Options& options) {
 
     Speaker speaker;
     // Sound that goes faster than the sound card has nowhere to go.
-    if (!options.mute && options.speed == 1) speaker.open();
+    if (!options.mute && options.speed == 1 && !options.even) speaker.open();
     if (!options.record.empty()) speaker.record(options.record);
     console.on_sound = [&](std::span<const std::int16_t> samples, int rate) {
         speaker.play(samples, rate);
@@ -210,6 +219,7 @@ void run(const Options& options) {
     double next_shot = options.every, title_time = 0;
     std::uint64_t title_frames = 0;
     int shot = 0;
+    FrameTimes times;
     console.on_retrace = [&] {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
@@ -227,6 +237,7 @@ void run(const Options& options) {
             if (const std::string picture = driver->update(); !picture.empty()) save_picture(renderer, picture);
         }
         const double now = console.seconds();
+        if (options.times) times.update(console, renderer);
         if (now - title_time >= 1) {
             const std::string title =
                 "Emberwing - " +
@@ -261,8 +272,10 @@ int main(int argc, char** argv) {
         return 2;
     }
     std::setvbuf(stdout, nullptr, _IONBF, 0);
+    prefer_speed();
     int result = 0;
     try {
+        if (!SDL_HasAVX2()) throw std::runtime_error("This processor is too old: it needs AVX2, from 2013");
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) throw std::runtime_error(SDL_GetError());
         run(options);
     } catch (const std::exception& error) {

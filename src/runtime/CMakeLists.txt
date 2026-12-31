@@ -34,14 +34,17 @@ add_library(ember_translated STATIC ${sources})
 target_include_directories(ember_translated PRIVATE ${PROJECT_SOURCE_DIR}/src)
 if(MSVC)
   # Generated code has labels, variables and conversions that a person would not write.
-  target_compile_options(ember_translated PRIVATE /W3 /wd4101 /wd4102 /wd4146 /wd4723 /utf-8)
+  # AVX2 (PCs since 2013) multiplies and adds in one step, as the console did all the time.
+  target_compile_options(ember_translated PRIVATE /W3 /wd4101 /wd4102 /wd4146 /wd4723 /utf-8 /GS- /arch:AVX2)
+else()
+  target_compile_options(ember_translated PRIVATE -mavx2 -mfma)
 endif()
 
 add_library(ember_runtime STATIC cards.cpp console.cpp devices.cpp machine.cpp os.cpp
   replacements.cpp threads.cpp)
 target_link_libraries(ember_runtime
   PUBLIC ember_formats ember_saves ember_sound ember_translated
-  PRIVATE ember_video ember_warnings
+  PRIVATE ember_core ember_video ember_warnings
 )
 if(MSVC)
   # Our C functions can throw: that is how the game stops.

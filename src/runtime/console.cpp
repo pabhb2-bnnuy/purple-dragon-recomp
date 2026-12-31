@@ -4,8 +4,8 @@
 #include <chrono>
 #include <cstdio>
 #include <stdexcept>
-#include <thread>
 
+#include "core/precise_sleep.h"
 #include "formats/ciso.h"
 
 namespace ember {
@@ -83,6 +83,8 @@ Console::Console(const std::filesystem::path& disc_image)
 Console::~Console() { g_console = nullptr; }
 
 std::uint64_t Console::ticks() const {
+    // A microsecond more each time, for loops that wait for a moment to come.
+    if (even) return start_ticks_ + (even_ticks_ += kTicksPerSecond / 1'000'000);
     const std::uint64_t ns = (host_nanoseconds() - start_) * static_cast<std::uint64_t>(speed);
     return start_ticks_ + ns / 1000 * 81 / 2 + ns % 1000 * 81 / 2000;  // 40.5 in a microsecond
 }
@@ -116,19 +118,14 @@ void Console::message(const std::string& text) {
 }
 
 void Console::wait_for_interrupt() const {
-    // Everything happens in this thread, so nothing can wake the game before then. Windows may
-    // wake us more than a millisecond late, so the end of the wait is spent looking at the clock.
-    using namespace std::chrono_literals;
+    // Everything happens in this thread, so nothing can wake the game before then.
     const std::uint64_t next = sound.playing ? std::min(next_retrace_, next_sound_) : next_retrace_;
+    if (even) even_ticks_ = std::max(even_ticks_, next - start_ticks_);
+    const std::uint64_t from = host_nanoseconds();
     for (std::uint64_t now = ticks(); now < next; now = ticks()) {
-        const std::chrono::duration<double> left(static_cast<double>(next - now) /
-                                                 (static_cast<double>(kTicksPerSecond) * speed));
-        if (left > 2ms) {
-            std::this_thread::sleep_for(1ms);
-        } else {
-            std::this_thread::yield();
-        }
+        precise_sleep((next - now) * 2000 / 81 / static_cast<std::uint64_t>(speed) + 1);
     }
+    idle_time += static_cast<double>(host_nanoseconds() - from) / 1e9;
 }
 
 void Console::call_interrupt(std::uint32_t function, std::span<const std::uint32_t> arguments) {

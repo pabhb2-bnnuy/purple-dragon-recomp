@@ -46,6 +46,19 @@ struct GxState {
     [[nodiscard]] float xf_float(std::size_t at) const;
 };
 
+// How the chip is told to read one vertex: the registers that say it, unpacked.
+struct GxLayout {
+    bool ready = false;  // whether the rest is up to date
+    std::size_t size = 0;  // bytes in the stream for each vertex
+    unsigned matrices = 0;  // one bit each: position, then the eight texture coordinates
+    unsigned position = 0, normal = 0, colour[2]{}, uv[8]{};
+    unsigned position_count = 0, position_type = 0, position_shift = 0;
+    unsigned normal_count = 0, normal_type = 0;
+    bool normal_index3 = false;
+    unsigned colour_type[2]{};
+    unsigned uv_count[8]{}, uv_type[8]{}, uv_shift[8]{};
+};
+
 class GxListener {
 public:
     virtual ~GxListener() = default;
@@ -72,14 +85,17 @@ private:
     void set_xf(std::size_t at, std::uint32_t value);
     void set_cp(std::uint8_t reg, std::uint32_t value);
     void set_bp(std::uint32_t value);
-    [[nodiscard]] std::size_t vertex_size(unsigned format) const;
-    void read_vertices(std::uint8_t command, std::span<const std::uint8_t> in, std::size_t count);
+    const GxLayout& layout(unsigned format);
+    void read_vertices(const GxLayout& layout, std::span<const std::uint8_t> in, std::size_t count);
+    void draw_shape(std::uint8_t command, std::uint32_t count);
 
     Memory memory_;
     GxListener& listener_;
     GxState state_;
     GxDraw draw_;  // kept to reuse its memory
-    std::vector<std::uint8_t> waiting_;
+    std::array<GxLayout, 8> layouts_;
+    std::vector<std::uint8_t> waiting_;  // only the first `filled_` bytes count
+    std::size_t filled_ = 0;
     std::size_t needed_ = 1;  // no point in looking again before there are this many bytes
 };
 

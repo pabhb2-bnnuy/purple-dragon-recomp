@@ -55,6 +55,11 @@ public:
     [[nodiscard]] double seconds() const;       // since `run`, by that clock
     // Makes that clock faster, to test without waiting. Set it before `run`.
     int speed = 1;
+    // Only lets it go on while the game waits, so that every frame takes the same however slow or
+    // fast the PC is. Also for tests, and to set before `run`.
+    bool even = false;
+    // Seconds on the wall that the game has spent with nothing to do.
+    mutable double idle_time = 0;
     // Time that the game must not notice, such as when a test has stopped it.
     void skip(std::chrono::nanoseconds time) { start_ += static_cast<std::uint64_t>(time.count()); }
     [[nodiscard]] std::uint32_t retraces() const { return retraces_; }
@@ -101,6 +106,7 @@ private:
     std::unique_ptr<Threads> threads_;
     std::unique_ptr<Mixer> mixer_;
     std::uint64_t start_ = 0, start_ticks_ = 0;
+    mutable std::uint64_t even_ticks_ = 0;
     std::uint64_t next_retrace_ = 0, next_sound_ = 0;
     std::uint32_t retraces_ = 0;
     struct Pending {
