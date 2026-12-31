@@ -2,11 +2,14 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "app/call_counter.h"
 #include "app/path.h"
 #include "runtime/console.h"
 
@@ -30,6 +33,8 @@ namespace ember {
 //   place <x> <y> <z>                 takes the hero there at once, as the game does itself
 //   look <name> [seconds]             turns the camera to whatever is nearest with that in its name
 //   near <distance> [name]            lists what there is around
+//   count <seconds> <text|text...>    how many times those functions are called, and from where
+//   rate <fps>                        changes the limit of frames per second
 //   shot <file.bmp>
 //   quit
 class Driver {
@@ -39,6 +44,8 @@ public:
     // To call at every retrace. Returns the picture to save now, if any.
     std::string update();
     [[nodiscard]] PadState pad() const { return pad_; }
+
+    std::function<void(std::uint32_t frames_per_second)> set_limit;
 
 private:
     using Vector = Place;
@@ -77,6 +84,8 @@ private:
     int stuck_ = 0;
     Vector to_, last_;
     PadState held_;
+
+    std::unique_ptr<CallCounter> counter_;
 
     std::vector<PathStep> way_;
     std::size_t next_ = 0;

@@ -23,10 +23,12 @@ foreach(i RANGE ${last})
   list(APPEND sources ${generated}/game_${padding}${i}.c)
 endforeach()
 set(translator ${PROJECT_SOURCE_DIR}/tools/recompile/recompile.py)
+set(frame_steps ${PROJECT_SOURCE_DIR}/tools/recompile/frame_steps.txt)
 add_custom_command(
   OUTPUT ${sources}
   COMMAND Python3::Interpreter ${translator} ${program} ${generated} --files ${count}
-  DEPENDS ${translator} ${program}
+          --frame-steps ${frame_steps}
+  DEPENDS ${translator} ${frame_steps} ${program}
   COMMENT "Translating the game"
   VERBATIM
 )

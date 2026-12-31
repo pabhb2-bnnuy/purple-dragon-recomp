@@ -16,6 +16,7 @@
 #include "app/input.h"
 #include "app/speaker.h"
 #include "core/precise_sleep.h"
+#include "game/main_loop.h"
 #include "graphics/gx_renderer.h"
 #include "runtime/console.h"
 
@@ -28,10 +29,13 @@ constexpr const char* kUsage =
     "\n"
     "  --fullscreen           start in fullscreen\n"
     "  --size <w>x<h>         size of the window (1280x896)\n"
+    "  --limit <fps>          the most frames in a second (0: as many as the screen shows)\n"
+    "  --no-vsync             does not wait for the screen: less delay, but the picture may tear\n"
     "  --mute                 no sound\n"
     "  --saves <folder>       where to keep saved games (Saved Games/Emberwing)\n"
     "\n"
     "For development:\n"
+    "  --original             the game's own main loop, at 30 fps\n"
     "  --even                 no hurry: the game waits for the PC, and all frames take the same\n"
     "  --times                say every second how long frames take, and in what\n"
     "  --speed <n>            run the game's clock n times faster\n"
@@ -55,6 +59,8 @@ struct Options {
     std::string disc, shots, record, saves, drive;
     int width = 1280, height = 896, speed = 1;
     bool fullscreen = false, mute = false, even = false, times = false;
+    bool vsync = true, original = false;
+    std::uint32_t limit = 0;
     double seconds = 0, every = 2;
     std::vector<Press> presses;
 };
@@ -95,6 +101,10 @@ bool parse(int argc, char** argv, Options& options) {
             options.disc = name;
         } else if (name == "--fullscreen") {
             options.fullscreen = true;
+        } else if (name == "--no-vsync") {
+            options.vsync = false;
+        } else if (name == "--original") {
+            options.original = true;
         } else if (name == "--even") {
             options.even = true;
         } else if (name == "--times") {
@@ -109,6 +119,8 @@ bool parse(int argc, char** argv, Options& options) {
                 options.height > 16384) {
                 return false;
             }
+        } else if (name == "--limit") {
+            options.limit = static_cast<std::uint32_t>(std::clamp(std::atoi(argv[i]), 0, 1000));
         } else if (name == "--seconds") {
             options.seconds = std::atof(argv[i]);
         } else if (name == "--speed") {
@@ -179,7 +191,13 @@ void run(const Options& options) {
         return {console.machine().memory() + address, MEMORY_SIZE - address};
     };
     GxRenderer renderer(window.get(), memory);
-    renderer.set_vsync(false);  // the game keeps its own pace for now
+    std::optional<MainLoop> loop;
+    if (!options.original) {
+        loop.emplace(console);
+        // Without waits, time would not pass when it is even.
+        loop->set_limit(options.even && options.limit == 0 ? 60 : options.limit);
+    }
+    renderer.set_vsync(options.vsync && !options.original && !options.even);
     GxCommands commands(memory, renderer);
     console.machine().graphics_queue = [&](std::uint32_t size, std::uint32_t value) {
         commands.write(size, value);
@@ -189,7 +207,10 @@ void run(const Options& options) {
     console.speed = options.speed;
     console.even = options.even;
     std::optional<Driver> driver;
-    if (!options.drive.empty()) driver.emplace(console, to_path(options.drive));
+    if (!options.drive.empty()) {
+        driver.emplace(console, to_path(options.drive));
+        if (loop) driver->set_limit = [&](std::uint32_t limit) { loop->set_limit(limit); };
+    }
     console.read_pad = [&](int port) {
         PadState state = input.read(port);
         if (driver && port == 0) state = driver->pad();

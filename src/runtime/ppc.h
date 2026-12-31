@@ -35,6 +35,17 @@ struct Cpu {
 #define TEXT_START 0x80003100u
 #define MEMORY_SIZE 0x01800000u
 
+/* How long this frame is, for the instructions in tools/recompile/frame_steps.txt: 1 if it is one
+ * of the original's, a 30th of a second. And 1 once in every 30th of a second, otherwise 0. */
+#ifdef __cplusplus
+extern "C" {
+#endif
+extern double g_frame_length;
+extern uint32_t g_new_count;
+#ifdef __cplusplus
+}
+#endif
+
 /* Provided by the host. bad_address and unsupported report the problem and do not return. */
 #ifdef __cplusplus
 extern "C" {
@@ -44,6 +55,9 @@ void unsupported(Cpu* c, uint32_t at, const char* what);
 void call_address(Cpu* c, uint32_t address);
 /* In loops where the game only waits for an interrupt to change something in memory. */
 void wait_for_change(Cpu* c);
+/* How many things to make in this frame. In short ones chance decides whether there is one more, so
+ * that they are as many in all. */
+double each_frame_whole(double number);
 /* Addresses outside main memory: the graphics queue and the processor's scratch memory. */
 uint32_t load_device(Cpu* c, uint32_t address, uint32_t size);
 void store_device(Cpu* c, uint32_t address, uint32_t size, uint32_t value);
@@ -176,6 +190,28 @@ INLINE uint32_t shift_right_signed(Cpu* c, uint32_t v, uint32_t n) {
 INLINE uint32_t divide_signed(uint32_t a, uint32_t b) {
     if (!b || (a == 0x80000000u && b == 0xFFFFFFFFu)) return (a >> 31) ? 0xFFFFFFFFu : 0;
     return (uint32_t)((int32_t)a / (int32_t)b);
+}
+
+/* Changes that the original made once in each of its frames, for a frame of any length. */
+INLINE double each_frame_step(double amount) { return (float)(amount * g_frame_length); }
+INLINE double each_frame_video(double amount) { return (float)(amount * g_frame_length * 2); }
+INLINE double each_frame_speed(double distance) { return (float)(distance / g_frame_length); }
+INLINE double each_frame_noise(double amount) { return (float)(amount * sqrt(g_frame_length)); }
+INLINE double each_frame_keep(double factor) {
+    double size = pow(fabs(factor), g_frame_length);
+    return (float)(factor < 0 && g_new_count ? -size : size);
+}
+INLINE double each_frame_blend(double share) {
+    return share >= 1 ? 1 : (float)(1 - pow(1 - share, g_frame_length));
+}
+/* The original noticed that a wait was over in the first frame after it. */
+INLINE double each_frame_wait(double seconds) {
+    double frames = ceil(seconds * 30 - 0.001);
+    return (float)((frames < 1 ? 1 : frames) / 30);
+}
+INLINE double each_frame_least(double number) { return number < 1 ? 1 : number; }
+INLINE double part_of_change(double before, double after) {
+    return g_frame_length >= 1 ? after : (float)(before + (after - before) * g_frame_length);
 }
 
 INLINE double to_integer(double d) {

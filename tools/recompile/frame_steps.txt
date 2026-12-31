@@ -1,0 +1,214 @@
+# Places where the game changes something by a fixed amount in every frame. It always ran at 30
+# frames a second, so its authors got away with it. The translator adds what is missing for these
+# to take the same time at any frame rate. Everything else in the game already uses the time that
+# passed. docs/timing.md explains how these were found.
+#
+# <function>+<offset of the instruction>  <kind>  [register]  # what it is
+#
+# The register is the one the instruction writes, unless it says otherwise. The kinds:
+#   step    an amount added in each frame
+#   keep    what something is multiplied by in each frame; if negative it also changes sign
+#   blend   how much of the way to go in each frame, from 0 to 1
+#   noise   a random amount added in each frame
+#   speed   a distance moved in one frame
+#   part    a value saved after moving it some of the way to another
+#   count   a counter of frames; or a call that must happen 30 times a second
+#   wait    a time to wait, which used to last a whole number of frames
+#   whole   a number of things to make, which loses what it has after the point
+#   least   something that divides, which would be 0
+#   video   like step, but in screens that play videos, which ran at 60
+
+# Screens
+Update__16GameStateMachineFv+0xf8                step    # fading in and out of the game's modes
+Update__16GameStateMachineFv+0x1c0               step
+Update__16GameStateMachineFv+0x234               step
+DialogBox_Update__Fv+0x68                        step    # wait before showing it
+DialogBox_Update__Fv+0x84                        step    # time shown, and letters
+Credits_Update__Fv+0x1dc                         step    # time of each page
+Credits_Update__Fv+0x210                         step    # scrolling
+Subtitles_Update__Fv+0x158                       video   # the logo appears
+Subtitles_Update__Fv+0x1bc                       video   # and goes
+Subtitles_Update__Fv+0x214                       video   # when each line comes
+
+# Camera
+Update__17KDCameraDeltaDragFRC9MKVector3+0xa0    speed   # it is left behind when Spyro runs
+CameraEffectsUpdate__8KDCameraFv+0x54            keep    # shakes
+CameraEffectsUpdate__8KDCameraFv+0x108           keep
+CameraEffectsUpdate__8KDCameraFv+0x4cc           keep
+
+# Characters
+MKRumble_Update__Fv+0x1a4                        step    # length of a rumble
+MKRumble_Update__Fv+0x2ac                        step    # and its strength
+MKRumble_Update__Fv+0x2cc                        step
+WanderSetGoal__3SB2Fv+0x344                      noise   # enemies that wander
+WanderSetGoal__3SB2Fv+0x370                      count
+LandUpdate__20SpyroTailStrikeStateFv+0x1c8       count
+UpdatePhysics__4BallFv+0x1438                    count   # frames without moving
+UpdateLookat__10KDSP_ActorFv+0x264               blend   # where actors look in scenes
+UpdateLookat__10KDSP_ActorFv+0x2c8               blend
+UpdateLookat__10KDSP_ActorFv+0x304               blend
+UpdateLookat__10KDSP_ActorFv+0x33c               keep
+UpdateLookat__10KDSP_ActorFv+0x3e0               blend
+UpdateLookat__10KDSP_ActorFv+0x408               keep
+
+# Effects
+Update__9ShockWaveFv+0x4a4                       step
+UpdateParticles__13FallingLeavesFv+0xe0          keep f1 # leaves that vanish
+UpdateEffects__17SteamTrainEffectsFv+0x194       blend   # steam
+UpdateEffects__17SteamTrainEffectsFv+0x1d4       blend
+UpdateEffects__17SteamTrainEffectsFv+0x20c       blend
+UpdateWarp__13ShotgunWarpFXFv+0x298              keep
+UpdateWarp__13ShotgunWarpFXFv+0x2bc              keep
+UpdateWarp__15ExplosionWarpFXFv+0x260            keep
+UpdateWarp__15ExplosionWarpFXFv+0x284            keep
+Update__15ConvexityVortexFv+0x454                keep
+Update__10GemMagicFXFv+0x640                     blend   # gems that fly to Spyro
+UpdateDragonChasers__15FuryFXConvexityFv+0x40c   blend
+UpdateDragonChasers__15FuryFXConvexityFv+0xf1c   keep
+
+# Rope bridges, which have their own physics, with their own idea of how long a frame is
+HighDetailUpdate__10RopeBridgeFv+0x8             step
+HighDetailUpdate__10RopeBridgeFv+0xa8            part
+LowDetailUpdate__10RopeBridgeFv+0x8              step
+UpdatePlanks__10RopeBridgeFiff+0x228             step
+UpdatePlanks__10RopeBridgeFiff+0x244             step
+UpdatePlanks__10RopeBridgeFiff+0x5f4             speed
+Update__5SpyroFv+0x278                           step    # weight on the planks, in each frame
+Update__9CharacterFv+0xe4                        step
+Update__4BallFv+0x1b0                            step
+
+# Sparks, smoke and such. Most wait some time between one and the next; these come in every frame.
+
+# Sparx's dust
+Update__7SparxFXFv+0x4f0                         wait
+# Trails of flying pieces: one for each stretch, but there are none if each frame is a short one
+Update__13FlyingChunkPSFv+0x1314                 whole
+Update__13FlyingChunkPSFv+0x1334                 least
+
+# Spyro and his friends
+Update__7SparxFXFv+0x20c                         count   # Sparx's light
+UpdateRage__5SpyroFv+0x20c                       count   # Spyro glows when he is furious
+UpdateRage__5SpyroFv+0x748                       count
+UpdateZapMissiles__11ZapBreathFXFv+0x8b0         count   # bolts near the ground
+UpdateZapMissiles__11ZapBreathFXFv+0x9f0         count
+Update__11IceBreathFXFv+0x394                    count   # behind the ice
+Update__10FireBombFXFv+0x2c8                     count   # behind the fire bombs
+Update__10FireBombFXFv+0x8ec                     count
+Update__10FireBombFXFv+0x944                     count
+Update__10FireBombFXFv+0xb18                     count
+Update__10FireBombFXFv+0xcd0                     count
+Update__11EarthBombFXFv+0x1c0                    count   # and the earth ones
+Update__11EarthBombFXFv+0x674                    count
+UpdateBeam__15FlameBreathBeamF9MKVector39MKVector39MKVector3+0x690 count   # heat of the flames
+UpdateFuryPowerUp__6CynderFv+0x2b0               count   # Cynder's fury
+Update__14CynderBreathFXFv+0x48                  count   # and fire
+Update__10GemMagicFXFv+0x2fc                     count   # behind the gems
+
+# Furies
+Update__9FuryFXIceFv+0x10b8                      count   # ice
+Update__10FuryFXFireFv+0xac0                     count   # fire
+Update__10FuryFXFireFv+0xb6c                     count
+Update__10FuryFXFireFv+0xfd8                     count
+Update__10FuryFXFireFv+0x1084                    count
+Update__10FuryFXFireFv+0x1dc0                    count
+Update__10FuryFXFireFv+0x1e64                    count
+Update__11FuryFXEarthFv+0x154                    count   # earth
+Update__11FuryFXEarthFv+0x3d8                    count
+Update__11FuryFXEarthFv+0x4c0                    count
+Update__11FuryFXEarthFv+0x588                    count
+Update__14EarthShockwaveFv+0x340                 count
+Update__21EarthBreathWhirlWindsFv+0x264          count
+Update__21EarthBreathWhirlWindsFv+0x314          count
+Update__21EarthBreathWhirlWindsFv+0x7b4          count
+Update__17FuryFXElectricityFv+0x10d4             count   # electricity
+Update__17FuryFXElectricityFv+0x1888             count
+UpdateLightningCages__18FuryFXElectricity2Fv+0x4f0 count
+Update__15FuryFXConvexityFv+0x4f8                count   # convexity
+Update__15FuryFXConvexityFv+0x820                count
+Update__15FuryFXConvexityFv+0x9b0                count
+Update__15FuryFXConvexityFv+0xaac                count
+Update__15FuryFXConvexityFv+0xd20                count
+Update__15FuryFXConvexityFv+0xd2c                count
+Update__15FuryFXConvexityFv+0xeb4                count
+Update__15FuryFXConvexityFv+0x16b0               count
+UpdateDragonChasers__15FuryFXConvexityFv+0xa78   count
+UpdateDragonChasers__15FuryFXConvexityFv+0xb14   count
+UpdateDragonChasers__15FuryFXConvexityFv+0x1048  count
+UpdateDragonChasers__15FuryFXConvexityFv+0x110c  count
+
+# Enemies
+Update__7ExhumorFv+0x160                         count   # their fires
+Update__16MiningMoleLeaderFv+0x334               count
+Update__11CynderTier3Fv+0xa0                     count   # their clubs
+UpdateFormShield__7IceBossFv+0xf8                count   # the king of the ice
+UpdateFormWeapon__7IceBossFv+0x104               count
+Update__21IceBossGoal_IceBreathFv+0x12c          count
+Update__21IceBossGoal_IceBreathFv+0x2b0          count
+UpdateIceCrystals__12IceBossStompFv+0x388        count
+UpdateIceCrystals__12IceBossStompFv+0x3a8        count
+UpdateIceCrystals__12IceBossStompFv+0x64c        count
+UpdateIceCrystals__12IceBossStompFv+0x988        count
+Update__13MagicFireballFv+0x28c                  count   # behind what they throw
+Update__13SteamFireBallFv+0x2ec                  count
+Update__7HotSpitFv+0x4f0                         count
+Update__6SludgeFv+0x4ac                          count
+Update__5ArrowFv+0x2c0                           count
+UpdateClusterBombs__11ClusterBombFv+0x5b4        count
+Update__10PoisonBombFv+0x1a4                     count
+Update__10PoisonBombFv+0x2b8                     count
+Update__12FlyingMonkeyFv+0x598                   count   # under the monkeys
+StateDeadUpdate__13AssaultCannonFv+0x19c         count   # broken cannons
+Update__19FireBossGoal_Stage1Fv+0x7c             count   # the train
+Update__19FireBossGoal_Stage1Fv+0x88             count
+Update__19FireBossGoal_Stage1Fv+0xa4             count
+Update__19FireBossGoal_Stage2Fv+0xf8             count
+Update__19FireBossGoal_Stage2Fv+0x104            count
+Update__19FireBossGoal_Stage2Fv+0x120            count
+Update__19FireBossGoal_Stage3Fv+0xf8             count
+Update__19FireBossGoal_Stage3Fv+0x104            count
+Update__19FireBossGoal_Stage3Fv+0x120            count
+Update__19FireBossGoal_Stage4Fv+0xdc             count
+Update__19FireBossGoal_Stage4Fv+0xe8             count
+Update__19FireBossGoal_Stage4Fv+0x104            count
+Update__18FireBossGoal_DeathFv+0x40              count
+Update__18FireBossGoal_DeathFv+0x13c             count
+Update__18FireBossGoal_DeathFv+0x41c             count
+StateRamUpdate__10SteamTrainFv+0x254             count
+StateRamUpdate__10SteamTrainFv+0x60c             count
+StateChaseUpdate__10SteamTrainFv+0x404           count
+StateFallBackUpdate__10SteamTrainFv+0x50         count
+StateFleeUpdate__10SteamTrainFv+0x184            count
+StateFleeUpdate__10SteamTrainFv+0x1d8            count
+UpdateEffects__17SteamTrainEffectsFv+0x2c        count
+Update__17SteamTrainCabooseFv+0x40c              count
+Update__17SteamTrainCabooseFv+0x474              count
+UpdateControls__15TrainChaseSpyroFv+0x4ec        count
+
+# Places
+Update__11BurningWickFv+0x884                    count   # fuses
+Update__8DynamiteFv+0x768                        count
+Update__8DynamiteFv+0x958                        count
+Update__13GunPowderFuseFv+0x504                  count
+Update__8FireWallFv+0x2f4                        count   # fires
+Update__8FireTrapFv+0xb4                         count
+Update__8FireTrapFv+0x31c                        count
+Update__8FireTrapFv+0x3b4                        count
+Update__10GroundFireFv+0x190                     count
+PropUpdate__16FloatingPlatformFv+0xe4            count   # platforms with engines
+PropUpdate__16FloatingPlatformFv+0x154           count
+Update__10SteamValveFv+0x228                     count   # steam
+Update__10SteamValveFv+0x574                     count
+Update__10TeslaTowerFv+0x24c                     count   # towers with bolts
+Update__17MoltenMetalBucketFv+0x454              count   # molten metal
+Update__11MagmaSquirtFv+0xc8                     count   # fountains of lava
+Update__11MagmaSquirtFv+0x340                    count
+Update__9IceSquirtFv+0xf8                        count   # and of ice
+UpdateMeltingGrowing__4BallFv+0x34c              count   # balls that melt
+UpdateMeltingGrowing__4BallFv+0x3d4              count
+Update__11FloorSwitchFv+0x470                    count   # switches
+Update__19GuardianCageCrystalFv+0x348            count   # crystals of the cages
+ActivatingBUpdate__10DragonBustFv+0x50c          count   # busts of dragons
+ActivatingBUpdate__10DragonBustFv+0x538          count
+Update__12DragonStatueFv+0x478                   count   # dust of the statues
+Update__12DragonStatueFv+0xb4c                   count
+Update__13FallingLeavesFv+0x140                  count   # leaves

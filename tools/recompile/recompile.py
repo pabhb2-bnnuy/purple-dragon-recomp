@@ -103,9 +103,30 @@ FLOAT_MOVES = {72: "{b}", 40: "-{b}", 264: "fabs({b})", 136: "-fabs({b})"}
 NOTHING = {(31, x) for x in (598, 86, 54, 470, 982, 278, 246, 854)} | {(19, 150)}
 
 
+FRAME_KINDS = {"step", "keep", "blend", "noise", "speed", "part", "count", "video", "wait",
+               "whole", "least"}
+
+
+def read_frame_steps(path, program):
+    """The instructions in frame_steps.txt: {address: (kind, register or None)}."""
+    starts = {name: address for address, (name, _) in program.functions.items()}
+    steps = {}
+    for number, line in enumerate(path.read_text("utf-8").splitlines(), 1):
+        words = line.split("#")[0].split()
+        if not words:
+            continue
+        name, _, offset = words[0].rpartition("+")
+        if name not in starts or len(words) < 2 or words[1] not in FRAME_KINDS:
+            raise SystemExit(f"{path}:{number}: not understood")
+        address = starts[name] + int(offset, 16)
+        steps[address] = (words[1], int(words[2][1:]) if len(words) > 2 else None)
+    return steps
+
+
 class Translator:
-    def __init__(self, program):
+    def __init__(self, program, frame_steps=None):
         self.program = program
+        self.frame_steps = frame_steps or {}
         self.missing = collections.Counter()
         self.waits = 0
         self.starts = dict(program.functions)
@@ -133,7 +154,10 @@ class Translator:
         words = [(a, self.program.code[a]) for a in range(start, end, 4)]
         labels, body = set(), []
         for address, word in words:
-            body.append((address, self.instruction(address, word, start, end, labels)))
+            code = self.instruction(address, word, start, end, labels)
+            if address in self.frame_steps:
+                code = self.any_frame_rate(address, word, code)
+            body.append((address, code))
         jumps = [t for t in range(start, end, 4) if t in self.program.code_pointers and t != start]
         if any(w & 0xFC0007FF == 0x4C000420 for _, w in words):  # bctr: a switch, or a tail call
             labels.update(jumps)
@@ -149,6 +173,24 @@ class Translator:
                          else f'    unsupported(c, 0x{end:08X}u, "ran past the end");')
         lines.append("}\n")
         return "\n".join(lines)
+
+    def any_frame_rate(self, address, word, code):
+        """Makes an instruction listed in frame_steps.txt depend on the length of the frame."""
+        kind, register = self.frame_steps[address]
+        if register is None:
+            register = word >> 21 & 31
+        value = f"c->f[{register}][0]"
+        if kind == "count" and word >> 26 == 14:
+            return code.replace(" + ", " + g_new_count * ", 1)
+        if kind == "count" and ("CALL(" in code or "call_address(" in code):
+            return f"if (g_new_count) {{ {code} }} else c->r[3] = 0;"
+        if kind == "wait" and word >> 26 == 52:
+            return f"{value} = each_frame_wait({value}); {code}"
+        if kind == "part" and word >> 26 == 52:
+            return code.replace(value, f"part_of_change(loadf(c, ea), {value})")
+        if kind not in ("count", "part", "wait") and value + " = " in code or word >> 26 == 63:
+            return f"{code} {value} = c->f[{register}][1] = each_frame_{kind}({value});"
+        raise SystemExit(f"{address:08X}: cannot make this instruction a '{kind}'")
 
     def mark_waits(self, body):
         """Some loops only look at memory until an interrupt changes it. Let ours happen there."""
@@ -438,10 +480,12 @@ def main():
     parser.add_argument("elf")
     parser.add_argument("output", type=pathlib.Path)
     parser.add_argument("--files", type=int, default=64)
+    parser.add_argument("--frame-steps", type=pathlib.Path,
+                        default=pathlib.Path(__file__).with_name("frame_steps.txt"))
     options = parser.parse_args()
 
     program = Program(options.elf)
-    translator = Translator(program)
+    translator = Translator(program, read_frame_steps(options.frame_steps, program))
     write(program, translator, options.output, options.files)
     total = sum(size // 4 for _, size in program.functions.values())
     missing = sum(translator.missing.values())

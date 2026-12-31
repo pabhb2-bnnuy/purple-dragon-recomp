@@ -52,7 +52,12 @@ public:
     [[nodiscard]] Mixer& mixer() { return *mixer_; }
     [[nodiscard]] const GameCubeDisc& disc() const { return disc_; }
     [[nodiscard]] std::uint64_t ticks() const;  // the console's clock, which starts in 2000
-    [[nodiscard]] double seconds() const;       // since `run`, by that clock
+    // Both since `run`, by that clock.
+    [[nodiscard]] double seconds() const;
+    [[nodiscard]] std::uint64_t nanoseconds() const;
+    // For the thread of the game that is running. Others run meanwhile, and at least for a moment
+    // even if it is already that time.
+    void sleep_until(std::uint64_t nanoseconds);
     // Makes that clock faster, to test without waiting. Set it before `run`.
     int speed = 1;
     // Only lets it go on while the game waits, so that every frame takes the same however slow or
@@ -95,6 +100,7 @@ public:
     std::array<std::uint32_t, 2> card_results{};
 
 private:
+    static constexpr std::uint64_t kNever = ~std::uint64_t{0};
     void check_interrupts();
     void call_interrupt(std::uint32_t function, std::span<const std::uint32_t> arguments);
     void call_pending();
@@ -108,6 +114,7 @@ private:
     std::uint64_t start_ = 0, start_ticks_ = 0;
     mutable std::uint64_t even_ticks_ = 0;
     std::uint64_t next_retrace_ = 0, next_sound_ = 0;
+    std::uint64_t wake_at_ = kNever;
     std::uint32_t retraces_ = 0;
     struct Pending {
         std::uint32_t function;

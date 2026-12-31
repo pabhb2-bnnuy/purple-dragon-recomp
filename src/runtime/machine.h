@@ -35,6 +35,9 @@ public:
     void replace(std::string_view name, Function function);
     // The game's own function, even if it has been replaced.
     [[nodiscard]] Function original(std::string_view name) const;
+    // The one that runs now, or null if there is none with that name.
+    [[nodiscard]] Function running(std::string_view name) const;
+    [[nodiscard]] std::vector<std::string> function_names() const;
 
     // A processor ready to run code, with its own stack.
     [[nodiscard]] Cpu make_cpu(std::uint32_t stack_top);

@@ -142,6 +142,13 @@ void Driver::start(const std::string& line) {
             std::printf(" %08X(%g)", load32(&cpu_, at), loadf(&cpu_, at));
         }
         std::printf("\n");
+    } else if (order_ == "count") {
+        words >> seconds >> name_;
+        counter_ = std::make_unique<CallCounter>(console_.machine(), name_);
+    } else if (order_ == "rate") {
+        std::uint32_t limit = 0;
+        words >> limit;
+        if (set_limit) set_limit(limit);
     } else if (order_ == "trace") {
         trace_ = !trace_;
     } else if (order_ == "ray") {
@@ -372,6 +379,12 @@ void Driver::report() {
     const Vector here = hero();
     std::printf("  %.1f s: at %.0f %.0f %.0f, took %.1f s\n", console_.seconds(), here.x, here.y, here.z,
                 console_.seconds() - started_);
+    if (counter_) {
+        for (const auto& [name, calls] : counter_->counts()) {
+            std::printf("  called %u %s\n", calls, name.c_str());
+        }
+        counter_.reset();
+    }
 }
 
 Driver::Vector Driver::vector(std::uint32_t address) const {

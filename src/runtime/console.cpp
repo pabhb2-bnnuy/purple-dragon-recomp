@@ -15,6 +15,9 @@ constexpr std::uint64_t kRetraceTicks = Console::kTicksPerSecond * 1001 / 60000;
 constexpr std::uint32_t kInterruptStack = 0x817FF000;
 constexpr std::uint32_t kReserved = 0x817F0000;  // what lies above is ours
 
+// What a thread waits for in `sleep_until`. Any number does if the game does not use it.
+constexpr std::uint32_t kMoment = 1;
+
 Console* g_console = nullptr;
 
 struct Stopped {};
@@ -93,6 +96,13 @@ double Console::seconds() const {
     return static_cast<double>(ticks() - start_ticks_) / static_cast<double>(kTicksPerSecond);
 }
 
+std::uint64_t Console::nanoseconds() const { return (ticks() - start_ticks_) * 2000 / 81; }
+
+void Console::sleep_until(std::uint64_t nanoseconds) {
+    wake_at_ = start_ticks_ + (nanoseconds * 81 + 1999) / 2000;
+    while (wake_at_ != kNever) threads_->sleep(kMoment);
+}
+
 void Console::run() {
     start_ = host_nanoseconds();
     start_ticks_ = static_cast<std::uint64_t>(seconds_since_2000()) * kTicksPerSecond;
@@ -119,7 +129,8 @@ void Console::message(const std::string& text) {
 
 void Console::wait_for_interrupt() const {
     // Everything happens in this thread, so nothing can wake the game before then.
-    const std::uint64_t next = sound.playing ? std::min(next_retrace_, next_sound_) : next_retrace_;
+    const std::uint64_t event = sound.playing ? std::min(next_retrace_, next_sound_) : next_retrace_;
+    const std::uint64_t next = std::min(event, wake_at_);
     if (even) even_ticks_ = std::max(even_ticks_, next - start_ticks_);
     const std::uint64_t from = host_nanoseconds();
     for (std::uint64_t now = ticks(); now < next; now = ticks()) {
@@ -176,6 +187,10 @@ void Console::check_interrupts() {
         if (video.before_retrace) call_interrupt(video.before_retrace, argument);
         if (video.after_retrace) call_interrupt(video.after_retrace, argument);
         threads_->wake(machine_->symbol("retraceQueue"));
+    }
+    if (now >= wake_at_) {
+        wake_at_ = kNever;
+        threads_->wake(kMoment);
     }
 }
 

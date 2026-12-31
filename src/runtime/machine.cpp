@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <random>
 #include <stdexcept>
 
 #include "formats/endian.h"
@@ -119,6 +120,17 @@ Function Machine::original(std::string_view name) const {
     throw std::runtime_error("not a function of the game: " + std::string(name));
 }
 
+Function Machine::running(std::string_view name) const {
+    const std::uint32_t index = (find(name) - TEXT_START) >> 2;
+    return index < functions_.size() ? functions_[index] : nullptr;
+}
+
+std::vector<std::string> Machine::function_names() const {
+    std::vector<std::string> names;
+    for (const Symbol& symbol : function_names_) names.push_back(symbol.name);
+    return names;
+}
+
 Cpu Machine::make_cpu(std::uint32_t stack_top) {
     Cpu cpu{};
     cpu.memory = memory_.data();
@@ -209,6 +221,17 @@ std::string format_text(Cpu* c, int format_index) {
 using ember::Machine;
 
 extern "C" {
+
+double g_frame_length = 1;
+std::uint32_t g_new_count = 1;
+
+double each_frame_whole(double number) {
+    if (g_frame_length >= 1) return number;
+    static std::minstd_rand random;
+    // The original lost half of one in each of its frames.
+    const double chance = std::uniform_real_distribution(0.0, 1.0)(random);
+    return std::max(number - g_frame_length / 2, 0.0) + chance;
+}
 
 void bad_address(Cpu* c, std::uint32_t address) {
     std::array<char, 200> text{};
