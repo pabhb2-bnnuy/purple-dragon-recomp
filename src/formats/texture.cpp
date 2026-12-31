@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cstring>
 
 #include "formats/byte_source.h"
 #include "formats/endian.h"
@@ -32,27 +34,9 @@ Rgba decode_rgb5a3(unsigned c) {
             expand(c >> 12 & 7, 3)};
 }
 
-class Writer {
-public:
-    explicit Writer(Image& image) : image_(image) {}
-
-    // Tiles may stick out of the image when its size is not a multiple of theirs.
-    void set(std::uint32_t x, std::uint32_t y, const Rgba& colour) {
-        if (x < image_.width && y < image_.height) {
-            const std::size_t at = (std::size_t{y} * image_.width + x) * 4;
-            std::copy(colour.begin(), colour.end(),
-                      image_.rgba.begin() + static_cast<std::ptrdiff_t>(at));
-        }
-    }
-
-private:
-    Image& image_;
-};
-
 // Like DXT1, but with mixes of 3/8 and 5/8 instead of thirds, and a visible colour under
-// transparent pixels so that filtering does not darken the edges.
-void decode_cmpr_block(std::span<const std::uint8_t> block, std::uint32_t x, std::uint32_t y,
-                       Writer& out) {
+// transparent pixels so that filtering does not darken the edges. Writes 4 rows of 4, 8 apart.
+void decode_cmpr_block(std::span<const std::uint8_t> block, Rgba* out) {
     const unsigned first = unsigned{block[0]} << 8 | block[1];
     const unsigned second = unsigned{block[2]} << 8 | block[3];
     std::array<Rgba, 4> palette{decode_rgb565(first), decode_rgb565(second), {}, {}};
@@ -69,7 +53,7 @@ void decode_cmpr_block(std::span<const std::uint8_t> block, std::uint32_t x, std
     palette[3][3] = first > second ? 255 : 0;
     for (std::uint32_t row = 0; row < 4; ++row) {
         for (std::uint32_t column = 0; column < 4; ++column) {
-            out.set(x + column, y + row, palette[block[4 + row] >> (6 - 2 * column) & 3]);
+            out[row * 8 + column] = palette[block[4 + row] >> (6 - 2 * column) & 3];
         }
     }
 }
@@ -133,43 +117,55 @@ Image decode_pixels(PixelFormat format, std::uint32_t width, std::uint32_t heigh
         return {};
     };
 
+    // One tile of the image, row after row.
+    std::array<Rgba, 64> out{};
+    const auto fill = [&](std::size_t count, const auto& each) {
+        for (std::size_t i = 0; i < count; ++i) out[i] = each(i);
+    };
+    const auto decode_tile = [&](std::span<const std::uint8_t> tile) {
+        const auto half = [&](std::size_t i) { return unsigned{tile[i * 2]} << 8 | tile[i * 2 + 1]; };
+        const auto nibble = [&](std::size_t i) { return tile[i / 2] >> (i % 2 ? 0 : 4) & 15u; };
+        const auto grey = [](std::uint8_t v) { return std::bit_cast<Rgba>(v * 0x01010101u); };
+        switch (format) {
+        case PixelFormat::I4: return fill(64, [&](std::size_t i) { return grey(expand(nibble(i), 4)); });
+        case PixelFormat::I8: return fill(32, [&](std::size_t i) { return grey(tile[i]); });
+        case PixelFormat::Ia4:
+            return fill(32, [&](std::size_t i) {
+                Rgba c = grey(expand(tile[i] & 15u, 4));
+                c[3] = expand(tile[i] >> 4u, 4);
+                return c;
+            });
+        case PixelFormat::Ia8: return fill(16, [&](std::size_t i) { return decode_ia8(half(i)); });
+        case PixelFormat::Rgb565: return fill(16, [&](std::size_t i) { return decode_rgb565(half(i)); });
+        case PixelFormat::Rgb5a3: return fill(16, [&](std::size_t i) { return decode_rgb5a3(half(i)); });
+        case PixelFormat::Rgba8:  // alpha and red first, then green and blue
+            return fill(16, [&](std::size_t i) {
+                return Rgba{tile[i * 2 + 1], tile[32 + i * 2], tile[33 + i * 2], tile[i * 2]};
+            });
+        case PixelFormat::C4: return fill(64, [&](std::size_t i) { return colour(nibble(i)); });
+        case PixelFormat::C8: return fill(32, [&](std::size_t i) { return colour(tile[i]); });
+        case PixelFormat::C14: return fill(16, [&](std::size_t i) { return colour(half(i) & 0x3FFF); });
+        case PixelFormat::Cmpr:
+            for (std::size_t i = 0; i < 4; ++i) {
+                decode_cmpr_block(tile.subspan(i * 8, 8), &out[i / 2 * 32 + i % 2 * 4]);
+            }
+            return;
+        }
+    };
+
     const Layout layout = layout_of(format);
     Image image{width, height, {}};
     image.rgba.resize(std::size_t{width} * height * 4);
-    Writer out(image);
     std::size_t at = 0;
     for (std::uint32_t y = 0; y < height; y += layout.tile_height) {
         for (std::uint32_t x = 0; x < width; x += layout.tile_width, at += layout.tile_bytes) {
-            const auto tile = pixels.subspan(at, layout.tile_bytes);
-            if (format == PixelFormat::Cmpr) {
-                for (std::uint32_t i = 0; i < 4; ++i) {
-                    decode_cmpr_block(tile.subspan(i * 8, 8), x + i % 2 * 4, y + i / 2 * 4, out);
-                }
-                continue;
-            }
-            for (std::uint32_t i = 0; i < layout.tile_width * layout.tile_height; ++i) {
-                const auto half = [&] { return unsigned{tile[i * 2]} << 8 | tile[i * 2 + 1]; };
-                const auto nibble = [&] { return tile[i / 2] >> (i % 2 ? 0 : 4) & 15u; };
-                Rgba c{};
-                switch (format) {
-                case PixelFormat::I4: c.fill(expand(nibble(), 4)); break;
-                case PixelFormat::I8: c.fill(tile[i]); break;
-                case PixelFormat::Ia4:
-                    c.fill(expand(tile[i] & 15u, 4));
-                    c[3] = expand(tile[i] >> 4u, 4);
-                    break;
-                case PixelFormat::Ia8: c = decode_ia8(half()); break;
-                case PixelFormat::Rgb565: c = decode_rgb565(half()); break;
-                case PixelFormat::Rgb5a3: c = decode_rgb5a3(half()); break;
-                case PixelFormat::Rgba8:  // alpha and red first, then green and blue
-                    c = {tile[i * 2 + 1], tile[32 + i * 2], tile[33 + i * 2], tile[i * 2]};
-                    break;
-                case PixelFormat::C4: c = colour(nibble()); break;
-                case PixelFormat::C8: c = colour(tile[i]); break;
-                case PixelFormat::C14: c = colour(half() & 0x3FFF); break;
-                case PixelFormat::Cmpr: break;
-                }
-                out.set(x + i % layout.tile_width, y + i / layout.tile_width, c);
+            decode_tile(pixels.subspan(at, layout.tile_bytes));
+            // Tiles may stick out of the image when its size is not a multiple of theirs.
+            const std::uint32_t columns = std::min(layout.tile_width, width - x);
+            const std::uint32_t rows = std::min(layout.tile_height, height - y);
+            for (std::uint32_t row = 0; row < rows; ++row) {
+                std::memcpy(&image.rgba[(std::size_t{y + row} * width + x) * 4], &out[row * layout.tile_width],
+                            columns * sizeof(Rgba));
             }
         }
     }

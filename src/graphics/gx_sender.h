@@ -3,6 +3,7 @@
 #include <SDL3/SDL_gpu.h>
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
 
 #include "core/worker.h"
@@ -35,6 +36,7 @@ public:
 private:
     void draw_and_show();
     void draw_items(SDL_GPUCommandBuffer* commands);
+    void upload_textures(SDL_GPUCommandBuffer* commands);
     void upload_shapes(SDL_GPUCommandBuffer* commands);
     void copy_picture(SDL_GPUCommandBuffer* commands, SDL_GPUGraphicsPipeline* pipeline,
                       SDL_GPUTexture* from, const Float4& part, SDL_GPUTexture* to,
@@ -47,8 +49,14 @@ private:
     SDL_GPUSampler* sampler_ = nullptr;
     SDL_GPUTexture* white_ = nullptr;
     SDL_GPUBuffer *vertex_buffer_ = nullptr, *index_buffer_ = nullptr;
-    SDL_GPUTransferBuffer* staging_ = nullptr;
-    std::size_t vertex_room_ = 0, index_room_ = 0, staging_room_ = 0;
+    std::size_t vertex_room_ = 0, index_room_ = 0;
+    // Memory that the graphics card can copy from. It is used again in every frame.
+    struct Staging {
+        SDL_GPUTransferBuffer* buffer = nullptr;
+        std::size_t room = 0;
+    };
+    std::uint8_t* open(Staging& staging, std::size_t size);
+    Staging shape_staging_, texture_staging_;
     GxFrame frame_;  // the one being sent
     float wanted_scale_ = 1;
     std::atomic<double> send_time_ = 0, wait_time_ = 0;

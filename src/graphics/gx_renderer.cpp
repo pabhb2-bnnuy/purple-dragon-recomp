@@ -136,6 +136,9 @@ struct GxRenderer::Impl {
         std::uint64_t used;
     };
     std::multimap<std::pair<Uint32, Uint32>, Target> spare_targets, used_targets;
+    // The same for textures whose contents changed, as happens in every picture of a video. By
+    // size and how many smaller copies they have.
+    std::multimap<std::array<Uint32, 3>, Target> old_textures;
     // What the last shape needed, to use it again while the game changes nothing.
     std::uint32_t matrices_version = 0, transform_version = 0;
     struct {
@@ -160,6 +163,7 @@ struct GxRenderer::Impl {
             SDL_ReleaseGPUTexture(device, copied.whole);
         }
         for (SDL_GPUTexture* t : frame.discarded) SDL_ReleaseGPUTexture(device, t);
+        for (auto& [size, old] : old_textures) SDL_ReleaseGPUTexture(device, old.texture);
         for (auto* targets : {&spare_targets, &used_targets}) {
             for (auto& [size, target] : *targets) SDL_ReleaseGPUTexture(device, target.texture);
         }
@@ -270,6 +274,20 @@ struct GxRenderer::Impl {
         return first.whole;
     }
 
+    SDL_GPUTexture* take_texture(const std::array<Uint32, 3>& size) {
+        const auto [first, last_one] = old_textures.equal_range(size);
+        for (auto it = first; it != last_one; ++it) {
+            // The frame before may be on its way to the graphics card.
+            if (it->second.used + 2 > frames) continue;
+            SDL_GPUTexture* texture = it->second.texture;
+            old_textures.erase(it);
+            return texture;
+        }
+        return create_texture(device, kColourFormat,
+                              SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, size[0], size[1],
+                              size[2]);
+    }
+
     Bound texture_for(const GxState& state, std::uint32_t map) {
         const std::uint32_t reg = map < 4 ? map : 0x20 + map - 4;
         const std::uint32_t size = state.bp[0x88 + reg], mode = state.bp[0x80 + reg];
@@ -311,17 +329,16 @@ struct GxRenderer::Impl {
         if (cached.texture && hash == cached.hash) return {cached.texture, w, h, cached.opaque};
 
         cached.hash = hash;
-        frame.discarded.push_back(cached.texture);
         Uint32 levels = 1;
         while (mipmaps && std::max(w, h) >> levels) ++levels;
-        cached.texture = create_texture(device, 
-            kColourFormat, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, w, h, levels);
-        const Image image = decode_pixels(format, w, h, from);
+        if (cached.texture) old_textures.insert({{w, h, levels}, {cached.texture, frames}});
+        cached.texture = take_texture({w, h, levels});
+        Image image = decode_pixels(format, w, h, from);
         cached.opaque = true;
         for (std::size_t i = 3; i < image.rgba.size() && cached.opaque; i += 4) {
             cached.opaque = image.rgba[i] == 255;
         }
-        upload_texture(device, cached.texture, image, levels > 1);
+        frame.uploads.push_back({cached.texture, std::move(image), levels > 1});
         ++current.textures;
         return {cached.texture, w, h, cached.opaque};
     }
@@ -675,6 +692,11 @@ struct GxRenderer::Impl {
             return true;
         });
         spare_targets.merge(used_targets);
+        std::erase_if(old_textures, [this](auto& entry) {
+            if (entry.second.used + 120 > frames) return false;
+            SDL_ReleaseGPUTexture(device, entry.second.texture);
+            return true;
+        });
         std::erase_if(textures, [this](auto& entry) {
             if (entry.second.used + 600 > frames) return false;
             SDL_ReleaseGPUTexture(device, entry.second.texture);

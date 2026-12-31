@@ -65,7 +65,8 @@ GxSender::~GxSender() {
     SDL_ReleaseGPUGraphicsPipeline(device_, show_pipeline_);
     SDL_ReleaseGPUBuffer(device_, vertex_buffer_);
     SDL_ReleaseGPUBuffer(device_, index_buffer_);
-    SDL_ReleaseGPUTransferBuffer(device_, staging_);
+    SDL_ReleaseGPUTransferBuffer(device_, shape_staging_.buffer);
+    SDL_ReleaseGPUTransferBuffer(device_, texture_staging_.buffer);
 }
 
 void GxSender::send(GxFrame& frame) {
@@ -132,6 +133,57 @@ void GxSender::copy_picture(SDL_GPUCommandBuffer* commands, SDL_GPUGraphicsPipel
     SDL_EndGPURenderPass(pass);
 }
 
+// Close it with SDL_UnmapGPUTransferBuffer.
+std::uint8_t* GxSender::open(Staging& staging, std::size_t size) {
+    if (size > staging.room) {
+        SDL_ReleaseGPUTransferBuffer(device_, staging.buffer);
+        staging.room = size * 2;
+        const SDL_GPUTransferBufferCreateInfo info{SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+                                                   static_cast<Uint32>(staging.room), 0};
+        staging.buffer = check(SDL_CreateGPUTransferBuffer(device_, &info), "Out of graphics memory");
+    }
+    // Another part of memory each time, if the graphics card may still be reading the last one.
+    return static_cast<std::uint8_t*>(check(SDL_MapGPUTransferBuffer(device_, staging.buffer, true), "Out of memory"));
+}
+
+void GxSender::upload_textures(SDL_GPUCommandBuffer* commands) {
+    if (frame_.uploads.empty()) return;
+    // Direct3D wants rows to start every 256 bytes, and images every 512.
+    const auto row_pixels = [](const Image& image) { return (image.width + 63) / 64 * 64; };
+    std::vector<std::size_t> places;
+    std::size_t size = 0;
+    for (const TextureUpload& upload : frame_.uploads) {
+        places.push_back(size);
+        size += (std::size_t{row_pixels(upload.image)} * 4 * upload.image.height + 511) / 512 * 512;
+    }
+    std::uint8_t* const to = open(texture_staging_, size);
+    for (std::size_t i = 0; i < places.size(); ++i) {
+        const Image& image = frame_.uploads[i].image;
+        const std::size_t row = std::size_t{image.width} * 4, step = std::size_t{row_pixels(image)} * 4;
+        for (std::size_t y = 0; y < image.height; ++y) {
+            std::memcpy(to + places[i] + y * step, image.rgba.data() + y * row, row);
+        }
+    }
+    SDL_UnmapGPUTransferBuffer(device_, texture_staging_.buffer);
+    SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(commands);
+    for (std::size_t i = 0; i < places.size(); ++i) {
+        const Image& image = frame_.uploads[i].image;
+        const SDL_GPUTextureTransferInfo from{texture_staging_.buffer, static_cast<Uint32>(places[i]),
+                                              row_pixels(image), image.height};
+        SDL_GPUTextureRegion region{};
+        region.texture = frame_.uploads[i].texture;
+        region.w = image.width;
+        region.h = image.height;
+        region.d = 1;
+        SDL_UploadToGPUTexture(pass, &from, &region, false);
+    }
+    SDL_EndGPUCopyPass(pass);
+    for (const TextureUpload& upload : frame_.uploads) {
+        if (upload.mipmaps) SDL_GenerateMipmapsForGPUTexture(commands, upload.texture);
+    }
+    frame_.uploads.clear();
+}
+
 void GxSender::upload_shapes(SDL_GPUCommandBuffer* commands) {
     if (frame_.shapes.indices.size() == 0) return;
     const std::size_t plain_bytes = frame_.shapes.vertices.bytes();
@@ -147,22 +199,14 @@ void GxSender::upload_shapes(SDL_GPUCommandBuffer* commands) {
     };
     grow(vertex_buffer_, vertex_room_, vertex_bytes, SDL_GPU_BUFFERUSAGE_VERTEX);
     grow(index_buffer_, index_room_, index_bytes, SDL_GPU_BUFFERUSAGE_INDEX);
-    if (vertex_bytes + index_bytes > staging_room_) {
-        SDL_ReleaseGPUTransferBuffer(device_, staging_);
-        staging_room_ = (vertex_bytes + index_bytes) * 2;
-        const SDL_GPUTransferBufferCreateInfo info{SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
-                                                   static_cast<Uint32>(staging_room_), 0};
-        staging_ = check(SDL_CreateGPUTransferBuffer(device_, &info), "Out of graphics memory");
-    }
-    auto* to = static_cast<std::uint8_t*>(
-        check(SDL_MapGPUTransferBuffer(device_, staging_, true), "Out of memory"));
+    std::uint8_t* const to = open(shape_staging_, vertex_bytes + index_bytes);
     std::memcpy(to, frame_.shapes.vertices.data(), plain_bytes);
     std::memcpy(to + plain_bytes, frame_.shapes.wide_vertices.data(), frame_.shapes.wide_vertices.bytes());
     std::memcpy(to + vertex_bytes, frame_.shapes.indices.data(), index_bytes);
-    SDL_UnmapGPUTransferBuffer(device_, staging_);
+    SDL_UnmapGPUTransferBuffer(device_, shape_staging_.buffer);
     SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(commands);
-    const SDL_GPUTransferBufferLocation vertex_from{staging_, 0};
-    const SDL_GPUTransferBufferLocation index_from{staging_, static_cast<Uint32>(vertex_bytes)};
+    const SDL_GPUTransferBufferLocation vertex_from{shape_staging_.buffer, 0};
+    const SDL_GPUTransferBufferLocation index_from{shape_staging_.buffer, static_cast<Uint32>(vertex_bytes)};
     const SDL_GPUBufferRegion vertex_to{vertex_buffer_, 0, static_cast<Uint32>(vertex_bytes)};
     const SDL_GPUBufferRegion index_to{index_buffer_, 0, static_cast<Uint32>(index_bytes)};
     SDL_UploadToGPUBuffer(pass, &vertex_from, &vertex_to, true);
@@ -171,6 +215,7 @@ void GxSender::upload_shapes(SDL_GPUCommandBuffer* commands) {
 }
 
 void GxSender::draw_items(SDL_GPUCommandBuffer* commands) {
+    upload_textures(commands);
     upload_shapes(commands);
     const Canvas& canvas = frame_.canvas;
     SDL_GPURenderPass* pass = nullptr;

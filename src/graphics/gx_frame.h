@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "formats/texture.h"
 #include "graphics/gx_commands.h"
 
 namespace ember {
@@ -89,8 +90,16 @@ struct Canvas {
     Uint32 width = 0, height = 0;
 };
 
+// A texture to fill before drawing.
+struct TextureUpload {
+    SDL_GPUTexture* texture = nullptr;
+    Image image;
+    bool mipmaps = false;  // whether it has smaller copies
+};
+
 // Everything needed to draw a picture and show it.
 struct GxFrame {
+    std::vector<TextureUpload> uploads;
     GxShapes shapes;
     std::vector<Item> items;
     std::vector<Matrices> matrices;
