@@ -3,9 +3,9 @@
 Many old games advance a fixed amount per frame, so more frames mean a faster game. This one is
 friendlier: it measures how long each frame took, and most of the code moves things by that amount.
 
-What follows was read in the [decompilation](https://github.com/OpenTLoS/ANB) of the GameCube
-version (November and December 2026). The clock itself has also been checked by running the
-original function on PC; the rest of the game has not.
+The clock was first read in the [decompilation](https://github.com/OpenTLoS/ANB) of the GameCube
+version, and then checked by running the original function on PC. The rest was found in the game's own
+program, and by playing the same moves at several frame rates.
 
 ## What the original does
 
@@ -37,29 +37,80 @@ even frames, and `tests/test_timing.cpp` has them too.
 speed at any frame rate. It keeps the original's four-frame limit, so a hitch slows the game down
 for a moment instead of making it jump.
 
-Every frame shown is a frame the game really simulated. Nothing is interpolated.
+`src/game/main_loop.cpp` replaces the game's own loop: it tells the game how long the last frame took,
+updates it once and draws it once. Every frame shown is a frame the game really simulated. Nothing is
+interpolated. The controller is read in every frame too.
 
-One open question: if the original really runs at 96% at 60 fps, ours will be about 4% faster than a
-console. That needs comparing with real hardware, or an accurate emulator, in phase 3.
+The original lost part of each millisecond even at 30 fps, where it counted 33 ms for every 33.37. So
+ours is about 1.1% faster than a console. `--original` brings the old loop back, with its 30 fps.
+
+## What assumed 30 frames a second
+
+A correct clock is needed but not enough: about 170 instructions changed something by a fixed
+amount in each frame. [`tools/recompile/frame_steps.txt`](../tools/recompile/frame_steps.txt) lists
+them, with what each one is, and the translator corrects them. Some examples:
+
+| Kind | Example | At 240 fps it would |
+|---|---|---|
+| A fixed step | Letters in dialogs | go 8 times faster |
+| Friction, or part of the way | Camera shakes | end 8 times sooner |
+| Once in each frame | Sparks | make 8 times more |
+| Two short steps in a row | Spyro turning while he runs | be about 6 times slower |
+
+`src/runtime/frame_steps.h` has the sum for each kind. Two things needed more than that and are
+written again in C++, in `src/game`: trails, which keep a list of a few points, and Spyro's speed in
+the air.
+
+They were found in three ways: looking in the translated code for functions that never ask how long
+the frame was; counting how often each function is called at different frame rates; and playing the same
+moves at several and comparing where Spyro ends.
+
+If something looks too fast, too slow or too long at a high frame rate, try `--limit 30`. If that fixes
+it, it is probably another one for the list.
+
+## How close it is
+
+The same moves in the first level, by script. After running for 1 s, jumping, gliding, turning back and
+charging:
+
+| Frames per second | 30 | 60 | 120 | 180 | 240 |
+|---|---:|---:|---:|---:|---:|
+| Highest point of a long jump | 2099 | 2096 | 2098 | 2098 | 2099 |
+| Where he is after turning back (z) | 12302 | 12325 | 12330 | 12331 | 12332 |
+| Where he ends (x) | 20469 | 20595 | 20620 | 20628 | 20631 |
+
+Spyro is about 100 units wide. The more frames, the closer the results are to each other, and the
+original's 30 is the one that differs: it did everything in larger steps. Moves that depend on a precise
+moment, such as when a jump becomes a glide, can change by one of the original's frames.
+
+Not compared yet: fights with enemies, flying as Cynder and the later levels.
+
+## Being fast enough
+
+180 fps leaves 5.6 ms for each frame. On our test PC (Ryzen 7 7800X3D, RX 6800 XT, 1920x1080) the
+heaviest places of the first level took 12 ms, and now take 3.7:
+
+| What changed | ms per frame |
+|---|---:|
+| Before | 12.3 |
+| Translated code keeps the console's registers in variables | 9.4 |
+| Another thread prepares the picture, as the console's graphics chip did | 6.0 |
+| Smaller vertices | 5.4 |
+| Another one sends it to the graphics card | 4.5 |
+| Shaders made for what the game is using | 3.7 |
+
+[Architecture](architecture.md#srcgraphics) explains how those fit together.
 
 ## Waiting
 
-Until the frame rate is unlocked, the game waits for the console's screen, which is refreshed 59.94 times
-a second, and draws a frame every two of those: 30 fps. That only works if the waits are exact. Windows'
-usual way to sleep woke up to 12 ms late, and each time the game missed a refresh and the frame took
-three: it ran at 21 to 23 fps in places where the PC was idle half of the time.
+By default the game waits for the monitor (VSync), so it runs at as many frames as the monitor shows.
+Two details matter more than they seem to:
 
-`precise_sleep` uses Windows' high-resolution timer and spends the last 0.7 ms looking at the clock.
-`--times` says every second how long frames take, without the waits.
+- The picture is sent before asking for the window's memory. The graphics card holds back everything that
+  is sent together with that memory until the monitor lets go of it. Before, the start of the first level
+  ran at 90 fps instead of 180 with the graphics card idle half of the time.
+- With `--limit`, waits have to be exact. Windows' usual way to sleep woke up to 12 ms late.
+  `precise_sleep` uses its high-resolution timer and spends the last 0.7 ms looking at the clock.
 
-## What is left
-
-A correct clock is needed but not enough. Known places that use a fixed step instead:
-
-- `DialogBox.cpp` advances text by 1/30 s per update.
-- `RopeBridge.cpp` simulates planks with a 1/30 s step.
-- `Credits.cpp` and `MKRumble.cpp` have constants tied to 60 fps.
-
-There will be more, and some will be subtle: anything that multiplies by a constant every frame, such
-as friction or camera smoothing, changes with the frame rate even if it looks harmless. Phase 3
-compares the same actions at several frame rates to find them.
+There is only one picture on its way at a time. With more, what the player does would take longer to be
+seen. `--times` says every second how long frames take, and in what.

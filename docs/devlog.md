@@ -136,3 +136,37 @@ and bloom that overlaps, and I would like to use my controller instead of the ke
 Sparx should look so white: it is not the glow, because he looks the same without it.
 
 **Next:** the unlocked frame rate.
+
+## 31 December 2026: any frame rate
+
+**Asked for:** "unlimited FPS: a new clock, and make each frame cheaper".
+
+**What worked**
+- The game's clock was the easy part. The hard one was the 170 places that changed something by a
+  fixed amount in each frame. They are now in a list, one line each with what it is, and the translator
+  corrects them. A list can be read, checked and extended; patches spread around cannot.
+- Measuring before each change, and comparing pictures after it. From 12.3 ms per frame to 3.7, in five
+  steps, and `--original` still draws exactly the same pictures as before all of them.
+- Playing the same moves at 30, 60, 120, 180 and 240 fps and putting the results side by side. Reading the
+  code had missed that Spyro turned six times slower at 240, because two harmless-looking steps came one
+  after the other.
+
+**What didn't**
+- The first correction for turning in the air was wrong, and so was the second: it made double jumps lower.
+  The same function does two jobs, one in every frame and one once. A rule for the list was not enough,
+  and it had to be written in C++.
+- Tests that go as fast as they can hid a problem. They said 3.7 ms per frame, but a real run with VSync
+  gave 90 fps instead of 180 at the start of the level: the picture was sent too late.
+- Two ways to crash the graphics card. AMD's driver does not accept shaders that choose an input by a
+  computed number. And SDL writes past the end of its memory when textures are used in groups of different
+  sizes. The second one appeared when five copies of the game ran at once, and Windows restarted the driver.
+
+**Learned:** measure what the player will see, not only what is easy to measure.
+
+**Checked by script:** running, turning, jumping, gliding and the camera at five frame rates; a real run at
+1920x1080 with VSync in the first level, at a steady 180 fps.
+
+**Not checked:** how it feels, which needs a person. Fights with enemies, flying as Cynder and the later levels
+at high frame rates. Other graphics cards.
+
+**Next:** the options, in the game's own menu.

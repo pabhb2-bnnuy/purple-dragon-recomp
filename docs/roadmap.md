@@ -30,12 +30,12 @@ Yes, with a change of plan. [What we found](feasibility.md).
       they can be seen, and we do not answer yet. We have not found any in the first level
 
 ## Phase 3: Unlocked frame rate
-- [ ] Make each frame cheaper. In the first level they take from 5 to 16 ms on our test PC (Ryzen 7
-      7800X3D), and 180 fps leaves 5.6. Nearly half of it is translated code, which keeps the console's
-      registers in memory; the rest is drawing, all in one thread
-- [ ] Drive the game with the new clock
-- [ ] Fix the code that assumes a fixed step ([known cases](timing.md#what-is-left))
-- [ ] Compare jumps, combat and flight at 30, 60, 120, 180 and 240 fps
+- [x] Make each frame cheaper: from 12 to 3.7 ms in the heaviest places of the first level, on our test
+      PC. [How](timing.md#being-fast-enough)
+- [x] Drive the game with the new clock, at any frame rate
+- [x] Fix the code that assumes 30 frames a second ([what it was](timing.md#what-assumed-30-frames-a-second))
+- [x] Compare running, turning, jumping and gliding at 30, 60, 120, 180 and 240 fps
+- [ ] Compare fights, flying as Cynder and the later levels. This needs a person who plays them
 
 ## Phase 4: Options in the game's menu
 - [ ] Resolution, fullscreen and borderless, VSync, frame limit

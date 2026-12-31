@@ -4,8 +4,8 @@ Small libraries with one job each. Dependencies point one way, and only `app` kn
 them.
 
 ```text
-src/app ──► src/graphics ──► src/formats
-   │             └─────────► SDL3
+src/app ──► src/graphics ──► src/core, src/formats, SDL3
+   ├──────► src/game ──────► src/core, src/runtime
    └──────► src/runtime ───► src/formats, src/sound, src/video, src/saves
                  └─────────► the translated game   made from the player's disc, in build/
 
@@ -28,13 +28,21 @@ disc image ─► spyro06.elf ─► tools/recompile ─► C ─► the compile
 3. The game's code runs as it was. When it draws, it writes commands for the console's graphics chip,
    and `src/graphics` draws them on the PC's graphics card.
 
-Functions of the game itself are replaced with readable C++ in the same way, in
-`src/runtime/replacements.cpp`. The first one decodes the videos. `tests/test_original.cpp` runs both
-versions and compares them.
+Functions of the game itself are replaced with readable C++ in the same way, in `src/game`. The ones that
+have nothing to do with playing are in `src/runtime/replacements.cpp`: the first one decodes the videos,
+and `tests/test_original.cpp` runs both versions and compares them.
+
+`tools/recompile` has four parts. `program.py` reads the program, `instructions.py` turns each instruction
+into C, `registers.py` finds out which registers each function needs, so that they can be ordinary
+variables, and `recompile.py` puts it all together and applies `frame_steps.txt`.
 
 ## `src/core`
 Pure logic. `FrameClock` and `FrameLimiter` are *given* the time instead of asking for it, so tests
-can run ten seconds at 5000 fps instantly.
+can run ten seconds at 5000 fps instantly. `Worker` does things in another thread, one after another.
+
+## `src/game`
+The game's own functions, written again. `MainLoop` drives it at any frame rate, `trails.cpp` and
+`spyro_speed.cpp` do what cannot be corrected with a simple rule. [Timing](timing.md) explains why.
 
 ## `src/formats`
 Everything reads through `ByteSource`, a block of bytes with random access. Sources stack:
@@ -73,12 +81,25 @@ console's decoder has a small mistake that draws faint vertical lines, and ours 
 first, so a power cut cannot leave half of it, and deleting one keeps it as `.bak`.
 
 ## `src/graphics`
+The console's processor and its graphics chip worked at the same time, and so do these, each in its own
+thread:
+
+```text
+the game ─► GxThread ───────────────► GxSender ─────────────► graphics card
+            GxCommands, GxRenderer    records SDL_GPU commands
+            prepare a GxFrame         and shows the picture
+```
+
 `GxCommands` reads the stream of commands and keeps the chip's settings. It knows nothing about
-graphics cards, so tests feed it by hand. `GxRenderer` draws the result with SDL_GPU, on Direct3D 12
-for now:
+graphics cards, so tests feed it by hand. `GxRenderer` turns the result into a `GxFrame`, a list of what
+has to be drawn, and `GxSender` draws it with SDL_GPU, on Direct3D 12 for now. When the game finishes a
+frame it waits for the one before, so there is never more than one on its way.
 
 - One pair of shaders does what the chip did with fixed circuits. The game's settings are data for
   them, so there are no pauses to compile shaders while playing.
+- That is slow for the graphics card, so `GxPipelines` also makes shaders for the exact settings that the
+  game is using, in a low-priority thread. They are the same source with the settings as constants. While
+  one is not ready, the general one draws the same picture. `--one-shader` uses only that one.
 - Shapes are collected for a whole frame, and those drawn alike are joined.
 - The picture is drawn at the window's size, not enlarged from the original 640 pixels.
 - Copies of the picture, for glows and reflections, stay in the graphics card and are found by the
@@ -94,6 +115,9 @@ Owns the window, the speaker, the controls and the options. Some of them are for
 | `--drive <file>` | Plays by the orders in a file, such as `go`, `fight`, `near` or `shot`. The game stops while there are none, so an AI can look and then decide. The orders are in `driver.h` |
 | `--press`, `--shots` | Presses buttons at given times, and saves pictures |
 | `--speed`, `--seconds` | Runs the game's clock faster, and ends by itself |
+| `--limit <fps>`, `--no-vsync` | The most frames in a second, and not waiting for the monitor. The orders `rate` and `count` of `--drive` change the first while playing, and count how often functions are called |
+| `--original` | The game's own loop, at 30 fps, to compare with |
+| `--one-shader` | Draws everything with the general shader |
 | `--even` | Time in the game only passes while it waits, so every frame is alike on any PC, and goes as fast as it can |
 | `--times` | Says every second how long frames take, and in what |
 | `--record <file.wav>`, `--mute` | Saves the sound, or does not play it |
@@ -102,10 +126,3 @@ Owns the window, the speaker, the controls and the options. Some of them are for
 ## `src/renderer` and `tools/viewer`
 The model viewer from phase 1, which reads models by itself, without the game's code. It is useful to
 check formats, and for the texture packs later.
-
-## Where new parts will go
-Folders are created when there is something to put in them:
-
-| Folder | Phase | For |
-|---|---|---|
-| `src/game` | 3 | The game's own functions, rewritten in readable C++ |
