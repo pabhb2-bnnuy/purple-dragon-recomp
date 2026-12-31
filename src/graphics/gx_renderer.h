@@ -6,6 +6,7 @@
 
 #include "formats/texture.h"
 #include "graphics/gx_commands.h"
+#include "graphics/gx_view.h"
 
 namespace ember {
 
@@ -29,6 +30,8 @@ public:
 
     // False if the display cannot do it.
     bool set_vsync(bool enabled);
+    // For the pictures from now on. Only while there is nothing left to draw.
+    void set_view(const GxView& view);
 
     // Pictures finished since the start.
     [[nodiscard]] std::uint64_t frames() const;

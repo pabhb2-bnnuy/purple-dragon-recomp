@@ -8,13 +8,14 @@
 
 #include "formats/texture.h"
 #include "graphics/gx_commands.h"
+#include "graphics/gx_view.h"
 
 namespace ember {
 
 // The memory the console draws in.
 constexpr float kCanvasWidth = 640, kCanvasHeight = 528;
-// A television shows 480 lines in a 4:3 picture; the game fills 448 of them.
-constexpr float kPictureShape = 640.0f / 448.0f;
+// The part of it that has the picture when it is finished.
+constexpr float kPictureHeight = 448;
 
 // Every shader takes this many textures, even if it uses one. SDL (3.4.22) writes them to lists of
 // 2048 and starts another when one is full, but does not see that a group does not fit. Groups of
@@ -82,11 +83,16 @@ struct Item {
     std::vector<Part> parts;
 };
 
+// Pixels for each of the game's, across and down.
+struct Scale {
+    float x = 1, y = 1;
+};
+
 // The picture that the game is drawing, at the size of the window.
 struct Canvas {
     SDL_GPUTexture *colour = nullptr, *depth = nullptr;
     SDL_GPUTexture* copy = nullptr;  // for drawings that need to know what is behind them
-    float scale = 1;                 // pixels for each of the game's
+    Scale scale;
     Uint32 width = 0, height = 0;
 };
 

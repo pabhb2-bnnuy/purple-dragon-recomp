@@ -33,4 +33,21 @@ float4 pixel_main(PixelInput input) : SV_Target0 {
     return colour;
 }
 
+// Shows the finished picture. If it is larger than the place where it goes, each pixel is the average
+// of all those that it covers.
+float4 show_main(PixelInput input) : SV_Target0 {
+    float2 size;
+    picture.GetDimensions(size.x, size.y);
+    float2 pixel = float2(ddx(input.uv.x), ddy(input.uv.y));
+    int2 count = clamp(int2(ceil(abs(pixel) * size - 0.01)), 1, 8);
+    float3 sum = 0;
+    for (int y = 0; y < count.y; ++y) {
+        for (int x = 0; x < count.x; ++x) {
+            float2 place = input.uv + ((float2(x, y) + 0.5) / count - 0.5) * pixel;
+            sum += picture.SampleLevel(picture_sampler, place, 0).rgb;
+        }
+    }
+    return float4(sum / (count.x * count.y), 1);
+}
+
 float4 fill_main(PixelInput input) : SV_Target0 { return fill_colour; }

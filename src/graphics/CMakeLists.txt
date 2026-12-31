@@ -12,6 +12,7 @@ if(EMBER_BUILD_APP)
   ember_add_shader(ember_graphics shaders/gx.hlsl logic_main pixel)
   ember_add_shader(ember_graphics shaders/copy.hlsl vertex_main vertex)
   ember_add_shader(ember_graphics shaders/copy.hlsl pixel_main pixel)
+  ember_add_shader(ember_graphics shaders/copy.hlsl show_main pixel)
   ember_add_shader(ember_graphics shaders/copy.hlsl fill_main pixel)
   target_link_libraries(ember_graphics
     PUBLIC ember_core ember_gx ember_formats SDL3::SDL3-static

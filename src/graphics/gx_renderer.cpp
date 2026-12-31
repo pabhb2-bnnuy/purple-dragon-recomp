@@ -179,9 +179,9 @@ struct GxRenderer::Impl {
     }
 
     // The canvas for the next frame: the same one, or another if the window has a new size.
-    Canvas canvas_for(float scale) {
-        const auto w = static_cast<Uint32>(std::lround(kCanvasWidth * scale));
-        const auto h = static_cast<Uint32>(std::lround(kCanvasHeight * scale));
+    Canvas canvas_for(Scale scale) {
+        const auto w = static_cast<Uint32>(std::lround(kCanvasWidth * scale.x));
+        const auto h = static_cast<Uint32>(std::lround(kCanvasHeight * scale.y));
         const Canvas& old = frame.canvas;
         if (old.colour && w == old.width && h == old.height) return old;
         for (SDL_GPUTexture* texture : {old.colour, old.depth, old.copy}) frame.discarded.push_back(texture);
@@ -607,8 +607,8 @@ struct GxRenderer::Impl {
         item.kind = Item::Copy;
         item.area = {static_cast<float>(bits(corner, 0, 10)), static_cast<float>(bits(corner, 10, 10)),
                      static_cast<float>(bits(size, 0, 10) + 1), static_cast<float>(bits(size, 10, 10) + 1)};
-        const auto w = std::clamp(static_cast<Uint32>(std::lround(item.area[2] * frame.canvas.scale)), 1u, kLargestSide);
-        const auto h = std::clamp(static_cast<Uint32>(std::lround(item.area[3] * frame.canvas.scale)), 1u, kLargestSide);
+        const auto w = std::clamp(static_cast<Uint32>(std::lround(item.area[2] * frame.canvas.scale.x)), 1u, kLargestSide);
+        const auto h = std::clamp(static_cast<Uint32>(std::lround(item.area[3] * frame.canvas.scale.y)), 1u, kLargestSide);
         const auto prepare = [&](SDL_GPUTexture*& texture, Uint32& old_w, Uint32& old_h) {
             if (texture && old_w == w && old_h == h) return;
             if (texture) used_targets.insert({{old_w, old_h}, {texture, frames}});
@@ -739,6 +739,11 @@ double GxRenderer::send_time() const { return impl_->sender->send_time(); }
 double GxRenderer::wait_time() const { return impl_->sender->wait_time(); }
 void GxRenderer::use_one_shader() { impl_->pipelines->specialize = false; }
 void GxRenderer::finish() { impl_->sender->finish(); }
+
+void GxRenderer::set_view(const GxView& view) {
+    finish();
+    impl_->sender->set_view(view);
+}
 
 bool GxRenderer::set_vsync(bool enabled) {
     finish();

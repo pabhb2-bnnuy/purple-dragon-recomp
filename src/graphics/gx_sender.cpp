@@ -14,20 +14,20 @@
 #include <windows.h>  // for BYTE, in the generated headers
 
 #include "shaders/copy_pixel_main.h"
+#include "shaders/copy_show_main.h"
 #include "shaders/copy_vertex_main.h"
 
 namespace ember {
 namespace {
 
-// The part of the window that the picture takes: as big as fits, with black at the sides.
-SDL_GPUViewport place_in_window(Uint32 width, Uint32 height) {
-    const auto w = static_cast<float>(width), h = static_cast<float>(height);
-    const float fit = std::min(w / kPictureShape, h);
-    return {(w - fit * kPictureShape) / 2, (h - fit) / 2, fit * kPictureShape, fit, 0, 1};
-}
+// Beyond this, the canvas would be too much for most graphics cards. It is 7680 pixels across.
+constexpr float kLargestScale = 12;
 
-float scale_for(Uint32 width, Uint32 height) {
-    return std::clamp(place_in_window(width, height).w / kCanvasWidth, 0.25f, 8.0f);
+// The part of a window that a picture with that shape takes: as big as fits, and black around it.
+SDL_GPUViewport place_in_window(Uint32 width, Uint32 height, float shape) {
+    const auto w = static_cast<float>(width), h = static_cast<float>(height);
+    const float fit = std::min(w / shape, h);
+    return {(w - fit * shape) / 2, (h - fit) / 2, fit * shape, fit, 0, 1};
 }
 
 }  // namespace
@@ -37,10 +37,12 @@ GxSender::GxSender(SDL_GPUDevice* device, SDL_Window* window) : device_(device),
     SDL_GPUShader* const pixel = load_shader(device, k_copy_pixel_main, "pixel_main", true, kTextureCount, 1);
     constexpr SDL_GPUColorComponentFlags kAll = 15;
     copy_pipeline_ = create_simple_pipeline(device, vertex, pixel, kColourFormat, kAll, false, false);
+    SDL_GPUShader* const show = load_shader(device, k_copy_show_main, "show_main", true, kTextureCount, 1);
     show_pipeline_ = create_simple_pipeline(
-        device, vertex, pixel, SDL_GetGPUSwapchainTextureFormat(device, window), kAll, false, false);
+        device, vertex, show, SDL_GetGPUSwapchainTextureFormat(device, window), kAll, false, false);
     SDL_ReleaseGPUShader(device, vertex);
     SDL_ReleaseGPUShader(device, pixel);
+    SDL_ReleaseGPUShader(device, show);
     SDL_GPUSamplerCreateInfo plain{};
     plain.min_filter = plain.mag_filter = SDL_GPU_FILTER_LINEAR;
     plain.address_mode_u = plain.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
@@ -49,7 +51,8 @@ GxSender::GxSender(SDL_GPUDevice* device, SDL_Window* window) : device_(device),
     upload_texture(device, white_, {1, 1, {255, 255, 255, 255}}, false);
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(window, &w, &h);
-    wanted_scale_ = scale_for(static_cast<Uint32>(w), static_cast<Uint32>(h));
+    window_width_ = static_cast<Uint32>(w);
+    window_height_ = static_cast<Uint32>(h);
 }
 
 GxSender::~GxSender() {
@@ -67,6 +70,20 @@ GxSender::~GxSender() {
     SDL_ReleaseGPUBuffer(device_, index_buffer_);
     SDL_ReleaseGPUTransferBuffer(device_, shape_staging_.buffer);
     SDL_ReleaseGPUTransferBuffer(device_, texture_staging_.buffer);
+}
+
+void GxSender::set_view(const GxView& view) {
+    view_ = view;
+    view_.shape = std::clamp(view.shape, 0.1f, 10.0f);
+}
+
+Scale GxSender::wanted_scale() const {
+    const bool own_size = view_.width != 0 && view_.height != 0;
+    const SDL_GPUViewport place = place_in_window(own_size ? view_.width : window_width_,
+                                                  own_size ? view_.height : window_height_, view_.shape);
+    const auto samples = static_cast<float>(view_.samples);
+    return {std::clamp(place.w * samples / kCanvasWidth, 0.25f, kLargestScale),
+            std::clamp(place.h * samples / kPictureHeight, 0.25f, kLargestScale)};
 }
 
 void GxSender::send(GxFrame& frame) {
@@ -92,9 +109,10 @@ void GxSender::draw_and_show() {
           "Could not draw in the window");
     const std::uint64_t acquired = SDL_GetTicksNS();
     if (screen) {
-        const SDL_GPUViewport place = place_in_window(w, h);
+        const SDL_GPUViewport place = place_in_window(w, h, view_.shape);
         copy_picture(commands, show_pipeline_, frame_.shown, {0, 0, 1, 1}, screen, 1, &place);
-        wanted_scale_ = scale_for(w, h);
+        window_width_ = w;
+        window_height_ = h;
     }
     check(SDL_SubmitGPUCommandBuffer(commands), "The graphics card is not responding");
     for (SDL_GPUTexture* texture : frame_.discarded) SDL_ReleaseGPUTexture(device_, texture);
@@ -105,10 +123,10 @@ void GxSender::draw_and_show() {
 
 SDL_Rect GxSender::in_pixels(const std::array<float, 4>& area) const {
     const Canvas& canvas = frame_.canvas;
-    const float left = std::clamp(area[0] * canvas.scale, 0.0f, static_cast<float>(canvas.width));
-    const float top = std::clamp(area[1] * canvas.scale, 0.0f, static_cast<float>(canvas.height));
-    const float right = std::clamp((area[0] + area[2]) * canvas.scale, left, static_cast<float>(canvas.width));
-    const float bottom = std::clamp((area[1] + area[3]) * canvas.scale, top, static_cast<float>(canvas.height));
+    const float left = std::clamp(area[0] * canvas.scale.x, 0.0f, static_cast<float>(canvas.width));
+    const float top = std::clamp(area[1] * canvas.scale.y, 0.0f, static_cast<float>(canvas.height));
+    const float right = std::clamp((area[0] + area[2]) * canvas.scale.x, left, static_cast<float>(canvas.width));
+    const float bottom = std::clamp((area[1] + area[3]) * canvas.scale.y, top, static_cast<float>(canvas.height));
     const int x = static_cast<int>(std::lround(left)), y = static_cast<int>(std::lround(top));
     return {x, y, static_cast<int>(std::lround(right)) - x, static_cast<int>(std::lround(bottom)) - y};
 }
@@ -304,10 +322,10 @@ void GxSender::draw_items(SDL_GPUCommandBuffer* commands) {
             continue;
         }
         SDL_GPUViewport viewport = item.viewport;
-        viewport.x *= canvas.scale;
-        viewport.y *= canvas.scale;
-        viewport.w *= canvas.scale;
-        viewport.h *= canvas.scale;
+        viewport.x *= canvas.scale.x;
+        viewport.y *= canvas.scale.y;
+        viewport.w *= canvas.scale.x;
+        viewport.h *= canvas.scale.y;
         if (std::memcmp(&viewport, &bound_viewport, sizeof viewport) != 0) SDL_SetGPUViewport(pass, &viewport);
         bound_viewport = viewport;
         if (bound_pipeline != item.pipeline) {

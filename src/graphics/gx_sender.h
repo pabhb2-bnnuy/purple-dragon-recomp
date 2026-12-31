@@ -25,9 +25,10 @@ public:
     // Waits until the last one is on its way to the screen. This and `send` throw if it failed.
     void finish() { worker_.finish(); }
 
-    // The scale to draw at, so that the picture has the size of the window. It may be new after
-    // each frame. Only while there is nothing to send.
-    [[nodiscard]] float wanted_scale() const { return wanted_scale_; }
+    // How the picture goes in the window, and the scale to draw it at for that. It may be new after
+    // each frame. Both only while there is nothing to send.
+    void set_view(const GxView& view);
+    [[nodiscard]] Scale wanted_scale() const;
 
     // Seconds on the wall since the start, sending pictures and waiting for the graphics card.
     [[nodiscard]] double send_time() const { return send_time_; }
@@ -58,7 +59,8 @@ private:
     std::uint8_t* open(Staging& staging, std::size_t size);
     Staging shape_staging_, texture_staging_;
     GxFrame frame_;  // the one being sent
-    float wanted_scale_ = 1;
+    GxView view_;
+    Uint32 window_width_ = 0, window_height_ = 0;
     std::atomic<double> send_time_ = 0, wait_time_ = 0;
     Worker worker_;  // the last one, so that it ends before the rest goes away
 };
