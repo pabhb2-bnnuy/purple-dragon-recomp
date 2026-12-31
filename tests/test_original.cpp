@@ -45,7 +45,7 @@ void check_strings(Game& game) {
     CHECK(game.call("Str_CompareIgnoreCase__FPCcPCc", {a, b}) != 0);
 
     game.cpu.f[1][0] = 3.14159;
-    game.cpu.cr[1] = 2;  // tells the function that there are decimals among its arguments
+    game.cpu.decimals = 1;  // tells the function that there are decimals among its arguments
     const std::uint32_t format = game.put(kScratch + 128, "%s|%05d|%x|%.3f");
     const std::string out = read_text(game.call(
         "Str_Printf__FPCce", {format, game.put(kScratch + 192, "Sparx"), 42, 0xBEEF}));

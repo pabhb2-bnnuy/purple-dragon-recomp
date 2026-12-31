@@ -179,7 +179,7 @@ std::string format_text(Cpu* c, int format_index) {
         if (next_float <= 8) return c->f[next_float++][0];
         overflow = (overflow + 7) & ~7u;
         overflow += 8;
-        return loadd(c, overflow - 8);
+        return double_of_bits(std::uint64_t{load32(c, overflow - 8)} << 32 | load32(c, overflow - 4));
     };
     std::string out;
     for (std::size_t i = 0; i < format.size(); ++i) {
