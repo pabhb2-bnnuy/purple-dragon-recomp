@@ -2,7 +2,7 @@
 
 #include "runtime/frame_steps.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 // Where a kind of trail keeps its list of points, which starts again when it is full.
@@ -51,4 +51,4 @@ void install_trails(Machine& machine) {
     machine.replace(kLines, update_line_trail);
 }
 
-}  // namespace ember
+}  // namespace purple

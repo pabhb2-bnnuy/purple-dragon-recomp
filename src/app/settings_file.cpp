@@ -6,7 +6,7 @@
 #include <system_error>
 #include <utility>
 
-namespace ember {
+namespace purple {
 
 SettingsFile::SettingsFile(std::filesystem::path path) : path_(std::move(path)) {
     std::ifstream file(path_, std::ios::binary);
@@ -33,4 +33,4 @@ void SettingsFile::save() {
     if (!file) std::fprintf(stderr, "cannot write the settings in %s\n", path_.string().c_str());
 }
 
-}  // namespace ember
+}  // namespace purple

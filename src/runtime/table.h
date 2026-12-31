@@ -1,6 +1,6 @@
 /* The list of translated functions, generated from the player's disc. */
-#ifndef EMBER_TABLE_H
-#define EMBER_TABLE_H
+#ifndef PURPLE_TABLE_H
+#define PURPLE_TABLE_H
 
 #include "runtime/ppc.h"
 

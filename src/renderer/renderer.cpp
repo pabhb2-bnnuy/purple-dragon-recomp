@@ -16,7 +16,7 @@
 #include "shaders/model_pixel.h"
 #include "shaders/model_vertex.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr SDL_GPUTextureFormat kColourFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
@@ -491,4 +491,4 @@ Image Renderer::read_picture() {
     return image;
 }
 
-}  // namespace ember
+}  // namespace purple

@@ -6,7 +6,7 @@
 #include <cstring>
 #include <span>
 
-namespace ember {
+namespace purple {
 
 // Not for secrets: only to notice whether something changed. Megabytes go through this in every
 // frame, so it mixes four words at a time, each on its own.
@@ -26,4 +26,4 @@ inline std::uint64_t hash_bytes(std::span<const std::uint8_t> data) {
     return hash;
 }
 
-}  // namespace ember
+}  // namespace purple

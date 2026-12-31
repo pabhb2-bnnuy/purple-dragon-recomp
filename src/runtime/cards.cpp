@@ -5,7 +5,7 @@
 
 #include "runtime/console.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 using Entry = MemoryCard::Entry;
@@ -207,4 +207,4 @@ void install_cards(Console& console) {
     m.replace("CARDSetStatusAsync", set_status);
 }
 
-}  // namespace ember
+}  // namespace purple

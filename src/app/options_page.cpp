@@ -4,7 +4,7 @@
 #include <array>
 #include <cmath>
 
-namespace ember {
+namespace purple {
 namespace {
 
 // In the order of the translations.
@@ -190,4 +190,4 @@ MenuPage make_options_page(const OptionsPage& page, std::string_view language) {
     return out;
 }
 
-}  // namespace ember
+}  // namespace purple

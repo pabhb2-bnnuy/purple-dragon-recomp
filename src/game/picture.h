@@ -7,7 +7,7 @@
 #include "game/menu_files.h"
 #include "runtime/machine.h"
 
-namespace ember {
+namespace purple {
 
 // What the game shows in its picture. The original only knows the shapes of a normal and a wide
 // television; this makes it work with any, and lets the player see more. There is one at most.
@@ -43,4 +43,4 @@ private:
     bool video_covers_ = false;  // the one being drawn is behind a menu
 };
 
-}  // namespace ember
+}  // namespace purple

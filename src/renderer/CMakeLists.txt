@@ -14,16 +14,16 @@ foreach(stage IN ITEMS vertex pixel)
   )
 endforeach()
 
-add_library(ember_renderer STATIC
+add_library(purple_renderer STATIC
   renderer.cpp
   ${generated}/model_vertex.h
   ${generated}/model_pixel.h
 )
-target_include_directories(ember_renderer
+target_include_directories(purple_renderer
   PUBLIC ${PROJECT_SOURCE_DIR}/src
   PRIVATE ${CMAKE_CURRENT_BINARY_DIR}
 )
-target_link_libraries(ember_renderer
-  PUBLIC ember_core ember_formats SDL3::SDL3-static
-  PRIVATE ember_warnings
+target_link_libraries(purple_renderer
+  PUBLIC purple_core purple_formats SDL3::SDL3-static
+  PRIVATE purple_warnings
 )

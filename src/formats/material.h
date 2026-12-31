@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-namespace ember {
+namespace purple {
 
 enum class Blend : std::uint32_t { Add = 1, Subtract = 2, Alpha = 3 };
 enum class Cull : std::uint8_t { None = 0, Back = 1, Front = 2 };
@@ -31,4 +31,4 @@ Material default_material(std::string_view name);
 
 Material parse_material(std::string_view name, std::span<const std::uint8_t> file);
 
-}  // namespace ember
+}  // namespace purple

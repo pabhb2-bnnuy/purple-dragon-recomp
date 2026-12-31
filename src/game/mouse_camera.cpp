@@ -5,7 +5,7 @@
 #include <numbers>
 #include <utility>
 
-namespace ember {
+namespace purple {
 namespace {
 
 MouseCamera* g_camera = nullptr;
@@ -75,4 +75,4 @@ void MouseCamera::get_speed(Cpu* c) { g_camera->turning_ ? give(c, 1) : g_camera
 void MouseCamera::get_yaw_speed(Cpu* c) { g_camera->turning_ ? give(c, 1) : g_camera->get_yaw_speed_(c); }
 void MouseCamera::get_pitch_speed(Cpu* c) { g_camera->turning_ ? give(c, 1) : g_camera->get_pitch_speed_(c); }
 
-}  // namespace ember
+}  // namespace purple

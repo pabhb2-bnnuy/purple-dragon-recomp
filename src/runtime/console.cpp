@@ -8,7 +8,7 @@
 #include "core/precise_sleep.h"
 #include "formats/ciso.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr std::uint64_t kRetraceTicks = Console::kTicksPerSecond * 1001 / 60000;  // 59.94 per second
@@ -39,7 +39,7 @@ std::int64_t seconds_since_2000() {
 std::vector<std::uint8_t> read_program(const GameCubeDisc& disc) {
     if (disc.game_id() != "G6SE7D") {
         throw FormatError("this is \"" + disc.title() + "\" (" + disc.game_id() +
-                          "). Emberwing needs the USA GameCube version, G6SE7D");
+                          "). Purple Dragon Recomp needs the USA GameCube version, G6SE7D");
     }
     const DiscFile* file = disc.find("spyro06.elf");
     if (!file) throw FormatError("the disc image has no spyro06.elf");
@@ -193,4 +193,4 @@ void Console::check_interrupts() {
     }
 }
 
-}  // namespace ember
+}  // namespace purple

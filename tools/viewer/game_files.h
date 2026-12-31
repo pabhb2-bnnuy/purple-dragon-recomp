@@ -10,7 +10,7 @@
 #include "formats/rkv.h"
 #include "formats/texture.h"
 
-namespace ember {
+namespace purple {
 
 // The player's copy of the game, opened by name. Throws if it is not the supported version.
 class GameFiles {
@@ -27,4 +27,4 @@ private:
     RkvArchive data_;
 };
 
-}  // namespace ember
+}  // namespace purple

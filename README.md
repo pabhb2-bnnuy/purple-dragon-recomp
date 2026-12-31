@@ -1,9 +1,10 @@
-# Emberwing
+# Purple Dragon Recomp
 
 *[Leer en español](README.es.md)*
 
-An experiment in building a **native PC port** of *The Legend of Spyro: A New Beginning*
-(GameCube, 2006) with **vibe coding**.
+An unofficial **native PC port** of *The Legend of Spyro: A New Beginning* (GameCube, 2006), and an
+experiment in **vibe coding**. It is a static recompilation: it translates the game from your own disc to C
+and compiles it for PC. The graphics, sound, controls and options around it are new code.
 
 > ### 🧪 This is a vibe coding experiment
 > Most of the code and documentation here is written by an AI,
@@ -76,8 +77,8 @@ Go to **Options → PC Options**, in the main menu or in the pause:
 | V-Sync, Frame Limit | As many frames as your monitor, a fixed number, or no limit at all |
 | Mouse Camera | The mouse turns the camera. Its left button is B, the right one X and the middle one Y |
 
-They are kept in `settings.ini`, next to your saved games: `Saved Games\Emberwing`, in your user folder.
-Those are ordinary `.gci` files, one kind that GameCube tools use for copies of a memory card.
+They are kept in `settings.ini`, next to your saved games: `Saved Games\Purple Dragon Recomp`, in your user
+folder. Those are ordinary `.gci` files, one kind that GameCube tools use for copies of a memory card.
 
 ## Tools
 
@@ -87,15 +88,15 @@ To build and test without a disc image, run
 Check your disc image, then look inside it:
 
 ```powershell
-.\build\release\tools\extract\ember-extract.exe verify "path\to\your image.ciso"
-.\build\release\tools\extract\ember-extract.exe extract "path\to\your image.ciso" extracted "*.tex"
+.\build\release\tools\extract\purple-extract.exe verify "path\to\your image.ciso"
+.\build\release\tools\extract\purple-extract.exe extract "path\to\your image.ciso" extracted "*.tex"
 ```
 
 See Spyro, or any other of the 1,214 models:
 
 ```powershell
-.\build\release\tools\viewer\ember-viewer.exe "path\to\your image.ciso"
-.\build\release\tools\viewer\ember-viewer.exe "path\to\your image.ciso" --model A002_Sparx --limit 180
+.\build\release\tools\viewer\purple-viewer.exe "path\to\your image.ciso"
+.\build\release\tools\viewer\purple-viewer.exe "path\to\your image.ciso" --model A002_Sparx --limit 180
 ```
 
 Left and right change model, the mouse turns it, its wheel zooms and `Space` pauses. `L` changes the frame limit, `V` toggles VSync, `F11` toggles fullscreen and `Esc` quits.
@@ -112,9 +113,9 @@ Left and right change model, the mouse turns it, its wheel zooms and `Space` pau
 | `src/sound`, `src/video`, `src/saves` | Mixes the sound, decodes the videos, keeps the memory card |
 | `src/app` | The game: window, controls and options |
 | `src/renderer`, `tools/viewer` | The model viewer |
-| `tools/extract` | `ember-extract`, the command-line extractor |
+| `tools/extract` | `purple-extract`, the command-line extractor |
 | `tools/recompile` | Translates the program on your disc to C |
-| `tools/run` | `ember-run`, the game without a window, for development |
+| `tools/run` | `purple-run`, the game without a window, for development |
 | `tests` | Automated tests; they need no game files |
 | `docs` | [Architecture](docs/architecture.md), [decisions](docs/decisions.md), [roadmap](docs/roadmap.md), [timing](docs/timing.md), [feasibility](docs/feasibility.md), formats ([RKV](docs/formats/rkv.md), [TEX](docs/formats/tex.md), [MIN](docs/formats/min.md), [MDL](docs/formats/mdl.md), [BNI](docs/formats/bni.md)), [devlog](docs/devlog.md) |
 

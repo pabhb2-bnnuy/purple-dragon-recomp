@@ -17,7 +17,7 @@
 #include "shaders/copy_show_main.h"
 #include "shaders/copy_vertex_main.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 // Beyond this, the canvas would be too much for most graphics cards. It is 7680 pixels across.
@@ -374,4 +374,4 @@ void GxSender::draw_items(SDL_GPUCommandBuffer* commands) {
     frame_.pixels.clear();
 }
 
-}  // namespace ember
+}  // namespace purple

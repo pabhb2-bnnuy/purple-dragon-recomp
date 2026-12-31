@@ -8,7 +8,7 @@
 #include "check.h"
 #include "sound/mixer.h"
 
-using namespace ember;
+using namespace purple;
 
 namespace {
 

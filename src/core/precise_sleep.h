@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace ember {
+namespace purple {
 
 // Sleeps for some nanoseconds without waking late. Windows' usual way to sleep may take up to 15 ms
 // more, which is most of a frame.
@@ -12,4 +12,4 @@ void precise_sleep(std::uint64_t nanoseconds);
 // be in the background.
 void prefer_speed();
 
-}  // namespace ember
+}  // namespace purple

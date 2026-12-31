@@ -9,7 +9,7 @@
 
 #include "formats/texture.h"
 
-namespace ember {
+namespace purple {
 
 constexpr SDL_GPUTextureFormat kColourFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 constexpr SDL_GPUTextureFormat kDepthFormat = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
@@ -39,4 +39,4 @@ SDL_GPUGraphicsPipeline* create_simple_pipeline(SDL_GPUDevice* device, SDL_GPUSh
                                                 SDL_GPUColorComponentFlags channels, bool on_canvas,
                                                 bool write_depth);
 
-}  // namespace ember
+}  // namespace purple

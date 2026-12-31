@@ -5,7 +5,7 @@
 
 #include "formats/byte_source.h"
 
-namespace ember {
+namespace purple {
 
 struct DiscFile {
     std::string path;  // relative to the disc root, '/' separated
@@ -37,4 +37,4 @@ private:
     std::vector<DiscFile> files_;
 };
 
-}  // namespace ember
+}  // namespace purple

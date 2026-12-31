@@ -6,7 +6,7 @@
 #include "formats/byte_source.h"
 #include "formats/ini_file.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr const char* kRunCommand = "Console_Execute__FPCc";
@@ -209,4 +209,4 @@ void PcMenu::update_choices(Cpu* c) {
     Machine::call(*c, Machine::current().symbol("SetSelection__17ScriptButtonGroupFi"), {group, chosen});
 }
 
-}  // namespace ember
+}  // namespace purple

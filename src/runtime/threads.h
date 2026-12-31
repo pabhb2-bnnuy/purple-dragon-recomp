@@ -8,7 +8,7 @@
 
 #include "runtime/machine.h"
 
-namespace ember {
+namespace purple {
 
 // Runs the game's threads. As on the console, which has one processor, only one runs at a time and
 // it keeps running until it waits or wakes up a more important one. So there are no data races.
@@ -63,4 +63,4 @@ private:
     bool interrupted_ = false;
 };
 
-}  // namespace ember
+}  // namespace purple

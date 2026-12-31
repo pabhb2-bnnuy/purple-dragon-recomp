@@ -8,7 +8,7 @@
 #include "core/settings.h"
 #include "graphics/gx_renderer.h"
 
-namespace ember {
+namespace purple {
 
 // Keeps the window, and how the picture goes in it, as the settings say.
 class Display {
@@ -53,4 +53,4 @@ private:
     bool vsync_ = true, started_ = false, in_a_hurry_ = false;
 };
 
-}  // namespace ember
+}  // namespace purple

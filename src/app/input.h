@@ -8,7 +8,7 @@
 
 #include "runtime/console.h"
 
-namespace ember {
+namespace purple {
 
 // Turns the keyboard and any modern controller into the console's controller. All the controllers
 // that are connected work at once, so nobody has to choose one.
@@ -35,4 +35,4 @@ private:
     bool other_way_ = false, uses_mouse_ = false, asked_to_skip_ = false;
 };
 
-}  // namespace ember
+}  // namespace purple

@@ -6,7 +6,7 @@
 
 #include "formats/byte_source.h"
 
-namespace ember {
+namespace purple {
 
 inline char ascii_lower(char c) {
     return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
@@ -30,4 +30,4 @@ inline std::string read_c_string(std::span<const std::uint8_t> table, std::size_
     return {from.begin(), end};
 }
 
-}  // namespace ember
+}  // namespace purple

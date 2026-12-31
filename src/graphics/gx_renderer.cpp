@@ -26,7 +26,7 @@
 #include "shaders/copy_fill_main.h"
 #include "shaders/copy_vertex_main.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr std::uint32_t kLargestSide = 8192;
@@ -793,4 +793,4 @@ Image GxRenderer::read_picture() {
     return image;
 }
 
-}  // namespace ember
+}  // namespace purple

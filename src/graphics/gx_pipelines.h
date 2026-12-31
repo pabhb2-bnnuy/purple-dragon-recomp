@@ -13,7 +13,7 @@
 #include "core/worker.h"
 #include "graphics/gx_frame.h"
 
-namespace ember {
+namespace purple {
 
 // What the graphics card itself has to be set up for.
 struct PipelineKey {
@@ -72,4 +72,4 @@ private:
     Worker worker_;  // the last one, so that it ends before the rest goes away
 };
 
-}  // namespace ember
+}  // namespace purple

@@ -2,7 +2,7 @@
 
 #include "runtime/machine.h"
 
-namespace ember {
+namespace purple {
 
 // Turns the camera as far as the player moves the mouse. The game only knows about a stick, which
 // says how fast to turn. There is one at most.
@@ -33,4 +33,4 @@ private:
     double stick_x_ = 0, stick_y_ = 0;
 };
 
-}  // namespace ember
+}  // namespace purple

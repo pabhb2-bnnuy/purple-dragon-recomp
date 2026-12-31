@@ -2,7 +2,7 @@
 
 #include "formats/byte_source.h"
 
-namespace ember {
+namespace purple {
 
 // Opens a disc image and hides how it is stored: plain (.iso, .gcm) or CISO.
 SourcePtr open_disc_image(const std::filesystem::path& path);
@@ -25,4 +25,4 @@ private:
     std::vector<std::int32_t> block_position_;  // -1: not stored
 };
 
-}  // namespace ember
+}  // namespace purple

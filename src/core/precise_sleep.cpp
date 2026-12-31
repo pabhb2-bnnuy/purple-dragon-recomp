@@ -9,7 +9,7 @@
 #include <windows.h>
 #endif
 
-namespace ember {
+namespace purple {
 
 using Clock = std::chrono::steady_clock;
 
@@ -58,4 +58,4 @@ void prefer_speed() {
 #endif
 }
 
-}  // namespace ember
+}  // namespace purple

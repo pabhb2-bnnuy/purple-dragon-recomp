@@ -20,7 +20,7 @@
 #include "shaders/gx_source.h"
 #include "shaders/gx_vertex_main.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 inline std::uint32_t bits(std::uint32_t value, unsigned at, unsigned count) {
@@ -243,4 +243,4 @@ SDL_GPUGraphicsPipeline* GxPipelines::make(const PipelineKey& key, SDL_GPUShader
                  "Could not set up the graphics card for a surface");
 }
 
-}  // namespace ember
+}  // namespace purple

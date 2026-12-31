@@ -11,7 +11,7 @@
 
 #include "graphics/gx_commands.h"
 
-namespace ember {
+namespace purple {
 
 // Reads the stream and draws in another thread, while the game goes on. The console did the same:
 // its graphics chip worked on its own, and games had to wait for it before changing anything that
@@ -47,4 +47,4 @@ private:
     std::thread thread_;  // the last one, so that it starts when the rest is ready
 };
 
-}  // namespace ember
+}  // namespace purple

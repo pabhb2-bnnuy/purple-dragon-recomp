@@ -3,7 +3,7 @@
 #include <array>
 #include <cmath>
 
-namespace ember {
+namespace purple {
 
 struct Vec3 {
     float x = 0, y = 0, z = 0;
@@ -56,4 +56,4 @@ inline Mat4 perspective(float field_of_view, float aspect, float near, float far
     return {{scale / aspect, 0, 0, 0, 0, scale, 0, 0, 0, 0, depth, 1, 0, 0, -near * depth, 0}};
 }
 
-}  // namespace ember
+}  // namespace purple

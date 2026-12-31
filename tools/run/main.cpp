@@ -1,6 +1,6 @@
-// ember-run: runs the game without a window, pressing A and Start now and then, and says how far
+// purple-run: runs the game without a window, pressing A and Start now and then, and says how far
 // it gets. For development.
-//   ember-run <disc image> [seconds]
+//   purple-run <disc image> [seconds]
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -10,11 +10,11 @@
 
 #include "runtime/console.h"
 
-using namespace ember;
+using namespace purple;
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::fputs("usage: ember-run <disc image> [seconds]\n", stderr);
+        std::fputs("usage: purple-run <disc image> [seconds]\n", stderr);
         return 2;
     }
     const double seconds = argc > 2 ? std::atof(argv[2]) : 10;

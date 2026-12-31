@@ -10,7 +10,7 @@
 #include <windows.h>
 #endif
 
-namespace ember {
+namespace purple {
 namespace {
 
 // The console's bits for each button.
@@ -199,4 +199,4 @@ PadState Input::read(int port) const {
     return state;
 }
 
-}  // namespace ember
+}  // namespace purple

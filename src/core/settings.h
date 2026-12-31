@@ -4,7 +4,7 @@
 #include <string>
 #include <string_view>
 
-namespace ember {
+namespace purple {
 
 enum class WindowMode {
     Window,
@@ -48,4 +48,4 @@ std::string write_settings(const Settings& settings);
 // What is missing, unknown or makes no sense keeps its usual value.
 Settings read_settings(std::string_view text);
 
-}  // namespace ember
+}  // namespace purple

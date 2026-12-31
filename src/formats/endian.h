@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ember {
+namespace purple {
 
 // The disc is big-endian (PowerPC); CISO and RKV headers are little-endian.
 inline std::uint32_t load_le32(std::span<const std::uint8_t> b, std::size_t at) {
@@ -19,4 +19,4 @@ inline std::uint32_t load_be32(std::span<const std::uint8_t> b, std::size_t at) 
            std::uint32_t{p[3]};
 }
 
-}  // namespace ember
+}  // namespace purple

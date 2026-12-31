@@ -6,7 +6,7 @@
 #include "game/trails.h"
 #include "runtime/frame_steps.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 MainLoop* g_loop = nullptr;
@@ -81,4 +81,4 @@ void MainLoop::finish_frame(Cpu* c) {
     if (loop.on_frame) loop.on_frame();
 }
 
-}  // namespace ember
+}  // namespace purple

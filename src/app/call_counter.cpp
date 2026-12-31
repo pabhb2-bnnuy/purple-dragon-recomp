@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr std::size_t kLimit = 2048;
@@ -65,4 +65,4 @@ std::map<std::string, std::uint32_t> CallCounter::counts() const {
     return counts;
 }
 
-}  // namespace ember
+}  // namespace purple

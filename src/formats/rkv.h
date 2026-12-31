@@ -5,7 +5,7 @@
 
 #include "formats/byte_source.h"
 
-namespace ember {
+namespace purple {
 
 struct RkvEntry {
     std::string name;
@@ -30,4 +30,4 @@ private:
     std::vector<RkvEntry> entries_;
 };
 
-}  // namespace ember
+}  // namespace purple

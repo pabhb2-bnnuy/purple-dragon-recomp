@@ -6,7 +6,7 @@
 #include "formats/endian.h"
 #include "formats/text.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr std::size_t kHeaderSize = 0x80;
@@ -58,4 +58,4 @@ std::vector<std::uint8_t> RkvArchive::read(const RkvEntry& entry) const {
     return source_->read(entry.offset, entry.size);
 }
 
-}  // namespace ember
+}  // namespace purple

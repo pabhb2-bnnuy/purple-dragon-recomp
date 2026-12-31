@@ -3,14 +3,14 @@
 #include "formats/ciso.h"
 #include "formats/safe_path.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 GameCubeDisc open_supported_disc(const std::filesystem::path& path) {
     GameCubeDisc disc(open_disc_image(path));
     if (disc.game_id() != "G6SE7D") {
         throw FormatError("this is \"" + disc.title() + "\" (" + disc.game_id() +
-                          "). Emberwing needs the USA GameCube version, G6SE7D");
+                          "). Purple Dragon Recomp needs the USA GameCube version, G6SE7D");
     }
     return disc;
 }
@@ -54,4 +54,4 @@ std::optional<Image> GameFiles::texture(const std::string& name) const {
     return decode_texture(data_.read(*entry));
 }
 
-}  // namespace ember
+}  // namespace purple

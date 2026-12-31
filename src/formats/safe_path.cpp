@@ -6,7 +6,7 @@
 #include "formats/byte_source.h"
 #include "formats/text.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 bool is_safe_component(std::string_view part) {
@@ -74,4 +74,4 @@ bool matches_pattern(std::string_view pattern, std::string_view name) {
     return p == pattern.size();
 }
 
-}  // namespace ember
+}  // namespace purple

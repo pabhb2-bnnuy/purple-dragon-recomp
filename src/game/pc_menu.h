@@ -8,7 +8,7 @@
 #include "game/menu_files.h"
 #include "runtime/machine.h"
 
-namespace ember {
+namespace purple {
 
 // An option of ours, with what it can be. Texts are in the character set of the game's font, which
 // is Windows-1252.
@@ -44,4 +44,4 @@ private:
     Function run_command_, update_choices_;
 };
 
-}  // namespace ember
+}  // namespace purple

@@ -1,6 +1,6 @@
 /* The GameCube's processor state and memory, for the translated code and for ours. */
-#ifndef EMBER_PPC_H
-#define EMBER_PPC_H
+#ifndef PURPLE_PPC_H
+#define PURPLE_PPC_H
 
 #include <math.h>
 #include <stdint.h>

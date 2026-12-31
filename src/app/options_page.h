@@ -7,7 +7,7 @@
 #include "core/settings.h"
 #include "game/pc_menu.h"
 
-namespace ember {
+namespace purple {
 
 // What our page needs to know, and how it changes the settings.
 struct OptionsPage {
@@ -21,4 +21,4 @@ struct OptionsPage {
 // Our page of the Options menu, in one of the game's languages.
 MenuPage make_options_page(const OptionsPage& page, std::string_view language);
 
-}  // namespace ember
+}  // namespace purple

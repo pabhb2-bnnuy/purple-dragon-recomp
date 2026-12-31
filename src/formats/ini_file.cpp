@@ -7,7 +7,7 @@
 #include "formats/endian.h"
 #include "formats/text.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr std::size_t kHeaderSize = 0x44, kLineSize = 16;
@@ -166,4 +166,4 @@ std::vector<IniLine> read_ini(std::span<const std::uint8_t> file) { return Reade
 
 std::vector<std::uint8_t> write_ini(const std::vector<IniLine>& lines) { return Writer().write(lines); }
 
-}  // namespace ember
+}  // namespace purple

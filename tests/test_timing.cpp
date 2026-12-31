@@ -9,7 +9,7 @@
 #include "core/frame_limiter.h"
 #include "core/precise_sleep.h"
 
-using namespace ember;
+using namespace purple;
 
 namespace {
 

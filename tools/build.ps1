@@ -30,7 +30,7 @@ if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
 }
 
 $configure = @('cmake', '--preset', $Preset)
-if ($Disc) { $configure += "-DEMBER_DISC=$((Resolve-Path -LiteralPath $Disc).Path.Replace('\', '/'))" }
+if ($Disc) { $configure += "-DPURPLE_DISC=$((Resolve-Path -LiteralPath $Disc).Path.Replace('\', '/'))" }
 $steps = @($configure, @('cmake', '--build', '--preset', $Preset))
 if (-not $NoTests) { $steps += , @('ctest', '--preset', $Preset) }
 

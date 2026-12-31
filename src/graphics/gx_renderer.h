@@ -8,7 +8,7 @@
 #include "graphics/gx_commands.h"
 #include "graphics/gx_view.h"
 
-namespace ember {
+namespace purple {
 
 // Draws what GxCommands reads, with SDL_GPU (Direct3D 12).
 //
@@ -51,4 +51,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace ember
+}  // namespace purple

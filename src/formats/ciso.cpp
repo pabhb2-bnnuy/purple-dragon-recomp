@@ -5,7 +5,7 @@
 
 #include "formats/endian.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr std::size_t kHeaderSize = 0x8000;
@@ -75,4 +75,4 @@ SourcePtr open_disc_image(const std::filesystem::path& path) {
     return file;
 }
 
-}  // namespace ember
+}  // namespace purple

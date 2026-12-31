@@ -4,7 +4,7 @@
 
 #include "runtime/console.h"
 
-namespace ember {
+namespace purple {
 
 void install_os(Console& console) {
     Machine& m = console.machine();
@@ -104,4 +104,4 @@ void install_os(Console& console) {
     m.replace("OSResetSystem", [](Cpu*) { Console::current().stop(); });
 }
 
-}  // namespace ember
+}  // namespace purple

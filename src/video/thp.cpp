@@ -9,7 +9,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr std::array<std::uint8_t, 64> kZigZag{
@@ -331,4 +331,4 @@ ThpPicture decode_thp(std::span<const std::uint8_t> data, std::span<std::uint8_t
     return {picture.width, picture.height};
 }
 
-}  // namespace ember
+}  // namespace purple

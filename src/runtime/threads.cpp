@@ -6,7 +6,7 @@
 #define NOMINMAX
 #include <windows.h>
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr std::size_t kHostStack = 8 * 1024 * 1024;  // reserved; only what is used takes memory
@@ -220,4 +220,4 @@ void Threads::wake(std::uint32_t queue) {
     reschedule(false);
 }
 
-}  // namespace ember
+}  // namespace purple

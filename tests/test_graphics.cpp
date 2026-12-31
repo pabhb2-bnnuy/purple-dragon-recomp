@@ -11,7 +11,7 @@
 #include "graphics/gx_commands.h"
 #include "graphics/gx_thread.h"
 
-using namespace ember;
+using namespace purple;
 
 namespace {
 

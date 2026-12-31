@@ -2,7 +2,7 @@
 
 #include <cstring>
 
-namespace ember {
+namespace purple {
 
 SDL_GPUShader* load_shader(SDL_GPUDevice* device, std::span<const std::uint8_t> code, const char* entry, bool pixel,
                            Uint32 texture_count, Uint32 uniform_count, SDL_GPUShaderFormat format) {
@@ -80,4 +80,4 @@ SDL_GPUGraphicsPipeline* create_simple_pipeline(SDL_GPUDevice* device, SDL_GPUSh
     return check(SDL_CreateGPUGraphicsPipeline(device, &info), "Could not set up drawing");
 }
 
-}  // namespace ember
+}  // namespace purple

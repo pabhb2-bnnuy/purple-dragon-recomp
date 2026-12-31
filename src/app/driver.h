@@ -13,7 +13,7 @@
 #include "app/path.h"
 #include "runtime/console.h"
 
-namespace ember {
+namespace purple {
 
 // Plays the game by orders, for tests: `--drive <file>`. It obeys the file line by line, and when
 // there are no more lines it stops the game's clock until somebody adds one. After each order it
@@ -101,4 +101,4 @@ private:
     bool trace_ = false, twice_ = false;
 };
 
-}  // namespace ember
+}  // namespace purple

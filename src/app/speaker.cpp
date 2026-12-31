@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace ember {
+namespace purple {
 namespace {
 
 // How far behind the game the sound is. Less, and a slow frame would leave a gap.
@@ -91,4 +91,4 @@ void Speaker::write_header() {
     std::fwrite(header.data(), 1, header.size(), file_);
 }
 
-}  // namespace ember
+}  // namespace purple

@@ -2,7 +2,7 @@
 
 #include <array>
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr std::array<std::uint32_t, 256> make_table() {
@@ -29,4 +29,4 @@ std::uint32_t crc32(std::span<const std::uint8_t> data, std::uint32_t crc) {
     return ~crc;
 }
 
-}  // namespace ember
+}  // namespace purple

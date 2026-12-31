@@ -10,7 +10,7 @@
 #include "graphics/gx_commands.h"
 #include "graphics/gx_view.h"
 
-namespace ember {
+namespace purple {
 
 // The memory the console draws in.
 constexpr float kCanvasWidth = 640, kCanvasHeight = 528;
@@ -118,4 +118,4 @@ struct GxFrame {
     std::vector<SDL_GPUTexture*> discarded;
 };
 
-}  // namespace ember
+}  // namespace purple

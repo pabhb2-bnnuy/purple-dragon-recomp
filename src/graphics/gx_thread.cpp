@@ -3,7 +3,7 @@
 #include <chrono>
 #include <utility>
 
-namespace ember {
+namespace purple {
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -76,4 +76,4 @@ void GxThread::work() {
     }
 }
 
-}  // namespace ember
+}  // namespace purple

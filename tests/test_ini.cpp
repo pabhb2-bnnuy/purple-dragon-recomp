@@ -7,7 +7,7 @@
 #include "formats/byte_source.h"
 #include "formats/ini_file.h"
 
-using namespace ember;
+using namespace purple;
 
 namespace {
 

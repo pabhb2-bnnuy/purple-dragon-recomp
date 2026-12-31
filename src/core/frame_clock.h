@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace ember {
+namespace purple {
 
 inline constexpr std::uint64_t kNanosecondsPerSecond = 1'000'000'000;
 
@@ -34,4 +34,4 @@ private:
     return static_cast<double>(nanoseconds) / static_cast<double>(kNanosecondsPerSecond);
 }
 
-}  // namespace ember
+}  // namespace purple

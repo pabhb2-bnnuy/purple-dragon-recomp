@@ -1,5 +1,5 @@
 // Runs functions of the original game, translated from the player's disc, and checks their results.
-// Only built when EMBER_DISC is set, because it needs the disc.
+// Only built when PURPLE_DISC is set, because it needs the disc.
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -13,7 +13,7 @@
 #include "runtime/console.h"
 #include "video/thp.h"
 
-using namespace ember;
+using namespace purple;
 
 namespace {
 

@@ -7,7 +7,7 @@
 #include <mutex>
 #include <thread>
 
-namespace ember {
+namespace purple {
 
 // Does things in another thread, one after another.
 class Worker {
@@ -34,4 +34,4 @@ private:
     std::thread thread_;  // the last one, so that it starts when the rest is ready
 };
 
-}  // namespace ember
+}  // namespace purple

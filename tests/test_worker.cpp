@@ -7,7 +7,7 @@
 #include "check.h"
 #include "core/worker.h"
 
-using namespace ember;
+using namespace purple;
 
 namespace {
 

@@ -1,4 +1,4 @@
-// ember-extract: looks inside a GameCube disc image and unpacks its files.
+// purple-extract: looks inside a GameCube disc image and unpacks its files.
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
@@ -19,17 +19,17 @@
 #include "formats/texture.h"
 
 namespace fs = std::filesystem;
-using namespace ember;
+using namespace purple;
 
 namespace {
 
 constexpr const char* kUsage =
-    "ember-extract - looks inside a GameCube disc image (.ciso, .iso, .gcm)\n"
+    "purple-extract - looks inside a GameCube disc image (.ciso, .iso, .gcm)\n"
     "\n"
-    "  ember-extract info    <image>                      which game it is, and its files\n"
-    "  ember-extract list    <image> [pattern]            files inside the .rkv archives\n"
-    "  ember-extract verify  <image>                      check every file, and that we can read it\n"
-    "  ember-extract extract <image> <folder> [pattern]   unpack the disc and its archives\n"
+    "  purple-extract info    <image>                      which game it is, and its files\n"
+    "  purple-extract list    <image> [pattern]            files inside the .rkv archives\n"
+    "  purple-extract verify  <image>                      check every file, and that we can read it\n"
+    "  purple-extract extract <image> <folder> [pattern]   unpack the disc and its archives\n"
     "\n"
     "A pattern matches file names: *.tex, A001_*. Quote it. Without one, everything matches.\n"
     "Extracted files are copyrighted game data: keep them to yourself.\n";

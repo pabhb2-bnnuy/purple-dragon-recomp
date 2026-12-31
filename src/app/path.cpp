@@ -8,7 +8,7 @@
 #include <tuple>
 #include <unordered_map>
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr float kBody = 100;   // height of the ball that looks for walls
@@ -153,4 +153,4 @@ std::vector<PathStep> find_path(const Ray& ray, const Place& from, const Place& 
     return Search(ray, from, to, legs, most_places).run();
 }
 
-}  // namespace ember
+}  // namespace purple

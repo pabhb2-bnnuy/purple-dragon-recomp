@@ -8,7 +8,7 @@
 
 #include <stdexcept>
 
-namespace ember {
+namespace purple {
 
 std::vector<std::uint8_t> compile_shader(std::string_view source, const std::string& entry, const std::string& kind) {
     static const auto compile = [] {
@@ -31,4 +31,4 @@ std::vector<std::uint8_t> compile_shader(std::string_view source, const std::str
     return compiled;
 }
 
-}  // namespace ember
+}  // namespace purple

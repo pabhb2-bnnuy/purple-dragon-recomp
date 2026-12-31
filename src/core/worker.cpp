@@ -2,7 +2,7 @@
 
 #include <utility>
 
-namespace ember {
+namespace purple {
 
 Worker::Worker() : thread_([this] { work(); }) {}
 
@@ -49,4 +49,4 @@ void Worker::work() {
     }
 }
 
-}  // namespace ember
+}  // namespace purple

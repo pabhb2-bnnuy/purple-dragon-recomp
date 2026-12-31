@@ -4,7 +4,7 @@
 #include <fstream>
 #include <system_error>
 
-namespace ember {
+namespace purple {
 namespace fs = std::filesystem;
 
 std::uint32_t MemoryCard::Entry::get(std::size_t at, std::size_t size) const {
@@ -169,4 +169,4 @@ MemoryCard::Result MemoryCard::save(const File& file) const {
     return error ? kIoError : kReady;
 }
 
-}  // namespace ember
+}  // namespace purple

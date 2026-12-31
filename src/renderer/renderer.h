@@ -12,7 +12,7 @@
 #include "formats/model.h"
 #include "formats/texture.h"
 
-namespace ember {
+namespace purple {
 
 struct Camera {
     Mat4 view;
@@ -50,4 +50,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace ember
+}  // namespace purple

@@ -3,7 +3,7 @@
 #include "runtime/console.h"
 #include "video/thp.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 // Decodes a picture of a video: address of the data, where to put the three parts, and memory to
@@ -30,4 +30,4 @@ void install_replacements(Console& console) {
     console.machine().replace("THPVideoDecode", decode_video);
 }
 
-}  // namespace ember
+}  // namespace purple

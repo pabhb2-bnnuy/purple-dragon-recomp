@@ -4,7 +4,7 @@
 
 #include "runtime/frame_steps.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr std::uint32_t kSpeed = 0x338, kKept = 0x388;  // offsets in Spyro
@@ -54,4 +54,4 @@ void install_spyro_speed(Machine& machine) {
     every_frame<1>(machine, "JumpCommonUpdate__14SpyroJumpStateFv");
 }
 
-}  // namespace ember
+}  // namespace purple

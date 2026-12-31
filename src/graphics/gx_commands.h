@@ -10,7 +10,7 @@
 #include <span>
 #include <vector>
 
-namespace ember {
+namespace purple {
 
 // The console's graphics chip, "GX", takes a stream of bytes: settings and shapes. This reads it.
 // It knows nothing about how things are drawn; GxRenderer does that.
@@ -146,4 +146,4 @@ private:
     std::vector<std::uint8_t> incomplete_;  // the start of a command, at the end of the stream
 };
 
-}  // namespace ember
+}  // namespace purple

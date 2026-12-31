@@ -2,7 +2,7 @@
 
 #include "runtime/machine.h"
 
-namespace ember {
+namespace purple {
 
 // Skips cutscenes and videos when the player asks for it. The game can skip those of the levels, with L
 // and after three seconds, but never says so. It has no way to skip the prologue. There is one at most.
@@ -27,4 +27,4 @@ private:
     bool skipping_ = false;   // while the game looks at its buttons to know whether to skip
 };
 
-}  // namespace ember
+}  // namespace purple

@@ -7,7 +7,7 @@
 #include "core/frame_limiter.h"
 #include "runtime/console.h"
 
-namespace ember {
+namespace purple {
 
 // The heart of the game's main loop, written again so that it runs at any frame rate. The original
 // waits for two refreshes of a 60 Hz screen, and counts time in whole milliseconds. Here every
@@ -39,4 +39,4 @@ private:
         last_idle_;
 };
 
-}  // namespace ember
+}  // namespace purple

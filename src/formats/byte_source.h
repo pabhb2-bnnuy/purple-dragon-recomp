@@ -9,7 +9,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace ember {
+namespace purple {
 
 // Thrown when input data is damaged, truncated or not the expected format.
 class FormatError : public std::runtime_error {
@@ -77,4 +77,4 @@ private:
     std::uint64_t size_;
 };
 
-}  // namespace ember
+}  // namespace purple

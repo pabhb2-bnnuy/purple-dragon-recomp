@@ -2,11 +2,11 @@
 # Everything generated here comes from the disc: it stays in the build folder.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-set(disc ${EMBER_DISC})
+set(disc ${PURPLE_DISC})
 set(program ${CMAKE_CURRENT_BINARY_DIR}/disc/spyro06.elf)
 add_custom_command(
   OUTPUT ${program}
-  COMMAND ember-extract extract ${disc} ${CMAKE_CURRENT_BINARY_DIR}/disc spyro06.elf
+  COMMAND purple-extract extract ${disc} ${CMAKE_CURRENT_BINARY_DIR}/disc spyro06.elf
   DEPENDS ${disc}
   COMMENT "Taking the program from your disc"
   VERBATIM
@@ -34,23 +34,23 @@ add_custom_command(
   COMMENT "Translating the game"
   VERBATIM
 )
-add_library(ember_translated STATIC ${sources})
-target_include_directories(ember_translated PRIVATE ${PROJECT_SOURCE_DIR}/src)
+add_library(purple_translated STATIC ${sources})
+target_include_directories(purple_translated PRIVATE ${PROJECT_SOURCE_DIR}/src)
 if(MSVC)
   # Generated code has labels, variables and conversions that a person would not write.
   # AVX2 (PCs since 2013) multiplies and adds in one step, as the console did all the time.
-  target_compile_options(ember_translated PRIVATE /W3 /wd4101 /wd4102 /wd4146 /wd4723 /utf-8 /GS- /arch:AVX2)
+  target_compile_options(purple_translated PRIVATE /W3 /wd4101 /wd4102 /wd4146 /wd4723 /utf-8 /GS- /arch:AVX2)
 else()
-  target_compile_options(ember_translated PRIVATE -mavx2 -mfma)
+  target_compile_options(purple_translated PRIVATE -mavx2 -mfma)
 endif()
 
-add_library(ember_runtime STATIC cards.cpp console.cpp devices.cpp machine.cpp os.cpp
+add_library(purple_runtime STATIC cards.cpp console.cpp devices.cpp machine.cpp os.cpp
   replacements.cpp threads.cpp)
-target_link_libraries(ember_runtime
-  PUBLIC ember_formats ember_saves ember_sound ember_translated
-  PRIVATE ember_core ember_video ember_warnings
+target_link_libraries(purple_runtime
+  PUBLIC purple_formats purple_saves purple_sound purple_translated
+  PRIVATE purple_core purple_video purple_warnings
 )
 if(MSVC)
   # Our C functions can throw: that is how the game stops.
-  target_compile_options(ember_runtime PRIVATE /EHc-)
+  target_compile_options(purple_runtime PRIVATE /EHc-)
 endif()

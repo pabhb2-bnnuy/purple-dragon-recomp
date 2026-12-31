@@ -221,3 +221,9 @@ was in the same place afterwards. `Esc` was pressed in the real window. Now also
 buttons, and after a pause.
 
 **Not checked:** the button of a real controller, and the cutscenes of the later levels.
+
+## 31 December 2026: a name
+
+**Asked for:** "call it Purple Dragon Recomp, because this is a recomp, isn't it?" It is: the game's own code
+is translated to C and compiled for PC. Until now the project had a provisional name, Emberwing, which is
+still in the older commits.

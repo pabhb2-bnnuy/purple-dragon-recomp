@@ -15,7 +15,7 @@
 #include "saves/memory_card.h"
 #include "sound/mixer.h"
 
-namespace ember {
+namespace purple {
 
 struct PadState {
     bool connected = false;
@@ -140,4 +140,4 @@ void install_replacements(Console& console);
 inline void nothing(Cpu*) {}
 inline void return_zero(Cpu* c) { c->r[3] = 0; }
 
-}  // namespace ember
+}  // namespace purple

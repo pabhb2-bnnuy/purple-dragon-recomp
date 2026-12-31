@@ -7,7 +7,7 @@
 #include <span>
 #include <string>
 
-namespace ember {
+namespace purple {
 
 // Plays the game's sound on the PC, or writes it to a .wav file.
 class Speaker {
@@ -35,4 +35,4 @@ private:
     double waiting_ = 0;
 };
 
-}  // namespace ember
+}  // namespace purple

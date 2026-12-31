@@ -4,7 +4,7 @@
 #include <optional>
 #include <vector>
 
-namespace ember {
+namespace purple {
 
 struct Place {
     float x = 0, y = 0, z = 0;
@@ -33,4 +33,4 @@ using Ray = std::function<std::optional<Place>(const Place& from, const Place& t
 std::vector<PathStep> find_path(const Ray& ray, const Place& from, const Place& to, const Legs& legs,
                                 std::size_t most_places = 40000);
 
-}  // namespace ember
+}  // namespace purple

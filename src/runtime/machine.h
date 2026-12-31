@@ -10,7 +10,7 @@
 
 #include "runtime/ppc.h"
 
-namespace ember {
+namespace purple {
 
 // The memory and functions of the translated game. There is one, because the translated code can
 // only reach it through global functions.
@@ -80,4 +80,4 @@ private:
 // is argument number `format_index` (0 for r3).
 [[nodiscard]] std::string format_text(Cpu* c, int format_index);
 
-}  // namespace ember
+}  // namespace purple

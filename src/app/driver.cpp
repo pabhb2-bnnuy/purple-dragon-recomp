@@ -9,7 +9,7 @@
 #include <sstream>
 #include <thread>
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr float kClose = 60;  // Spyro is about 100 units long
@@ -462,4 +462,4 @@ Driver::Prop Driver::find(std::string_view name) const {
     return nearest;
 }
 
-}  // namespace ember
+}  // namespace purple

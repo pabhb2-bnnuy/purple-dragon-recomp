@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace ember {
+namespace purple {
 
 std::uint64_t FrameClock::tick(std::uint64_t now) {
     const std::uint64_t elapsed = started_ && now > last_ ? now - last_ : 0;
@@ -11,4 +11,4 @@ std::uint64_t FrameClock::tick(std::uint64_t now) {
     return std::min(elapsed, kLongestStep);
 }
 
-}  // namespace ember
+}  // namespace purple

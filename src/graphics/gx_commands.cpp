@@ -7,7 +7,7 @@
 
 #include "formats/endian.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 inline std::uint32_t bits(std::uint32_t value, unsigned at, unsigned count) {
@@ -431,4 +431,4 @@ void GxCommands::draw_shape(std::uint8_t command, std::uint32_t n) {
     if (draw_.index_count > 0) listener_.draw(state_, draw_);
 }
 
-}  // namespace ember
+}  // namespace purple

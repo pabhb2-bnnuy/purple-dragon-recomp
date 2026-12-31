@@ -12,7 +12,7 @@
 #include "runtime/frame_steps.h"
 #include "runtime/table.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr std::uint32_t kScratchStart = 0xE0000000;  // the processor's locked cache
@@ -227,9 +227,9 @@ std::string format_text(Cpu* c, int format_index) {
     return out;
 }
 
-}  // namespace ember
+}  // namespace purple
 
-using ember::Machine;
+using purple::Machine;
 
 extern "C" {
 
@@ -267,7 +267,7 @@ void wait_for_change(Cpu*) {
 }
 
 std::uint32_t load_device(Cpu* c, std::uint32_t address, std::uint32_t size) {
-    if (const std::uint8_t* p = ember::scratch_at(c, address, size)) {
+    if (const std::uint8_t* p = purple::scratch_at(c, address, size)) {
         std::uint32_t value = 0;
         for (std::uint32_t i = 0; i < size; ++i) value = value << 8 | p[i];
         return value;
@@ -278,12 +278,12 @@ std::uint32_t load_device(Cpu* c, std::uint32_t address, std::uint32_t size) {
 }
 
 void store_device(Cpu* c, std::uint32_t address, std::uint32_t size, std::uint32_t value) {
-    if ((address & ~31u) == ember::kGraphicsQueue) {  // first: it is where nearly everything goes
+    if ((address & ~31u) == purple::kGraphicsQueue) {  // first: it is where nearly everything goes
         value = swap32(value << (32 - 8 * size));
-        std::memcpy(ember::g_graphics.data() + ember::g_graphics_size, &value, 4);
-        ember::g_graphics_size += size;
-        if (ember::g_graphics_size > ember::g_graphics.size() - 4) Machine::current().send_graphics();
-    } else if (std::uint8_t* p = ember::scratch_at(c, address, size)) {
+        std::memcpy(purple::g_graphics.data() + purple::g_graphics_size, &value, 4);
+        purple::g_graphics_size += size;
+        if (purple::g_graphics_size > purple::g_graphics.size() - 4) Machine::current().send_graphics();
+    } else if (std::uint8_t* p = purple::scratch_at(c, address, size)) {
         for (std::uint32_t i = 0; i < size; ++i) {
             p[i] = static_cast<std::uint8_t>(value >> 8 * (size - 1 - i));
         }

@@ -6,7 +6,7 @@
 
 #include "core/settings.h"
 
-namespace ember {
+namespace purple {
 
 // The player's settings, and the file where they stay for the next time.
 class SettingsFile {
@@ -29,4 +29,4 @@ private:
     bool has_file_ = false;
 };
 
-}  // namespace ember
+}  // namespace purple

@@ -3,7 +3,7 @@
 Each phase ends with something you can run. There are no dates: this is a hobby and an experiment.
 
 ## ✅ Phase 0: Groundwork
-Build, tests, documentation, `ember-extract`, the frame clock and a first window.
+Build, tests, documentation, `purple-extract`, the frame clock and a first window.
 
 ## ✅ Phase 1: Can it be done?
 Yes, with a change of plan. [What we found](feasibility.md).

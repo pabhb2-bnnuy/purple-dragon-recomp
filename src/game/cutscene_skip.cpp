@@ -5,7 +5,7 @@
 
 #include "runtime/console.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 CutsceneSkip* g_skip = nullptr;
@@ -74,4 +74,4 @@ void CutsceneSkip::is_pressed(Cpu* c) {
     }
 }
 
-}  // namespace ember
+}  // namespace purple

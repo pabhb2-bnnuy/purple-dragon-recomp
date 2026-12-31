@@ -6,7 +6,7 @@
 
 #include "runtime/machine.h"
 
-namespace ember {
+namespace purple {
 
 // Counts calls to the game's functions. What the game does more often with more frames, when it
 // should not, shows up by comparing the counts at two frame rates.
@@ -26,4 +26,4 @@ private:
     Machine& machine_;
 };
 
-}  // namespace ember
+}  // namespace purple

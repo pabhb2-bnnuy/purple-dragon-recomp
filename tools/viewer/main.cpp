@@ -1,4 +1,4 @@
-// ember-viewer: shows characters and scenery from the
+// purple-viewer: shows characters and scenery from the
 // player's own disc, turning at a speed set by the frame clock.
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -18,12 +18,12 @@
 #include "formats/text.h"
 #include "renderer/renderer.h"
 
-using namespace ember;
+using namespace purple;
 
 namespace {
 
 constexpr const char* kUsage =
-    "usage: ember-viewer <disc image> [options]\n"
+    "usage: purple-viewer <disc image> [options]\n"
     "\n"
     "  --model <name>         which model to show (A001_Spyro)\n"
     "  --limit <fps>          frame limit; 0 for none, the default\n"
@@ -131,7 +131,7 @@ void run(const Options& options) {
     auto shown = static_cast<std::size_t>(chosen - names.begin());
 
     const std::unique_ptr<SDL_Window, SdlDeleter> window(SDL_CreateWindow(
-        "Emberwing models", 1280, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY));
+        "Purple Dragon Recomp models", 1280, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY));
     if (!window) throw std::runtime_error(std::string("no window: ") + SDL_GetError());
     Renderer renderer(window.get());
     bool vsync = !renderer.set_vsync(false);
@@ -233,7 +233,7 @@ void run(const Options& options) {
         ++title_frames;
         if (now - title_time >= kNanosecondsPerSecond / 2) {
             std::array<char, 160> title{};
-            std::snprintf(title.data(), title.size(), "Emberwing - %s - %.0f fps%s",
+            std::snprintf(title.data(), title.size(), "Purple Dragon Recomp - %s - %.0f fps%s",
                           names[shown].c_str(),
                           static_cast<double>(title_frames) / to_seconds(now - title_time),
                           vsync ? " (VSync)" : "");

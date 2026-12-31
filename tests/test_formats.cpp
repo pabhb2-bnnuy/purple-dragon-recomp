@@ -10,7 +10,7 @@
 #include "formats/rkv.h"
 #include "formats/safe_path.h"
 
-using namespace ember;
+using namespace purple;
 
 namespace {
 

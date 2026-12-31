@@ -18,7 +18,7 @@ tools/extract ─► src/formats
 ## How the game runs
 
 ```text
-disc image ─► spyro06.elf ─► tools/recompile ─► C ─► the compiler ─► emberwing.exe
+disc image ─► spyro06.elf ─► tools/recompile ─► C ─► the compiler ─► purple-dragon-recomp.exe
 ```
 
 1. While building, `tools/recompile` turns each function of the original program into a C function

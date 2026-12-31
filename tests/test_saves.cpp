@@ -7,7 +7,7 @@
 #include "check.h"
 #include "saves/memory_card.h"
 
-using namespace ember;
+using namespace purple;
 namespace fs = std::filesystem;
 
 namespace {
@@ -15,7 +15,7 @@ namespace {
 const std::vector<std::uint8_t> kGame{'G', '6', 'S', 'E', '7', 'D'};
 
 struct Folder {
-    fs::path path = fs::temp_directory_path() / u8"emberwing test ñ";
+    fs::path path = fs::temp_directory_path() / u8"purple dragon test ñ";
     Folder() { fs::remove_all(path); }
     ~Folder() { fs::remove_all(path); }
 };

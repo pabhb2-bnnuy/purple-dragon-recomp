@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace ember {
+namespace purple {
 
 void ByteSource::read(std::uint64_t offset, std::span<std::uint8_t> out) const {
     if (offset > size() || out.size() > size() - offset) {
@@ -54,4 +54,4 @@ void SliceSource::read_checked(std::uint64_t offset, std::span<std::uint8_t> out
     parent_->read(offset_ + offset, out);
 }
 
-}  // namespace ember
+}  // namespace purple

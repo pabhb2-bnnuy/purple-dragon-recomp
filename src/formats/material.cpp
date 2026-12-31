@@ -6,7 +6,7 @@
 #include "formats/endian.h"
 #include "formats/text.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr std::size_t kFileSize = 0x1E8;
@@ -64,4 +64,4 @@ Material parse_material(std::string_view name, std::span<const std::uint8_t> fil
     return material;
 }
 
-}  // namespace ember
+}  // namespace purple

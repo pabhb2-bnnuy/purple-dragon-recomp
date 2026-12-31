@@ -6,7 +6,7 @@
 #include <numbers>
 #include <stdexcept>
 
-namespace ember {
+namespace purple {
 namespace {
 
 Picture* g_picture = nullptr;
@@ -220,4 +220,4 @@ void Picture::write_in_corner(Cpu* c, const std::string& text) const {
     call(c, "__dt__11Tools_OrthoFv", {page, 0xFFFFFFFF});
 }
 
-}  // namespace ember
+}  // namespace purple

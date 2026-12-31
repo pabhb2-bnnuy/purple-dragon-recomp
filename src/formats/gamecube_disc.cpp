@@ -3,7 +3,7 @@
 #include "formats/endian.h"
 #include "formats/text.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr std::size_t kHeaderSize = 0x440;
@@ -79,4 +79,4 @@ SourcePtr GameCubeDisc::open(const DiscFile& file) const {
     return std::make_shared<SliceSource>(image_, file.offset, file.size);
 }
 
-}  // namespace ember
+}  // namespace purple

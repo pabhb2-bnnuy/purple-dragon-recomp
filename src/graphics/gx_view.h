@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace ember {
+namespace purple {
 
 // A television shows 480 lines in a 4:3 picture; the game fills 448 of them.
 constexpr float kOriginalShape = 640.0f / 448.0f;
@@ -19,4 +19,4 @@ struct GxView {
     bool operator==(const GxView&) const = default;
 };
 
-}  // namespace ember
+}  // namespace purple

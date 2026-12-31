@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ember {
+namespace purple {
 
 // One picture of a .thp video, the console's format: a JPEG without the escape bytes. It is split
 // into brightness, at full size, and two colours at half size, in the 8x4 tiles that the console's
@@ -26,4 +26,4 @@ ThpPicture decode_thp(std::span<const std::uint8_t> data, std::span<std::uint8_t
                       std::span<std::uint8_t> u, std::span<std::uint8_t> v,
                       ThpMistake mistake = ThpMistake::kFix);
 
-}  // namespace ember
+}  // namespace purple

@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace ember {
+namespace purple {
 
 using Float3 = std::array<float, 3>;
 
@@ -48,4 +48,4 @@ struct Model {
 // See docs/formats/mdl.md.
 Model parse_model(std::span<const std::uint8_t> mdl, std::span<const std::uint8_t> mdg);
 
-}  // namespace ember
+}  // namespace purple

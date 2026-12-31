@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <optional>
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr std::array<std::string_view, 3> kModes{"window", "borderless", "fullscreen"};
@@ -80,8 +80,8 @@ void read_setting(Settings& s, std::string_view name, std::string_view value) {
 
 std::string write_settings(const Settings& s) {
     std::string text =
-        "# Settings of Emberwing. The game's Options menu changes them. You can also do it here,\n"
-        "# while the game is closed.\n";
+        "# Settings of Purple Dragon Recomp. The game's Options menu changes them. You can also do it\n"
+        "# here, while the game is closed.\n";
     const auto add = [&](std::string_view name, std::string_view value, std::string_view what) {
         text.append("\n# ").append(what).append("\n").append(name).append(" = ").append(value).append("\n");
     };
@@ -121,4 +121,4 @@ Settings read_settings(std::string_view text) {
     return settings;
 }
 
-}  // namespace ember
+}  // namespace purple

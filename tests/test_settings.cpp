@@ -3,7 +3,7 @@
 #include "check.h"
 #include "core/settings.h"
 
-using namespace ember;
+using namespace purple;
 
 namespace {
 

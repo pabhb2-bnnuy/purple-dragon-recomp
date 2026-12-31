@@ -1,7 +1,7 @@
-add_executable(emberwing
+add_executable(purple-dragon-recomp
   main.cpp call_counter.cpp display.cpp driver.cpp frame_times.cpp input.cpp options_page.cpp path.cpp
   settings_file.cpp speaker.cpp)
-target_link_libraries(emberwing PRIVATE ember_game ember_graphics ember_runtime ember_warnings)
-target_sources(emberwing PRIVATE ${PROJECT_SOURCE_DIR}/cmake/utf8.manifest)
-target_compile_options(emberwing PRIVATE /EHc-)
-target_compile_definitions(emberwing PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_link_libraries(purple-dragon-recomp PRIVATE purple_game purple_graphics purple_runtime purple_warnings)
+target_sources(purple-dragon-recomp PRIVATE ${PROJECT_SOURCE_DIR}/cmake/utf8.manifest)
+target_compile_options(purple-dragon-recomp PRIVATE /EHc-)
+target_compile_definitions(purple-dragon-recomp PRIVATE _CRT_SECURE_NO_WARNINGS)

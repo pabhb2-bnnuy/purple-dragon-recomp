@@ -4,7 +4,7 @@
 #include <span>
 #include <vector>
 
-namespace ember {
+namespace purple {
 
 struct Image {
     std::uint32_t width = 0;
@@ -30,4 +30,4 @@ Image decode_pixels(PixelFormat format, std::uint32_t width, std::uint32_t heigh
 // Decodes the full-size image of a .tex file. See docs/formats/tex.md.
 Image decode_texture(std::span<const std::uint8_t> file);
 
-}  // namespace ember
+}  // namespace purple

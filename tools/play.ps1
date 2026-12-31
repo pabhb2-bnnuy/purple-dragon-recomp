@@ -12,7 +12,7 @@ if ($Disc -like '--*') {
 }
 
 if (-not $Disc -and (Test-Path $cache)) {
-    $line = Select-String -LiteralPath $cache -Pattern '^EMBER_DISC:FILEPATH=(.+)$'
+    $line = Select-String -LiteralPath $cache -Pattern '^PURPLE_DISC:FILEPATH=(.+)$'
     if ($line) { $Disc = $line.Matches[0].Groups[1].Value }
 }
 if (-not $Disc) {
@@ -23,4 +23,4 @@ $Disc = (Resolve-Path -LiteralPath $Disc).Path
 
 Write-Host 'Making the game from your disc. The first time takes a few minutes.'
 & (Join-Path $PSScriptRoot 'build.ps1') -Disc $Disc -NoTests
-& (Join-Path $root 'build\release\src\app\emberwing.exe') $Disc @Options
+& (Join-Path $root 'build\release\src\app\purple-dragon-recomp.exe') $Disc @Options

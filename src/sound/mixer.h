@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace ember {
+namespace purple {
 
 // Stands in for the console's sound chip. Every 5 ms the console's sound library leaves a list of
 // commands in memory: which voices are playing, what to do with their sound and where to put the
@@ -46,4 +46,4 @@ private:
     int voices_ = 0;
 };
 
-}  // namespace ember
+}  // namespace purple

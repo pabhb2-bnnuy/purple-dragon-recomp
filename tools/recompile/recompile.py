@@ -2,7 +2,7 @@
 
     python recompile.py <spyro06.elf> <output folder>
 
-The ELF comes from the player's own disc: `ember-extract extract <image> <folder> "*.elf"`.
+The ELF comes from the player's own disc: `purple-extract extract <image> <folder> "*.elf"`.
 The output is the game's code in another form, so it is copyrighted like the original: keep it out
 of the repository. docs/architecture.md explains how it fits with the rest.
 

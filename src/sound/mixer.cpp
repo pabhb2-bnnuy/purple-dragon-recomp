@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <stdexcept>
 
-namespace ember {
+namespace purple {
 namespace {
 
 std::uint16_t get16(const std::uint8_t* p) { return static_cast<std::uint16_t>(p[0] << 8 | p[1]); }
@@ -393,4 +393,4 @@ void Mixer::output(std::uint32_t surround, std::uint32_t stereo) {
     }
 }
 
-}  // namespace ember
+}  // namespace purple

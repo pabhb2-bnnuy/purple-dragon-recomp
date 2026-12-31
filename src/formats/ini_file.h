@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-namespace ember {
+namespace purple {
 
 // A line of one of the game's .bni files: a name, maybe with values, and maybe with more lines
 // inside. They describe menus, enemies, levels... See docs/formats/bni.md.
@@ -30,4 +30,4 @@ std::vector<IniLine> read_ini(std::span<const std::uint8_t> file);
 // Only files with one section, as those of the menus are.
 std::vector<std::uint8_t> write_ini(const std::vector<IniLine>& lines);
 
-}  // namespace ember
+}  // namespace purple

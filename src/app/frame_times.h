@@ -2,7 +2,7 @@
 
 #include <vector>
 
-namespace ember {
+namespace purple {
 
 class Console;
 class GxRenderer;
@@ -21,4 +21,4 @@ private:
     double time_ = 0, idle_ = 0, sending_ = 0, card_ = 0, waiting_ = 0, drawing_ = 0;
 };
 
-}  // namespace ember
+}  // namespace purple

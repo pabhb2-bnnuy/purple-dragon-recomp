@@ -1,7 +1,7 @@
 /* What the original did once in each of its frames, for frames of any length. The instructions that
  * need it are in tools/recompile/frame_steps.txt, and docs/timing.md explains why. */
-#ifndef EMBER_FRAME_STEPS_H
-#define EMBER_FRAME_STEPS_H
+#ifndef PURPLE_FRAME_STEPS_H
+#define PURPLE_FRAME_STEPS_H
 
 #include <math.h>
 #include <stdint.h>

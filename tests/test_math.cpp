@@ -1,7 +1,7 @@
 #include "check.h"
 #include "core/math.h"
 
-using namespace ember;
+using namespace purple;
 
 namespace {
 

@@ -2,7 +2,7 @@
 
 #include "core/frame_clock.h"
 
-namespace ember {
+namespace purple {
 
 void FrameLimiter::set_limit(std::uint32_t frames_per_second) {
     if (frames_per_second == limit_) return;
@@ -32,4 +32,4 @@ std::uint64_t FrameLimiter::wait_time(std::uint64_t now) {
     return 0;
 }
 
-}  // namespace ember
+}  // namespace purple

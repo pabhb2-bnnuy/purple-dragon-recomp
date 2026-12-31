@@ -1,7 +1,7 @@
 /* What the translated code needs. Only the files that tools/recompile writes include this: here
  * loads and stores are macros that use the variables of each function. */
-#ifndef EMBER_TRANSLATED_H
-#define EMBER_TRANSLATED_H
+#ifndef PURPLE_TRANSLATED_H
+#define PURPLE_TRANSLATED_H
 
 #include "runtime/frame_steps.h"
 #include "runtime/ppc.h"

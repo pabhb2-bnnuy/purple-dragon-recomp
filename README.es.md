@@ -1,9 +1,10 @@
-# Emberwing
+# Purple Dragon Recomp
 
 *[Read in English](README.md)*
 
-Un experimento para crear un **port nativo a PC** de *The Legend of Spyro: A New Beginning*
-(GameCube, 2006) haciendo **vibe coding**.
+Un **port nativo a PC**, no oficial, de *The Legend of Spyro: A New Beginning* (GameCube, 2006), y un
+experimento de **vibe coding**. Es una recompilación estática: traduce el juego de tu propio disco a C y lo
+compila para PC. Los gráficos, el sonido, los controles y las opciones que lo rodean son código nuevo.
 
 > ### 🧪 Esto es un experimento de vibe coding
 > La mayor parte del código y de la documentación la escribe una IA,
@@ -78,8 +79,8 @@ Entra en **Options → PC Options**, en el menú principal o en la pausa:
 | V-Sync, Frame Limit | Tantos fotogramas como tu monitor, un número fijo o sin ningún límite |
 | Mouse Camera | El ratón mueve la cámara. Su botón izquierdo es B, el derecho X y el central Y |
 
-Se guardan en `settings.ini`, junto a tus partidas: `Juegos guardados\Emberwing` (`Saved Games`), en tu
-carpeta de usuario. Las partidas son archivos `.gci` normales, un formato que usan las herramientas de
+Se guardan en `settings.ini`, junto a tus partidas: `Juegos guardados\Purple Dragon Recomp` (`Saved
+Games`), en tu carpeta de usuario. Las partidas son archivos `.gci` normales, un formato que usan las herramientas de
 GameCube para copiar tarjetas de memoria.
 
 ## Herramientas
@@ -90,15 +91,15 @@ Para compilar y pasar las pruebas sin una imagen, usa
 Comprueba tu imagen y mira qué hay dentro:
 
 ```powershell
-.\build\release\tools\extract\ember-extract.exe verify "ruta\a\tu imagen.ciso"
-.\build\release\tools\extract\ember-extract.exe extract "ruta\a\tu imagen.ciso" extracted "*.tex"
+.\build\release\tools\extract\purple-extract.exe verify "ruta\a\tu imagen.ciso"
+.\build\release\tools\extract\purple-extract.exe extract "ruta\a\tu imagen.ciso" extracted "*.tex"
 ```
 
 Mira a Spyro, o cualquier otro de los 1.214 modelos:
 
 ```powershell
-.\build\release\tools\viewer\ember-viewer.exe "ruta\a\tu imagen.ciso"
-.\build\release\tools\viewer\ember-viewer.exe "ruta\a\tu imagen.ciso" --model A002_Sparx --limit 180
+.\build\release\tools\viewer\purple-viewer.exe "ruta\a\tu imagen.ciso"
+.\build\release\tools\viewer\purple-viewer.exe "ruta\a\tu imagen.ciso" --model A002_Sparx --limit 180
 ```
 
 Las flechas izquierda y derecha cambian de modelo, el ratón lo gira, su rueda acerca y aleja, y

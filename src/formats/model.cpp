@@ -8,7 +8,7 @@
 #include "formats/endian.h"
 #include "formats/text.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr std::size_t kHeaderSize = 0x70;
@@ -136,4 +136,4 @@ Model parse_model(std::span<const std::uint8_t> mdl_file, std::span<const std::u
     return model;
 }
 
-}  // namespace ember
+}  // namespace purple

@@ -9,7 +9,7 @@
 #include "graphics/gx_thread.h"
 #include "runtime/console.h"
 
-namespace ember {
+namespace purple {
 
 void FrameTimes::add_frame(const Console& console, const GxRenderer& renderer, const GxThread& drawing) {
     const double time = static_cast<double>(SDL_GetTicksNS()) / 1e9;
@@ -38,4 +38,4 @@ void FrameTimes::add_frame(const Console& console, const GxRenderer& renderer, c
     busy_.clear();
 }
 
-}  // namespace ember
+}  // namespace purple

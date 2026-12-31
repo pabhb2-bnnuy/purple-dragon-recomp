@@ -1,4 +1,4 @@
-// Emberwing: the game, running on PC from the player's own disc.
+// Purple Dragon Recomp: the game, running on PC from the player's own disc.
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
@@ -30,12 +30,14 @@
 #include "graphics/gx_thread.h"
 #include "runtime/console.h"
 
-using namespace ember;
+using namespace purple;
 
 namespace {
 
+constexpr const char* kName = "Purple Dragon Recomp";
+
 constexpr const char* kUsage =
-    "usage: emberwing <disc image> [options]\n"
+    "usage: purple-dragon-recomp <disc image> [options]\n"
     "\n"
     "The game's Options menu has a page for the window, the picture and the rest. These are only for\n"
     "this time:\n"
@@ -46,7 +48,7 @@ constexpr const char* kUsage =
     "  --limit <fps>          the most frames in a second (0: as many as the screen shows)\n"
     "  --no-vsync             does not wait for the screen: less delay, but the picture may tear\n"
     "  --mute                 no sound\n"
-    "  --saves <folder>       where to keep saved games and settings (Saved Games/Emberwing)\n"
+    "  --saves <folder>       where to keep saved games and settings (Saved Games/Purple Dragon Recomp)\n"
     "\n"
     "For development:\n"
     "  --one-shader           draws everything with the same shader, which is slower\n"
@@ -176,9 +178,9 @@ std::filesystem::path to_path(std::string_view text) {
 std::filesystem::path saves_folder(const Options& options) {
     if (!options.saves.empty()) return to_path(options.saves);
     if (const char* folder = SDL_GetUserFolder(SDL_FOLDER_SAVEDGAMES)) {
-        return to_path(folder) / "Emberwing";
+        return to_path(folder) / kName;
     }
-    char* folder = SDL_GetPrefPath("", "Emberwing");
+    char* folder = SDL_GetPrefPath("", kName);
     if (!folder) throw std::runtime_error(std::string("nowhere to save games: ") + SDL_GetError());
     const std::filesystem::path path = to_path(folder);
     SDL_free(folder);
@@ -266,7 +268,7 @@ void run(const Options& options) {
     constexpr SDL_WindowFlags kWindow = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
     const Resolution size = settings().window;
     const std::unique_ptr<SDL_Window, SdlDeleter> window(
-        SDL_CreateWindow("Emberwing", size.width, size.height, kWindow));
+        SDL_CreateWindow(kName, size.width, size.height, kWindow));
     if (!window) throw std::runtime_error(std::string("no window: ") + SDL_GetError());
 
     const GxCommands::Memory memory = [&](std::uint32_t address) -> std::span<const std::uint8_t> {
@@ -415,7 +417,7 @@ void run(const Options& options) {
         }
         const double now = console.seconds();
         if (count.update(renderer.frames(), now)) {
-            SDL_SetWindowTitle(window.get(), ("Emberwing - " + count.text()).c_str());
+            SDL_SetWindowTitle(window.get(), (kName + (" - " + count.text())).c_str());
             if (file) file->save();
         }
         if (!options.shots.empty() && now >= next_shot && renderer.frames() > 0) {
@@ -452,7 +454,7 @@ int main(int argc, char** argv) {
         run(options);
     } catch (const std::exception& error) {
         std::fprintf(stderr, "error: %s\n", error.what());
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Emberwing", error.what(), nullptr);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, kName, error.what(), nullptr);
         result = 1;
     }
     SDL_Quit();

@@ -51,5 +51,5 @@ game's console. That is how our page of options works: see `src/game/pc_menu.cpp
 ## How sure are we?
 
 The reader understands all 290 files. For those with one section, which are the only ones that we write,
-reading, writing and reading again gives the same: `ember-extract verify` checks it. The game accepts the
+reading, writing and reading again gives the same: `purple-extract verify` checks it. The game accepts the
 menus that we write.

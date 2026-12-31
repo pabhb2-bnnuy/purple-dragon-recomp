@@ -5,7 +5,7 @@
 #include "formats/model.h"
 #include "formats/texture.h"
 
-using namespace ember;
+using namespace purple;
 
 namespace {
 

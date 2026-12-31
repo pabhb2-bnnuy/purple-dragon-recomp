@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <stdexcept>
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr const char* kLoad = "MKArchive_Load__FPCcPiPvi";
@@ -51,4 +51,4 @@ void MenuFiles::load(Cpu* c) {
     c->r[3] = place;
 }
 
-}  // namespace ember
+}  // namespace purple

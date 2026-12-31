@@ -3,7 +3,7 @@
 
 #include "runtime/console.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 // Fields of the console's DVDFileInfo.
@@ -212,4 +212,4 @@ void install_graphics(Console& console) {
               [](Cpu* c) { std::swap(c->r[3], Console::current().graphics.draw_sync); });
 }
 
-}  // namespace ember
+}  // namespace purple

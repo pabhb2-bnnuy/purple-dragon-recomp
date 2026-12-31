@@ -8,7 +8,7 @@
 #include "formats/byte_source.h"
 #include "formats/endian.h"
 
-namespace ember {
+namespace purple {
 namespace {
 
 using Rgba = std::array<std::uint8_t, 4>;
@@ -184,4 +184,4 @@ Image decode_texture(std::span<const std::uint8_t> file) {
                          load_be32(file, 8), file.subspan(kHeaderSize));
 }
 
-}  // namespace ember
+}  // namespace purple

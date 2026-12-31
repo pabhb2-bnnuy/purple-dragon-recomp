@@ -5,7 +5,7 @@
 #include <cmath>
 #include <memory>
 
-namespace ember {
+namespace purple {
 namespace {
 
 constexpr Uint64 kWait = 700;  // milliseconds
@@ -132,4 +132,4 @@ std::vector<Resolution> Display::resolutions() const {
     return sizes;
 }
 
-}  // namespace ember
+}  // namespace purple

@@ -35,6 +35,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y ninja-build
-      - run: cmake --preset release -DEMBER_BUILD_APP=OFF
+      - run: cmake --preset release -DPURPLE_BUILD_APP=OFF
       - run: cmake --build --preset release
       - run: ctest --preset release

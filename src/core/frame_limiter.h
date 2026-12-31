@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace ember {
+namespace purple {
 
 // Decides how long to wait so frames start at an even pace. Waiting is up to the caller.
 class FrameLimiter {
@@ -23,4 +23,4 @@ private:
     bool started_ = false;
 };
 
-}  // namespace ember
+}  // namespace purple

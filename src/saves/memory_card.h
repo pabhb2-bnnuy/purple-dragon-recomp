@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-namespace ember {
+namespace purple {
 
 // A memory card kept as a folder on the PC. Each saved game is a .gci file, the format that other
 // GameCube programs use: the card's own entry for it, 64 bytes, and then its blocks.
@@ -83,4 +83,4 @@ private:
     std::array<File, kMaxFiles> files_;  // the ones without data are free
 };
 
-}  // namespace ember
+}  // namespace purple

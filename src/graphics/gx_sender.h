@@ -9,7 +9,7 @@
 #include "core/worker.h"
 #include "graphics/gx_frame.h"
 
-namespace ember {
+namespace purple {
 
 // Tells the graphics card what to draw and shows the result in the window. It takes a while, so
 // it happens in another thread, while GxRenderer prepares the next picture.
@@ -65,4 +65,4 @@ private:
     Worker worker_;  // the last one, so that it ends before the rest goes away
 };
 
-}  // namespace ember
+}  // namespace purple

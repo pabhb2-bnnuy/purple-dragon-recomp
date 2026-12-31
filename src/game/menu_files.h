@@ -8,7 +8,7 @@
 #include "formats/ini_file.h"
 #include "runtime/machine.h"
 
-namespace ember {
+namespace purple {
 
 // The game reads its menus from files that say what is in each page, and what each button does.
 // This lets us change them on their way to the game. There is one at most.
@@ -31,4 +31,4 @@ private:
     std::vector<Change> changes_;
 };
 
-}  // namespace ember
+}  // namespace purple
