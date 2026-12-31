@@ -92,7 +92,9 @@ std::uint64_t Console::ticks() const {
 }
 
 double Console::seconds() const {
-    return static_cast<double>(ticks() - start_ticks_) / static_cast<double>(kTicksPerSecond);
+    // Those who ask only to tell the time must not change it, or tests would not repeat.
+    const std::uint64_t time = even ? even_ticks_ : ticks() - start_ticks_;
+    return static_cast<double>(time) / static_cast<double>(kTicksPerSecond);
 }
 
 std::uint64_t Console::nanoseconds() const { return (ticks() - start_ticks_) * 2000 / 81; }
@@ -104,7 +106,9 @@ void Console::sleep_until(std::uint64_t nanoseconds) {
 
 void Console::run() {
     start_ = host_nanoseconds();
-    start_ticks_ = static_cast<std::uint64_t>(seconds_since_2000()) * kTicksPerSecond;
+    // The game's luck depends on the date, so in tests it is always the same: 2 January 2026.
+    const std::int64_t date = even ? 820'600'000 : seconds_since_2000();
+    start_ticks_ = static_cast<std::uint64_t>(date) * kTicksPerSecond;
     next_retrace_ = ticks() + kRetraceTicks;
     next_sound_ = ticks();
     try {
