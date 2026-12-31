@@ -38,9 +38,13 @@ Yes, with a change of plan. [What we found](feasibility.md).
 - [ ] Compare fights, flying as Cynder and the later levels. This needs a person who plays them
 
 ## Phase 4: Options in the game's menu
-- [ ] Resolution, fullscreen and borderless, VSync, frame limit
-- [ ] Widescreen, field of view, antialiasing
-- [ ] Controls, mouse included
+- [x] A page of our own in the game's Options, in the main menu and in the pause, in its six languages
+- [x] Resolution, fullscreen and borderless, VSync, frame limit
+- [x] Any picture shape from 4:3 to 32:9, field of view, antialiasing
+- [x] A camera for the mouse, except when flying
+- [ ] Choose which key or button does each thing
+- [ ] Things that the original also leaves in the middle of a wide picture: the icon of the automatic
+      saving, and the glare of the sun near the edges
 
 ## Phase 5: Texture packs
 - [ ] Load replacement textures up to 4K

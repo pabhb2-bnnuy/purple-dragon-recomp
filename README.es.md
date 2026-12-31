@@ -22,8 +22,8 @@ Un experimento para crear un **port nativo a PC** de *The Legend of Spyro: A New
 - **Que sea nativo.** Le das la imagen de tu disco y crea con ella un programa de PC. Sin emulador.
 - **Cualquier tasa de FPS, de verdad.** 180 FPS o más moviendo el propio reloj del juego, sin
   interpolar frames ni trucos de suavizado. [Cómo funciona](docs/timing.md).
-- **Opciones en el menú del propio juego.** Resolución, pantalla completa, VSync, límite de FPS,
-  panorámico y más.
+- **Opciones en el menú del propio juego.** Resolución, pantalla completa, cualquier formato de imagen,
+  campo de visión, antialiasing, VSync, límite de FPS y cámara con ratón.
 - **Packs de texturas 4K.**
 - **Código que se pueda mantener.** Legible, con pruebas y documentado.
 
@@ -61,17 +61,25 @@ compartas.
 | Cruceta | `1` izquierda, `2` derecha, `3` abajo, `4` arriba | Cruceta |
 
 Puedes conectar un mando en cualquier momento y usarlo a la vez que el teclado. `F11` o `Alt+Intro`
-activan la pantalla completa.
+cambian entre ventana y pantalla completa.
 
-El juego muestra tantos fotogramas como tu monitor. Para cambiarlo, hasta que haya un menú para ello,
-añade `--limit 60` o `--no-vsync`:
+### Opciones
 
-```powershell
-.\play.cmd --limit 60
-```
+Entra en **Options → PC Options**, en el menú principal o en la pausa:
 
-Tus partidas se guardan en `Juegos guardados\Emberwing` (`Saved Games`), en tu carpeta de usuario. Son
-archivos `.gci` normales, un formato que usan las herramientas de GameCube para copiar tarjetas de memoria.
+| | |
+|---|---|
+| Display | Ventana, sin bordes o pantalla completa, que cambia la resolución del monitor |
+| Resolution | La de la ventana, o la de la imagen cuando ocupa toda la pantalla |
+| Picture Shape | En automático llena la ventana. O 4:3, 16:10, 16:9, 21:9 y 32:9 |
+| Field of View | Cuánto más ves, en grados. Con mucho, puedes ver zonas que el juego deja vacías |
+| Antialiasing | Bordes más suaves. Dibuja más píxeles, así que pide una gráfica mejor |
+| V-Sync, Frame Limit | Tantos fotogramas como tu monitor, un número fijo o sin ningún límite |
+| Mouse Camera | El ratón mueve la cámara. Su botón izquierdo es B, el derecho X y el central Y |
+
+Se guardan en `settings.ini`, junto a tus partidas: `Juegos guardados\Emberwing` (`Saved Games`), en tu
+carpeta de usuario. Las partidas son archivos `.gci` normales, un formato que usan las herramientas de
+GameCube para copiar tarjetas de memoria.
 
 ## Herramientas
 

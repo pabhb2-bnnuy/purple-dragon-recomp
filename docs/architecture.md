@@ -5,7 +5,7 @@ them.
 
 ```text
 src/app ──► src/graphics ──► src/core, src/formats, SDL3
-   ├──────► src/game ──────► src/core, src/runtime
+   ├──────► src/game ──────► src/core, src/runtime, src/formats
    └──────► src/runtime ───► src/formats, src/sound, src/video, src/saves
                  └─────────► the translated game   made from the player's disc, in build/
 
@@ -39,10 +39,19 @@ variables, and `recompile.py` puts it all together and applies `frame_steps.txt`
 ## `src/core`
 Pure logic. `FrameClock` and `FrameLimiter` are *given* the time instead of asking for it, so tests
 can run ten seconds at 5000 fps instantly. `Worker` does things in another thread, one after another.
+`Settings` are the player's options, and the text of the file where they are kept.
 
 ## `src/game`
 The game's own functions, written again. `MainLoop` drives it at any frame rate, `trails.cpp` and
 `spyro_speed.cpp` do what cannot be corrected with a simple rule. [Timing](timing.md) explains why.
+
+The rest is for the options:
+
+- `MenuFiles` changes the [files that describe the menus](formats/bni.md) on their way to the game.
+- `PcMenu` adds a page to them. It knows nothing about what the options do: it gets a list of texts and
+  choices from `src/app/options_page.cpp`. **To add an option**, put it in `Settings` and in that list.
+- `Picture` makes the game draw for any shape of picture, and widens the view.
+- `MouseCamera` turns the camera as far as the mouse has moved.
 
 ## `src/formats`
 Everything reads through `ByteSource`, a block of bytes with random access. Sources stack:
@@ -101,14 +110,18 @@ frame it waits for the one before, so there is never more than one on its way.
   game is using, in a low-priority thread. They are the same source with the settings as constants. While
   one is not ready, the general one draws the same picture. `--one-shader` uses only that one.
 - Shapes are collected for a whole frame, and those drawn alike are joined.
-- The picture is drawn at the window's size, not enlarged from the original 640 pixels.
+- The picture is drawn at the window's size, not enlarged from the original 640 pixels. `GxView` says its
+  shape and size, and how many times larger to draw it for antialiasing.
 - Copies of the picture, for glows and reflections, stay in the graphics card and are found by the
   address they would have in memory. When the game reads several consecutive ones as one, they are joined.
 
 Shaders are HLSL, compiled during the build with the Windows SDK's `dxc`.
 
 ## `src/app`
-Owns the window, the speaker, the controls and the options. Some of them are for tests:
+Owns the window, the speaker, the controls and the options. `Display` makes the window and the picture
+follow the settings, and `SettingsFile` keeps them in `settings.ini`.
+
+The command line changes some of them for that time only. Others are for tests:
 
 | Option | For |
 |---|---|
@@ -116,12 +129,13 @@ Owns the window, the speaker, the controls and the options. Some of them are for
 | `--press`, `--shots` | Presses buttons at given times, and saves pictures |
 | `--speed`, `--seconds` | Runs the game's clock faster, and ends by itself |
 | `--limit <fps>`, `--no-vsync` | The most frames in a second, and not waiting for the monitor. The orders `rate` and `count` of `--drive` change the first while playing, and count how often functions are called |
-| `--original` | The game's own loop, at 30 fps, to compare with |
+| `--window`, `--fullscreen`, `--size <w>x<h>` | Where to start |
+| `--original` | The game's own loop, menu and picture, at 30 fps, to compare with |
 | `--one-shader` | Draws everything with the general shader |
 | `--even` | Time in the game only passes while it waits, so every frame is alike on any PC, and goes as fast as it can |
 | `--times` | Says every second how long frames take, and in what |
 | `--record <file.wav>`, `--mute` | Saves the sound, or does not play it |
-| `--saves <folder>` | Keeps saved games somewhere else, so that tests never touch yours |
+| `--saves <folder>` | Keeps saved games and settings somewhere else, so that tests never touch yours |
 
 ## `src/renderer` and `tools/viewer`
 The model viewer from phase 1, which reads models by itself, without the game's code. It is useful to

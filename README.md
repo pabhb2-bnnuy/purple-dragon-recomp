@@ -21,8 +21,8 @@ An experiment in building a **native PC port** of *The Legend of Spyro: A New Be
 - **Native.** You give it your disc image and it makes a PC program from it. No emulator.
 - **Any frame rate, for real.** 180 fps and beyond by driving the game's own clock. No frame
   interpolation and no smoothing tricks. [How it works](docs/timing.md).
-- **Options inside the game's own menu.** Resolution, fullscreen, VSync, frame limit,
-  widescreen and more.
+- **Options inside the game's own menu.** Resolution, fullscreen, any picture shape, field of view,
+  antialiasing, VSync, frame limit and a camera for the mouse.
 - **4K texture packs.**
 - **Code people can maintain.** Readable, tested and documented.
 
@@ -59,17 +59,24 @@ What it makes from your disc stays in `build`. That part is the game's: please d
 | D-pad | `1` left, `2` right, `3` down, `4` up | D-pad |
 
 You can connect a controller at any moment, and use it together with the keyboard. `F11` or `Alt+Enter`
-toggles fullscreen.
+changes between a window and the whole screen.
 
-The game shows as many frames as your monitor does. To change that, until there is a menu for it, add
-`--limit 60` or `--no-vsync`:
+### Options
 
-```powershell
-.\play.cmd --limit 60
-```
+Go to **Options → PC Options**, in the main menu or in the pause:
 
-Your saved games are in `Saved Games\Emberwing`, in your user folder. They are ordinary `.gci` files,
-one kind that GameCube tools use for copies of a memory card.
+| | |
+|---|---|
+| Display | Window, borderless, or full screen, which changes your monitor's resolution |
+| Resolution | Of the window, or of the picture when it covers the screen |
+| Picture Shape | Automatic fills the window. Or 4:3, 16:10, 16:9, 21:9 and 32:9 |
+| Field of View | How much more you see, in degrees. With a lot, you may see places that the game leaves empty |
+| Antialiasing | Smoother edges. It draws more pixels, so it needs a better graphics card |
+| V-Sync, Frame Limit | As many frames as your monitor, a fixed number, or no limit at all |
+| Mouse Camera | The mouse turns the camera. Its left button is B, the right one X and the middle one Y |
+
+They are kept in `settings.ini`, next to your saved games: `Saved Games\Emberwing`, in your user folder.
+Those are ordinary `.gci` files, one kind that GameCube tools use for copies of a memory card.
 
 ## Tools
 
@@ -108,7 +115,7 @@ Left and right change model, the mouse turns it, its wheel zooms and `Space` pau
 | `tools/recompile` | Translates the program on your disc to C |
 | `tools/run` | `ember-run`, the game without a window, for development |
 | `tests` | Automated tests; they need no game files |
-| `docs` | [Architecture](docs/architecture.md), [decisions](docs/decisions.md), [roadmap](docs/roadmap.md), [timing](docs/timing.md), [feasibility](docs/feasibility.md), formats ([RKV](docs/formats/rkv.md), [TEX](docs/formats/tex.md), [MIN](docs/formats/min.md), [MDL](docs/formats/mdl.md)), [devlog](docs/devlog.md) |
+| `docs` | [Architecture](docs/architecture.md), [decisions](docs/decisions.md), [roadmap](docs/roadmap.md), [timing](docs/timing.md), [feasibility](docs/feasibility.md), formats ([RKV](docs/formats/rkv.md), [TEX](docs/formats/tex.md), [MIN](docs/formats/min.md), [MDL](docs/formats/mdl.md), [BNI](docs/formats/bni.md)), [devlog](docs/devlog.md) |
 
 Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 

@@ -170,3 +170,33 @@ Sparx should look so white: it is not the glow, because he looks the same withou
 at high frame rates. Other graphics cards.
 
 **Next:** the options, in the game's own menu.
+
+## 31 December 2026: options in the game's menu
+
+**Asked for:** the options, inside the game's own menu.
+
+**What worked**
+- Reading how the game builds its menus before writing anything. They are text files in a compact form, so
+  the page is made of the game's own buttons, and it worked the first time it was opened.
+- Looking for the numbers of a wide television in the game's code. It has them in 13 places. Changing those
+  numbers, instead of the functions that use them, was enough for the menus, fades and pauses of any shape.
+- Making the picture smaller again after drawing it larger is the simplest antialiasing there is, and it
+  works with everything. On our test PC, at 1920x1080 and with 9 times the pixels, the start of the first
+  level runs at 220 fps.
+
+**What didn't**
+- The frame limit was broken for a while, and the tests did not see it: setting the same limit again in
+  every frame started its schedule again, so every frame waited too long. A counter that said 28 when it
+  should say 30 gave it away. Now there is a test for it.
+- The first mouse camera looked down when the mouse went up, because it copied the stick, which moves the
+  camera and not the view.
+
+**Checked by script, with pictures:** every option from the menu itself; 4:3, 16:10, 16:9 and 21:9 in the
+main menu, videos, pause and first level; the page in English, Spanish, French and German; borderless and
+full screen, with the monitor's resolution coming back afterwards; a steady 180 fps with VSync and 144
+with a limit; that `--original` still draws exactly the same pictures.
+
+**Not checked:** how the mouse feels, which needs a person. The later levels in wide pictures or with a
+larger field of view. The page is translated, but the USA version of the game always starts in English.
+
+**Next:** texture packs up to 4K.

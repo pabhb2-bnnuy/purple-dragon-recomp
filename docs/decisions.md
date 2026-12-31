@@ -50,3 +50,11 @@ The game's code reaches the console through Nintendo's libraries, whose names we
 functions like "read from the disc" is far less work than imitating the disc drive, and it is what a
 port would have anyway. Graphics are the exception: the game writes some commands directly, so we read
 the chip's own command stream.
+
+## 9. Our options are a page of the game's own menu
+Drawing our own window over the game would have been easier, but it would look like something else. The
+game builds its menus from files that say what is on each page, so we add a page to that file while it
+loads. The game draws it, moves through it and plays its sounds, and we only answer two questions: which
+choice does this option have, and what happens with this other one.
+
+The price is that the page follows the game's rules: nine options fit, and each one is a list of choices.
