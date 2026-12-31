@@ -20,15 +20,19 @@ Yes, with a change of plan. [What we found](feasibility.md).
 - [x] Its graphics, at the window's resolution
 - [x] Main menu
 - [ ] First level playable from start to end. Every part of it loads and works when a script takes
-      Spyro there, but a person still has to play it through
+      Spyro there, and a person has started to play it, but not to the end
 - [x] Sound and music
 - [x] Videos
 - [x] Controller and keyboard
 - [x] Saved games
+- [x] A steady 30 fps, like the original
+- [ ] Lights that the game hides when something is in front of them. It asks the graphics chip whether
+      they can be seen, and we do not answer yet. We have not found any in the first level
 
 ## Phase 3: Unlocked frame rate
-- [ ] Make each frame cheaper: the busiest place of the first level so far still drops to 26 to 28 fps
-      on our test PC, and no single part is to blame
+- [ ] Make each frame cheaper. In the first level they take from 5 to 16 ms on our test PC (Ryzen 7
+      7800X3D), and 180 fps leaves 5.6. Nearly half of it is translated code, which keeps the console's
+      registers in memory; the rest is drawing, all in one thread
 - [ ] Drive the game with the new clock
 - [ ] Fix the code that assumes a fixed step ([known cases](timing.md#what-is-left))
 - [ ] Compare jumps, combat and flight at 30, 60, 120, 180 and 240 fps

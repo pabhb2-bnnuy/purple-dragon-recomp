@@ -13,7 +13,7 @@ An experiment in building a **native PC port** of *The Legend of Spyro: A New Be
 
 > ### 🚧 Early days
 > The original game runs on PC with its videos, sound and saved games, drawn at your screen's
-> resolution. Nobody has played the first level through yet, later levels are untested, and it runs at
+> resolution. A person has started to play the first level, later levels are untested, and it runs at
 > the original 30 fps. See the [roadmap](docs/roadmap.md).
 
 ## What we are aiming for
@@ -35,7 +35,7 @@ share links to one here.
 
 ## Make the game and play
 
-On Windows 10 or 11 you need [Python](https://www.python.org) 3, [Git](https://git-scm.com), [CMake](https://cmake.org) 3.25+,
+On Windows 10 or 11, with a processor from 2013 or later (it has to have AVX2), you need [Python](https://www.python.org) 3, [Git](https://git-scm.com), [CMake](https://cmake.org) 3.25+,
 [Ninja](https://ninja-build.org) and
 [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/) with the C++
 workload.
@@ -58,7 +58,8 @@ What it makes from your disc stays in `build`. That part is the game's: please d
 | Start | `Enter` | Menu |
 | D-pad | `1` left, `2` right, `3` down, `4` up | D-pad |
 
-`F11` or `Alt+Enter` toggles fullscreen.
+You can connect a controller at any moment, and use it together with the keyboard. `F11` or `Alt+Enter`
+toggles fullscreen.
 
 Your saved games are in `Saved Games\Emberwing`, in your user folder. They are ordinary `.gci` files,
 one kind that GameCube tools use for copies of a memory card.

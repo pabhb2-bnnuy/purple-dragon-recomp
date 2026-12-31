@@ -108,3 +108,31 @@ enemies.
 sound with a real console.
 
 **Next:** a person plays the first level. Then the unlocked frame rate.
+
+## 31 December 2026: a person plays
+
+**Asked for:** "this is going perfectly, performance is a bit poor and there is some effect of reflections
+and bloom that overlaps, and I would like to use my controller instead of the keyboard".
+
+**What worked**
+- A person playing found at once three things that the AI had not seen in all its runs by script.
+- Performance was two problems. The frames were expensive (18 to 20 ms), and the waits between them were
+  worse: Windows woke the game up to 12 ms late. In the same place, at 1920x1080, it went from 21 to 23
+  fps to a steady 30, with 12 to 14 ms of work in each frame.
+- The glow keeps two copies of the screen one after the other in memory, and reads them as one picture.
+  We only had the first, and stretched it, so bright things had a ghost lower on the screen. Now
+  consecutive copies are joined.
+- The controller is an Xbox one by Bluetooth. Windows sees it, but says that it is not connected through
+  the interface that games normally use, and SDL waits for that one. When that happens we read it another
+  way.
+
+**What didn't**
+- An earlier entry says "a steady 30". Measured again now, second by second, it was not. One good
+  measurement is not enough to call something done.
+- It tried to play the level by itself before that, and wrote a path finder to do so. It walks, but its
+  jumps have never been tested. The person was right: it was faster if they played.
+
+**Not checked:** that every button of the controller is where it should be, which needs a person. Whether
+Sparx should look so white: it is not the glow, because he looks the same without it.
+
+**Next:** the unlocked frame rate.

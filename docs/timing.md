@@ -42,6 +42,16 @@ Every frame shown is a frame the game really simulated. Nothing is interpolated.
 One open question: if the original really runs at 96% at 60 fps, ours will be about 4% faster than a
 console. That needs comparing with real hardware, or an accurate emulator, in phase 3.
 
+## Waiting
+
+Until the frame rate is unlocked, the game waits for the console's screen, which is refreshed 59.94 times
+a second, and draws a frame every two of those: 30 fps. That only works if the waits are exact. Windows'
+usual way to sleep woke up to 12 ms late, and each time the game missed a refresh and the frame took
+three: it ran at 21 to 23 fps in places where the PC was idle half of the time.
+
+`precise_sleep` uses Windows' high-resolution timer and spends the last 0.7 ms looking at the clock.
+`--times` says every second how long frames take, without the waits.
+
 ## What is left
 
 A correct clock is needed but not enough. Known places that use a fixed step instead:

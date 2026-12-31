@@ -14,7 +14,7 @@ Un experimento para crear un **port nativo a PC** de *The Legend of Spyro: A New
 
 > ### 🚧 Está empezando
 > El juego original funciona en PC con sus vídeos, su sonido y sus partidas guardadas, dibujado a la
-> resolución de tu pantalla. Nadie ha jugado aún el primer nivel entero, los siguientes están sin
+> resolución de tu pantalla. Una persona ha empezado a jugar el primer nivel, los siguientes están sin
 > probar y va a los 30 FPS originales. Consulta la [hoja de ruta](docs/roadmap.md).
 
 ## Qué buscamos
@@ -36,7 +36,7 @@ pidas ni compartas enlaces aquí.
 
 ## Crear el juego y jugar
 
-En Windows 10 u 11 necesitas [Python](https://www.python.org) 3, [Git](https://git-scm.com), [CMake](https://cmake.org) 3.25 o
+En Windows 10 u 11, con un procesador de 2013 o posterior (tiene que tener AVX2), necesitas [Python](https://www.python.org) 3, [Git](https://git-scm.com), [CMake](https://cmake.org) 3.25 o
 posterior, [Ninja](https://ninja-build.org) y
 [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/) con las
 herramientas de C++.
@@ -60,7 +60,8 @@ compartas.
 | Start | `Intro` | Menú |
 | Cruceta | `1` izquierda, `2` derecha, `3` abajo, `4` arriba | Cruceta |
 
-`F11` o `Alt+Intro` activan la pantalla completa.
+Puedes conectar un mando en cualquier momento y usarlo a la vez que el teclado. `F11` o `Alt+Intro`
+activan la pantalla completa.
 
 Tus partidas se guardan en `Juegos guardados\Emberwing` (`Saved Games`), en tu carpeta de usuario. Son
 archivos `.gci` normales, un formato que usan las herramientas de GameCube para copiar tarjetas de memoria.

@@ -81,6 +81,8 @@ for now:
   them, so there are no pauses to compile shaders while playing.
 - Shapes are collected for a whole frame, and those drawn alike are joined.
 - The picture is drawn at the window's size, not enlarged from the original 640 pixels.
+- Copies of the picture, for glows and reflections, stay in the graphics card and are found by the
+  address they would have in memory. When the game reads several consecutive ones as one, they are joined.
 
 Shaders are HLSL, compiled during the build with the Windows SDK's `dxc`.
 
@@ -92,6 +94,8 @@ Owns the window, the speaker, the controls and the options. Some of them are for
 | `--drive <file>` | Plays by the orders in a file, such as `go`, `fight`, `near` or `shot`. The game stops while there are none, so an AI can look and then decide. The orders are in `driver.h` |
 | `--press`, `--shots` | Presses buttons at given times, and saves pictures |
 | `--speed`, `--seconds` | Runs the game's clock faster, and ends by itself |
+| `--even` | Time in the game only passes while it waits, so every frame is alike on any PC, and goes as fast as it can |
+| `--times` | Says every second how long frames take, and in what |
 | `--record <file.wav>`, `--mute` | Saves the sound, or does not play it |
 | `--saves <folder>` | Keeps saved games somewhere else, so that tests never touch yours |
 
