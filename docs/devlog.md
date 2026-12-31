@@ -210,8 +210,14 @@ and after three seconds, but nothing on the screen says so. Our button uses that
 wait. The prologue and the logos could not be skipped, so for those we send the event that they send when
 they end.
 
+**What didn't:** the person tried it and it did nothing. The game notes the first button pressed in a video,
+even where that does nothing, and we took that note for "it is already going away". So after pressing any
+other button, which is what anybody does before looking for the right one, the prologue and the logos could
+not be skipped. The scripts only ever pressed the right button.
+
 **Checked by script:** the logos, the prologue, and five cutscenes and one video of the first level, some as
 soon as they start and some one after another. Two of them were also left to end by themselves, and the hero
-was in the same place afterwards. `Esc` was pressed in the real window.
+was in the same place afterwards. `Esc` was pressed in the real window. Now also after pressing other
+buttons, and after a pause.
 
 **Not checked:** the button of a real controller, and the cutscenes of the later levels.

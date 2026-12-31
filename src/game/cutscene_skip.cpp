@@ -54,10 +54,12 @@ void CutsceneSkip::update_cutscene(Cpu* c) {
 // The videos that are a page of the menus: the logos, and the prologue of a new game. Each one has an
 // event for when it ends, which goes to the next page, so we send it before.
 void CutsceneSkip::update_video(Cpu* c) {
-    constexpr std::uint32_t kAtTheEnd = 0xC8, kLeaving = 0xFB;  // offsets in the page
+    // Offsets in the page. The game notes the first button that the player presses, whether it does
+    // something in that page or not. It has nothing to do with whether the video is already going away.
+    constexpr std::uint32_t kAtTheEnd = 0xC8, kGoingAway = 0xE8, kPressed = 0xFB;
     const std::uint32_t page = c->r[3];
-    if (g_skip->take_request() && load8(c, page + kLeaving) == 0) {
-        store8(c, page + kLeaving, 1);
+    if (g_skip->take_request() && loadf(c, page + kGoingAway) == 0) {
+        store8(c, page + kPressed, 1);
         Machine::call(*c, Machine::current().symbol("Send__7UIEventFv"), {page + kAtTheEnd});
         c->r[3] = page;
     }
