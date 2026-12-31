@@ -1,0 +1,124 @@
+#include "core/settings.h"
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cstdio>
+#include <optional>
+
+namespace ember {
+namespace {
+
+constexpr std::array<std::string_view, 3> kModes{"window", "borderless", "fullscreen"};
+
+std::string_view trim(std::string_view text) {
+    constexpr std::string_view kSpaces = " \t\r";
+    const std::size_t first = text.find_first_not_of(kSpaces);
+    if (first == text.npos) return {};
+    return text.substr(first, text.find_last_not_of(kSpaces) - first + 1);
+}
+
+template <class Number>
+std::optional<Number> read_number(std::string_view text) {
+    Number number{};
+    const char* const end = text.data() + text.size();
+    const auto [stop, error] = std::from_chars(text.data(), end, number);
+    if (error != std::errc{} || stop != end) return std::nullopt;
+    return number;
+}
+
+template <class Number>
+void read_into(Number& out, std::string_view text, Number least, Number most) {
+    // Written this way, what is not a number is not between them.
+    if (const auto number = read_number<Number>(text); number && *number >= least && *number <= most) {
+        out = *number;
+    }
+}
+
+void read_into(bool& out, std::string_view text) {
+    if (text == "yes") out = true;
+    if (text == "no") out = false;
+}
+
+void read_into(Resolution& out, std::string_view text) {
+    const std::size_t x = text.find('x');
+    if (x == text.npos) return;
+    Resolution read;
+    read_into(read.width, trim(text.substr(0, x)), 320, 16384);
+    read_into(read.height, trim(text.substr(x + 1)), 240, 16384);
+    if (read.width != 0 && read.height != 0) out = read;
+}
+
+void read_setting(Settings& s, std::string_view name, std::string_view value) {
+    if (name == "display") {
+        const auto mode = std::ranges::find(kModes, value);
+        if (mode != kModes.end()) s.mode = static_cast<WindowMode>(mode - kModes.begin());
+    } else if (name == "window_size") {
+        read_into(s.window, value);
+    } else if (name == "resolution") {
+        if (value == "screen") s.screen = {};
+        read_into(s.screen, value);
+    } else if (name == "picture_shape") {
+        if (value == "window") s.shape = 0;
+        read_into(s.shape, value, kNarrowestShape - 0.01f, kWidestShape + 0.01f);
+    } else if (name == "field_of_view") {
+        read_into(s.field_of_view, value, 0, 40);
+    } else if (name == "antialiasing") {
+        read_into(s.antialiasing, value, 1, 4);
+    } else if (name == "vsync") {
+        read_into(s.vsync, value);
+    } else if (name == "frame_limit") {
+        read_into(s.frame_limit, value, 0u, 1000u);
+    } else if (name == "show_fps") {
+        read_into(s.show_fps, value);
+    } else if (name == "mouse_camera") {
+        read_into(s.mouse_camera, value, 0, 500);
+    }
+}
+
+}  // namespace
+
+std::string write_settings(const Settings& s) {
+    std::string text =
+        "# Settings of Emberwing. The game's Options menu changes them. You can also do it here,\n"
+        "# while the game is closed.\n";
+    const auto add = [&](std::string_view name, std::string_view value, std::string_view what) {
+        text.append("\n# ").append(what).append("\n").append(name).append(" = ").append(value).append("\n");
+    };
+    const auto yes_or_no = [](bool value) { return value ? "yes" : "no"; };
+    const auto size = [](const Resolution& r) {
+        return std::to_string(r.width) + "x" + std::to_string(r.height);
+    };
+    char shape[32] = "window";
+    if (s.shape != 0) std::snprintf(shape, sizeof shape, "%.4f", static_cast<double>(s.shape));
+    add("display", kModes.at(static_cast<std::size_t>(s.mode)), "window, borderless or fullscreen");
+    add("window_size", size(s.window), "Width and height");
+    add("resolution", s.screen == Resolution{} ? "screen" : size(s.screen),
+        "Of the picture when it covers the screen. Or screen, for that of the screen");
+    add("picture_shape", shape,
+        "Its width divided by its height: 1.7778 is 16:9. Or window, to fill the window");
+    add("field_of_view", std::to_string(s.field_of_view), "Degrees more than in the original, up to 40");
+    add("antialiasing", std::to_string(s.antialiasing),
+        "1 is off. With 2, the picture is drawn twice as wide and as tall, and then made smaller. Up to 4");
+    add("vsync", yes_or_no(s.vsync), "yes waits for the screen, so that the picture does not tear");
+    add("frame_limit", std::to_string(s.frame_limit), "The most frames in a second. 0 is no limit");
+    add("show_fps", yes_or_no(s.show_fps), "yes shows the frames of each second on the screen");
+    add("mouse_camera", std::to_string(s.mouse_camera),
+        "How fast the mouse turns the camera: 100 is normal, 0 is off");
+    return text;
+}
+
+Settings read_settings(std::string_view text) {
+    Settings settings;
+    while (!text.empty()) {
+        const std::size_t end = std::min(text.find('\n'), text.size());
+        const std::string_view line = text.substr(0, end);
+        text.remove_prefix(std::min(end + 1, text.size()));
+        const std::size_t equals = line.find('=');
+        if (trim(line).starts_with('#') || equals == line.npos) continue;
+        read_setting(settings, trim(line.substr(0, equals)), trim(line.substr(equals + 1)));
+    }
+    return settings;
+}
+
+}  // namespace ember

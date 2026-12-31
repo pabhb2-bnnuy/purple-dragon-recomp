@@ -77,6 +77,8 @@ void test_limiter_edges() {
     CHECK(limiter.wait_time(kStart) == 0);  // no limit
     limiter.set_limit(100);
     CHECK(limiter.wait_time(kStart) == 10'000'000);
+    limiter.set_limit(100);  // the same: a frame that took 4 ms only waits for the other 6
+    CHECK(limiter.wait_time(kStart + 14'000'000) == 6'000'000);
     const std::uint64_t late = kStart + 5 * kNanosecondsPerSecond;
     CHECK(limiter.wait_time(late) == 0);
     CHECK(limiter.wait_time(late) == 10'000'000);  // back to the normal pace at once

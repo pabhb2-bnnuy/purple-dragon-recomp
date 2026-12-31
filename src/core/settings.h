@@ -1,0 +1,51 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+namespace ember {
+
+enum class WindowMode {
+    Window,
+    Borderless,  // covers the screen, which stays as it is
+    Fullscreen,  // changes the resolution of the screen
+};
+
+struct Resolution {
+    int width = 0, height = 0;
+
+    bool operator==(const Resolution&) const = default;
+};
+
+// What the player can choose in the game's menu, besides the game's own options.
+struct Settings {
+    WindowMode mode = WindowMode::Window;
+    Resolution window{1280, 720};
+    // Of the picture when it covers the screen; 0 for that of the screen.
+    Resolution screen;
+    // Width of the picture for each unit of height; 0 to fill the window.
+    float shape = 0;
+    // Degrees more than in the original, from top to bottom.
+    int field_of_view = 0;
+    // The picture is drawn this many times wider and taller, and then made smaller.
+    int antialiasing = 1;
+    bool vsync = true;
+    // Frames in a second, at most; 0 for no limit.
+    std::uint32_t frame_limit = 0;
+    bool show_fps = false;
+    // How fast the mouse turns the camera, in percent; 0 if it does not.
+    int mouse_camera = 0;
+
+    bool operator==(const Settings&) const = default;
+};
+
+// The widest and the narrowest pictures that we draw. Outside of them there are black bars.
+constexpr float kNarrowestShape = 4.0f / 3.0f, kWidestShape = 32.0f / 9.0f;
+
+// As text, one setting in each line, for a file that people can read and change.
+std::string write_settings(const Settings& settings);
+// What is missing, unknown or makes no sense keeps its usual value.
+Settings read_settings(std::string_view text);
+
+}  // namespace ember

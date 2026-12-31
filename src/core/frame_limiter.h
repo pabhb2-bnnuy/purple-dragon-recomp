@@ -7,7 +7,7 @@ namespace ember {
 // Decides how long to wait so frames start at an even pace. Waiting is up to the caller.
 class FrameLimiter {
 public:
-    // 0 means no limit.
+    // 0 means no limit. Setting the same one again changes nothing.
     void set_limit(std::uint32_t frames_per_second);
     [[nodiscard]] std::uint32_t limit() const { return limit_; }
 

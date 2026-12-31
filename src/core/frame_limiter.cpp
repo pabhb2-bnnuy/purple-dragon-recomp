@@ -5,6 +5,7 @@
 namespace ember {
 
 void FrameLimiter::set_limit(std::uint32_t frames_per_second) {
+    if (frames_per_second == limit_) return;
     limit_ = frames_per_second;
     started_ = false;
 }
