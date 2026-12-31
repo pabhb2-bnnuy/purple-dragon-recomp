@@ -11,6 +11,7 @@
 #include "formats/ciso.h"
 #include "formats/crc32.h"
 #include "formats/gamecube_disc.h"
+#include "formats/ini_file.h"
 #include "formats/material.h"
 #include "formats/model.h"
 #include "formats/rkv.h"
@@ -87,7 +88,7 @@ int list(const GameCubeDisc& disc, std::string_view pattern) {
 }
 
 struct Decoded {
-    std::size_t textures = 0, materials = 0, models = 0, triangles = 0;
+    std::size_t textures = 0, materials = 0, models = 0, triangles = 0, inis = 0;
 };
 
 // Runs our readers on a file, if we have one for it. Throws FormatError if it is not understood.
@@ -106,6 +107,12 @@ void decode(const RkvArchive& archive, const RkvEntry& entry, std::span<const st
             decoded.triangles += mesh.indices.size() / 3;
         }
         ++decoded.models;
+    } else if (matches_pattern("*.bni", entry.name)) {
+        const std::vector<IniLine> lines = read_ini(data);
+        if (lines.size() == 1 && read_ini(write_ini(lines)) != lines) {
+            throw FormatError("it changes when we write it");
+        }
+        ++decoded.inis;
     }
 }
 
@@ -132,8 +139,8 @@ int verify(const GameCubeDisc& disc) {
                     bad_here);
         bad += bad_here;
     });
-    std::printf("decoded %zu textures, %zu materials and %zu models (%zu triangles)\n",
-                decoded.textures, decoded.materials, decoded.models, decoded.triangles);
+    std::printf("decoded %zu textures, %zu materials, %zu models (%zu triangles) and %zu .bni files\n",
+                decoded.textures, decoded.materials, decoded.models, decoded.triangles, decoded.inis);
     return bad == 0 ? 0 : 1;
 }
 

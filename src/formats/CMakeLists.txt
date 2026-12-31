@@ -3,6 +3,7 @@ add_library(ember_formats STATIC
   ciso.cpp
   crc32.cpp
   gamecube_disc.cpp
+  ini_file.cpp
   material.cpp
   model.cpp
   rkv.cpp
