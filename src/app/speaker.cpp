@@ -61,11 +61,19 @@ void Speaker::play(std::span<const std::int16_t> samples, int rate) {
         waiting_ = kWaiting;
         ++gaps_;
     }
+    // After a pause, such as when the game loads, the sound may be late. Nobody misses some silence.
+    const bool silent = std::ranges::all_of(samples, [](std::int16_t s) { return s >= -4 && s <= 4; });
+    if (silent && now > kWaiting * 1.5) {
+        waiting_ = std::min(waiting_, now);
+        return;
+    }
     SDL_PutAudioStreamData(stream_, samples.data(), static_cast<int>(samples.size_bytes()));
     // The game's clock and the sound card's are never exactly equal. Following it by less than one
-    // part in two hundred keeps them together, and nobody can hear it.
+    // part in two hundred keeps them together, and nobody can hear it. When it is quite late, a
+    // quarter of a semitone for a few seconds is better than sound that does not match the picture.
     waiting_ += (now - waiting_) * 0.01;
-    const double follow = std::clamp((waiting_ - kWaiting) * 0.1, -0.004, 0.004);
+    const double late = waiting_ - kWaiting;
+    const double follow = late > 0.03 ? 0.015 : std::clamp(late * 0.1, -0.004, 0.004);
     SDL_SetAudioStreamFrequencyRatio(stream_, static_cast<float>(1 + follow));
 }
 

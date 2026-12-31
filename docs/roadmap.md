@@ -27,6 +27,8 @@ Yes, with a change of plan. [What we found](feasibility.md).
 - [x] Saved games
 
 ## Phase 3: Unlocked frame rate
+- [ ] Make each frame cheaper: the busiest place of the first level so far still drops to 26 to 28 fps
+      on our test PC, and no single part is to blame
 - [ ] Drive the game with the new clock
 - [ ] Fix the code that assumes a fixed step ([known cases](timing.md#what-is-left))
 - [ ] Compare jumps, combat and flight at 30, 60, 120, 180 and 240 fps
