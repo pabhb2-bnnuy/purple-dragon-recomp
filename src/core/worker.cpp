@@ -6,50 +6,45 @@ namespace ember {
 
 Worker::Worker() : thread_([this] { work(); }) {}
 
-Worker::~Worker() {
+void Worker::stop() {
     {
-        std::unique_lock lock(mutex_);
-        changed_.wait(lock, [this] { return !job_; });
+        const std::scoped_lock lock(mutex_);
         ended_ = true;
     }
     changed_.notify_all();
-    thread_.join();
+    if (thread_.joinable()) thread_.join();
 }
 
-void Worker::wait(std::unique_lock<std::mutex>& lock) {
-    changed_.wait(lock, [this] { return !job_; });
-    if (error_) std::rethrow_exception(std::exchange(error_, nullptr));
-}
-
-void Worker::start(std::function<void()> job) {
+void Worker::add(std::function<void()> job) {
     {
-        std::unique_lock lock(mutex_);
-        wait(lock);
-        job_ = std::move(job);
+        const std::scoped_lock lock(mutex_);
+        jobs_.push_back(std::move(job));
     }
     changed_.notify_all();
 }
 
 void Worker::finish() {
     std::unique_lock lock(mutex_);
-    wait(lock);
+    changed_.wait(lock, [this] { return jobs_.empty(); });
+    if (error_) std::rethrow_exception(std::exchange(error_, nullptr));
 }
 
 void Worker::work() {
     std::unique_lock lock(mutex_);
     while (true) {
-        changed_.wait(lock, [this] { return ended_ || job_; });
+        changed_.wait(lock, [this] { return ended_ || !jobs_.empty(); });
         if (ended_) return;
+        const std::function<void()>& job = jobs_.front();  // stays in place while others are added
         lock.unlock();
         std::exception_ptr error;
         try {
-            job_();
+            job();
         } catch (...) {
             error = std::current_exception();
         }
         lock.lock();
-        job_ = nullptr;
-        error_ = error;
+        jobs_.pop_front();
+        if (error && !error_) error_ = error;
         changed_.notify_all();
     }
 }

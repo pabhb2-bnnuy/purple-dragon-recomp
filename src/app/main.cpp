@@ -37,6 +37,7 @@ constexpr const char* kUsage =
     "  --saves <folder>       where to keep saved games (Saved Games/Emberwing)\n"
     "\n"
     "For development:\n"
+    "  --one-shader           draws everything with the same shader, which is slower\n"
     "  --original             the game's own main loop, at 30 fps\n"
     "  --even                 no hurry: the game waits for the PC, and all frames take the same\n"
     "  --times                say every second how long frames take, and in what\n"
@@ -61,7 +62,7 @@ struct Options {
     std::string disc, shots, record, saves, drive;
     int width = 1280, height = 896, speed = 1;
     bool fullscreen = false, mute = false, even = false, times = false;
-    bool vsync = true, original = false;
+    bool vsync = true, original = false, one_shader = false;
     std::uint32_t limit = 0;
     double seconds = 0, every = 2;
     std::vector<Press> presses;
@@ -105,6 +106,8 @@ bool parse(int argc, char** argv, Options& options) {
             options.fullscreen = true;
         } else if (name == "--no-vsync") {
             options.vsync = false;
+        } else if (name == "--one-shader") {
+            options.one_shader = true;
         } else if (name == "--original") {
             options.original = true;
         } else if (name == "--even") {
@@ -199,6 +202,7 @@ void run(const Options& options) {
         // Without waits, time would not pass when it is even.
         loop->set_limit(options.even && options.limit == 0 ? 60 : options.limit);
     }
+    if (options.one_shader) renderer.use_one_shader();
     renderer.set_vsync(options.vsync && !options.original && !options.even);
     GxCommands commands(memory, renderer);
     GxThread drawing(commands);

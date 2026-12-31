@@ -4,7 +4,9 @@ target_link_libraries(ember_gx PRIVATE ember_warnings)
 
 if(EMBER_BUILD_APP)
   include(${PROJECT_SOURCE_DIR}/cmake/Shaders.cmake)
-  add_library(ember_graphics STATIC gpu_tools.cpp gx_renderer.cpp gx_sender.cpp)
+  add_library(ember_graphics STATIC
+    gpu_tools.cpp gx_pipelines.cpp gx_renderer.cpp gx_sender.cpp shader_compiler.cpp)
+  ember_add_shader_source(ember_graphics shaders/gx.hlsl)
   ember_add_shader(ember_graphics shaders/gx.hlsl vertex_main vertex)
   ember_add_shader(ember_graphics shaders/gx.hlsl pixel_main pixel)
   ember_add_shader(ember_graphics shaders/gx.hlsl logic_main pixel)

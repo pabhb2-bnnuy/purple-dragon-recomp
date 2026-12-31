@@ -5,12 +5,12 @@
 namespace ember {
 
 SDL_GPUShader* load_shader(SDL_GPUDevice* device, std::span<const std::uint8_t> code, const char* entry, bool pixel,
-                           Uint32 texture_count, Uint32 uniform_count) {
+                           Uint32 texture_count, Uint32 uniform_count, SDL_GPUShaderFormat format) {
     SDL_GPUShaderCreateInfo info{};
     info.code = code.data();
     info.code_size = code.size();
     info.entrypoint = entry;
-    info.format = SDL_GPU_SHADERFORMAT_DXIL;
+    info.format = format;
     info.stage = pixel ? SDL_GPU_SHADERSTAGE_FRAGMENT : SDL_GPU_SHADERSTAGE_VERTEX;
     info.num_samplers = texture_count;
     info.num_uniform_buffers = uniform_count;

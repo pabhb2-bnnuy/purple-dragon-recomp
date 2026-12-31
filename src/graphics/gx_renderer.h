@@ -24,6 +24,9 @@ public:
     // Waits until the last picture is on its way to the screen.
     void finish();
 
+    // Draws everything with the general shaders, as it does until the special ones are ready.
+    void use_one_shader();
+
     // False if the display cannot do it.
     bool set_vsync(bool enabled);
 

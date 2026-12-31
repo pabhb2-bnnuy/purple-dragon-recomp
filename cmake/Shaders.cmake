@@ -20,3 +20,20 @@ function(ember_add_shader target file entry kind)
   target_sources(${target} PRIVATE ${header})
   target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 endfunction()
+
+# Makes the text itself part of the program, to compile it while it runs.
+#   ember_add_shader_source(target file.hlsl)
+# Then: #include "shaders/<file>_source.h", which defines k_<file>_source.
+function(ember_add_shader_source target file)
+  cmake_path(GET file STEM name)
+  cmake_path(ABSOLUTE_PATH file NORMALIZE OUTPUT_VARIABLE source)
+  set(header ${CMAKE_CURRENT_BINARY_DIR}/shaders/${name}_source.h)
+  add_custom_command(
+    OUTPUT ${header}
+    COMMAND ${CMAKE_COMMAND} -D source=${source} -D header=${header} -D name=k_${name}_source
+            -P ${PROJECT_SOURCE_DIR}/cmake/EmbedFile.cmake
+    DEPENDS ${source} ${PROJECT_SOURCE_DIR}/cmake/EmbedFile.cmake
+    VERBATIM
+  )
+  target_sources(${target} PRIVATE ${header})
+endfunction()

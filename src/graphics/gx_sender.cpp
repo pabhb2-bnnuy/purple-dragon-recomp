@@ -71,7 +71,7 @@ GxSender::~GxSender() {
 void GxSender::send(GxFrame& frame) {
     worker_.finish();
     std::swap(frame, frame_);
-    worker_.start([this] { draw_and_show(); });
+    worker_.add([this] { draw_and_show(); });
 }
 
 void GxSender::draw_and_show() {

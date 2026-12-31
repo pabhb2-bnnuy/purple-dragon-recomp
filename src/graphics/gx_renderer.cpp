@@ -13,8 +13,10 @@
 #include <string>
 #include <tuple>
 
+#include "core/hash_bytes.h"
 #include "graphics/gpu_tools.h"
 #include "graphics/gx_frame.h"
+#include "graphics/gx_pipelines.h"
 #include "graphics/gx_sender.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -23,9 +25,6 @@
 
 #include "shaders/copy_fill_main.h"
 #include "shaders/copy_vertex_main.h"
-#include "shaders/gx_logic_main.h"
-#include "shaders/gx_pixel_main.h"
-#include "shaders/gx_vertex_main.h"
 
 namespace ember {
 namespace {
@@ -37,33 +36,10 @@ inline std::uint32_t bits(std::uint32_t value, unsigned at, unsigned count) {
 }
 float to_float(std::uint32_t value) { return std::bit_cast<float>(value); }
 
-// Megabytes go through this in every frame, so it mixes four words at a time, each on its own.
-std::uint64_t hash_bytes(std::span<const std::uint8_t> data) {
-    const auto mix = [](std::uint64_t hash, std::uint64_t word) {
-        return std::rotl(hash ^ word * 0xC2B2AE3D27D4EB4Full, 31) * 0x9E3779B185EBCA87ull;
-    };
-    std::array<std::uint64_t, 4> hashes{1, 2, 3, 4};
-    for (; data.size() >= 32; data = data.subspan(32)) {
-        std::array<std::uint64_t, 4> words;
-        std::memcpy(words.data(), data.data(), 32);
-        for (std::size_t i = 0; i < 4; ++i) hashes[i] = mix(hashes[i], words[i]);
-    }
-    std::uint64_t hash = data.size();
-    for (const std::uint64_t one : hashes) hash = mix(hash, one);
-    for (const std::uint8_t byte : data) hash = mix(hash, byte);
-    return hash;
-}
-
 Float4 unpack_colour(std::uint32_t c) {
     return {static_cast<float>(c >> 24) / 255, static_cast<float>(c >> 16 & 255) / 255,
             static_cast<float>(c >> 8 & 255) / 255, static_cast<float>(c & 255) / 255};
 }
-
-struct PipelineKey {
-    std::uint32_t blend = 0, depth = 0, cull = 0;
-    bool lines = false, has_alpha = false, logic = false, wide = false;
-    auto operator<=>(const PipelineKey&) const = default;
-};
 
 // The alpha that the colour stages give, if it is the same everywhere: the shader's sums, done with
 // what is known beforehand. -1 if it is not known. `textures` has a bit for each opaque one.
@@ -121,9 +97,8 @@ struct GxRenderer::Impl {
     SDL_GPUDevice* device = nullptr;
     bool window_claimed = false;
 
-    SDL_GPUShader *gx_vertex = nullptr, *gx_pixel = nullptr, *gx_logic = nullptr;
+    std::unique_ptr<GxPipelines> pipelines;
     SDL_GPUShader *copy_vertex = nullptr, *copy_fill = nullptr;
-    std::map<PipelineKey, SDL_GPUGraphicsPipeline*> pipelines;
     std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> fills;  // by which parts they write
     std::map<std::uint32_t, SDL_GPUSampler*> samplers;
     SDL_GPUSampler* plain_sampler = nullptr;
@@ -177,6 +152,7 @@ struct GxRenderer::Impl {
     ~Impl() {
         if (!device) return;
         sender.reset();
+        pipelines.reset();
         SDL_WaitForGPUIdle(device);
         for (auto& [key, cached] : textures) SDL_ReleaseGPUTexture(device, cached.texture);
         for (auto& [address, copied] : copies) {
@@ -188,11 +164,10 @@ struct GxRenderer::Impl {
             for (auto& [size, target] : *targets) SDL_ReleaseGPUTexture(device, target.texture);
         }
         for (SDL_GPUTexture* t : {frame.canvas.colour, frame.canvas.depth, frame.canvas.copy, white, shown}) SDL_ReleaseGPUTexture(device, t);
-        for (auto& [key, p] : pipelines) SDL_ReleaseGPUGraphicsPipeline(device, p);
         for (auto& [key, p] : fills) SDL_ReleaseGPUGraphicsPipeline(device, p);
         for (auto& [key, s] : samplers) SDL_ReleaseGPUSampler(device, s);
         SDL_ReleaseGPUSampler(device, plain_sampler);
-        for (SDL_GPUShader* s : {gx_vertex, gx_pixel, gx_logic, copy_vertex, copy_fill}) {
+        for (SDL_GPUShader* s : {copy_vertex, copy_fill}) {
             SDL_ReleaseGPUShader(device, s);
         }
         if (window_claimed) SDL_ReleaseWindowFromGPUDevice(device, window);
@@ -213,106 +188,6 @@ struct GxRenderer::Impl {
     }
 
     // ---- Turning the game's settings into ours ----
-
-    SDL_GPUGraphicsPipeline* pipeline_for(const PipelineKey& key) {
-        SDL_GPUGraphicsPipeline*& pipeline = pipelines[key];
-        if (pipeline) return pipeline;
-
-        SDL_GPUVertexBufferDescription buffer{};
-        buffer.pitch = key.wide ? sizeof(GxWideVertex) : sizeof(GxVertex);
-        buffer.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
-        constexpr Uint32 kUv = offsetof(GxVertex, uv), kMatrices = offsetof(GxVertex, matrices);
-        std::array<SDL_GPUVertexAttribute, 15> attributes{{
-            {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(GxVertex, position)},
-            {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(GxVertex, normal)},
-            {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(GxVertex, colour)},
-            {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(GxVertex, colour) + 4},
-            {4, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, kUv},
-        }};
-        for (Uint32 i = 1; i < 8; ++i) {
-            attributes[4 + i] = {4 + i, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, kUv + i * 8};
-            // The shader asks for them all, so the ones that are missing are read from two zeros.
-            if (!key.wide) attributes[4 + i] = {4 + i, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE2_NORM, kMatrices + 10};
-        }
-        for (Uint32 i = 0; i < 3; ++i) {
-            attributes[12 + i] = {12 + i, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4, kMatrices + i * 4};
-        }
-
-        SDL_GPUColorTargetDescription target{};
-        target.format = kColourFormat;
-        SDL_GPUColorTargetBlendState& blend = target.blend_state;
-        blend.enable_color_write_mask = true;
-        if (key.blend & 8) {
-            blend.color_write_mask |=
-                SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G | SDL_GPU_COLORCOMPONENT_B;
-        }
-        if (key.blend & 16) blend.color_write_mask |= SDL_GPU_COLORCOMPONENT_A;
-        const auto factor = [&](std::uint32_t n, bool source, bool for_alpha) {
-            switch (n) {
-            case 0: return SDL_GPU_BLENDFACTOR_ZERO;
-            case 1: return SDL_GPU_BLENDFACTOR_ONE;
-            case 2:
-                return source ? for_alpha ? SDL_GPU_BLENDFACTOR_DST_ALPHA : SDL_GPU_BLENDFACTOR_DST_COLOR
-                       : for_alpha ? SDL_GPU_BLENDFACTOR_SRC_ALPHA
-                                   : SDL_GPU_BLENDFACTOR_SRC_COLOR;
-            case 3:
-                return source ? for_alpha ? SDL_GPU_BLENDFACTOR_ONE_MINUS_DST_ALPHA
-                                          : SDL_GPU_BLENDFACTOR_ONE_MINUS_DST_COLOR
-                       : for_alpha ? SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA
-                                   : SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_COLOR;
-            case 4: return SDL_GPU_BLENDFACTOR_SRC_ALPHA;
-            case 5: return SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
-            case 6: return key.has_alpha ? SDL_GPU_BLENDFACTOR_DST_ALPHA : SDL_GPU_BLENDFACTOR_ONE;
-            default:
-                return key.has_alpha ? SDL_GPU_BLENDFACTOR_ONE_MINUS_DST_ALPHA
-                                     : SDL_GPU_BLENDFACTOR_ZERO;
-            }
-        };
-        if (key.blend & 0x800) {
-            blend.enable_blend = true;
-            blend.color_blend_op = blend.alpha_blend_op = SDL_GPU_BLENDOP_REVERSE_SUBTRACT;
-            blend.src_color_blendfactor = blend.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-            blend.src_alpha_blendfactor = blend.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-        } else if (key.blend & 1) {
-            const std::uint32_t source = bits(key.blend, 8, 3), under = bits(key.blend, 5, 3);
-            blend.enable_blend = true;
-            blend.color_blend_op = blend.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
-            blend.src_color_blendfactor = factor(source, true, false);
-            blend.dst_color_blendfactor = factor(under, false, false);
-            blend.src_alpha_blendfactor = factor(source, true, true);
-            blend.dst_alpha_blendfactor = factor(under, false, true);
-        }
-
-        SDL_GPUGraphicsPipelineCreateInfo info{};
-        info.vertex_shader = gx_vertex;
-        info.fragment_shader = key.logic ? gx_logic : gx_pixel;
-        info.vertex_input_state.vertex_buffer_descriptions = &buffer;
-        info.vertex_input_state.num_vertex_buffers = 1;
-        info.vertex_input_state.vertex_attributes = attributes.data();
-        info.vertex_input_state.num_vertex_attributes = static_cast<Uint32>(attributes.size());
-        info.primitive_type =
-            key.lines ? SDL_GPU_PRIMITIVETYPE_LINELIST : SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
-        info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_CLOCKWISE;
-        info.rasterizer_state.cull_mode = key.cull == 1   ? SDL_GPU_CULLMODE_BACK
-                                          : key.cull == 2 ? SDL_GPU_CULLMODE_FRONT
-                                                          : SDL_GPU_CULLMODE_NONE;
-        info.rasterizer_state.enable_depth_clip = true;
-        const bool depth = key.depth & 1;
-        constexpr std::array kCompare{
-            SDL_GPU_COMPAREOP_NEVER,   SDL_GPU_COMPAREOP_LESS,      SDL_GPU_COMPAREOP_EQUAL,
-            SDL_GPU_COMPAREOP_LESS_OR_EQUAL, SDL_GPU_COMPAREOP_GREATER, SDL_GPU_COMPAREOP_NOT_EQUAL,
-            SDL_GPU_COMPAREOP_GREATER_OR_EQUAL, SDL_GPU_COMPAREOP_ALWAYS};
-        info.depth_stencil_state.enable_depth_test = depth;
-        info.depth_stencil_state.enable_depth_write = depth && (key.depth & 16);
-        info.depth_stencil_state.compare_op = kCompare[bits(key.depth, 1, 3)];
-        info.target_info.color_target_descriptions = &target;
-        info.target_info.num_color_targets = 1;
-        info.target_info.has_depth_stencil_target = true;
-        info.target_info.depth_stencil_format = kDepthFormat;
-        pipeline = check(SDL_CreateGPUGraphicsPipeline(device, &info),
-                         "Could not set up the graphics card for a surface");
-        return pipeline;
-    }
 
     SDL_GPUSampler* sampler_for(std::uint32_t mode) {
         // How to repeat, how to blur when bigger, and how when smaller.
@@ -599,7 +474,7 @@ struct GxRenderer::Impl {
         const bool second = fixed_alpha >= 0 && (key.blend & 16) && blends;
         if (second) key.blend &= ~16u;
         if (blends) p.fixed_alpha = -1;
-        item.pipeline = pipeline_for(key);
+        item.pipeline = pipelines->find(key, frame.transforms.back(), p);
         item.pixels = frame.pixels.size();
         frame.pixels.push_back(p);
 
@@ -629,7 +504,7 @@ struct GxRenderer::Impl {
         if (second) {
             key.blend = 16;
             if ((key.depth & 17) == 17) key.depth = 1 | 2 << 1;  // where the first one was drawn
-            item.pipeline = pipeline_for(key);
+            item.pipeline = pipelines->find(key, frame.transforms.back(), p);
             p.fixed_alpha = fixed_alpha;
             item.pixels = frame.pixels.size();
             frame.pixels.push_back(p);
@@ -812,14 +687,12 @@ GxRenderer::GxRenderer(SDL_Window* window, GxCommands::Memory memory)
     : impl_(std::make_unique<Impl>(shapes, std::move(memory))) {
     Impl& r = *impl_;
     r.window = window;
-    r.device = check(SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_DXIL, false, nullptr),
+    r.device = check(SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_DXBC, false, nullptr),
                      "Could not start Direct3D 12");
     check(SDL_ClaimWindowForGPUDevice(r.device, window), "Could not draw in the window");
     r.window_claimed = true;
     r.sender = std::make_unique<GxSender>(r.device, window);
-    r.gx_vertex = load_shader(r.device, k_gx_vertex_main, "vertex_main", false, 0, 2);
-    r.gx_pixel = load_shader(r.device, k_gx_pixel_main, "pixel_main", true, kTextureCount, 1);
-    r.gx_logic = load_shader(r.device, k_gx_logic_main, "logic_main", true, kTextureCount, 1);
+    r.pipelines = std::make_unique<GxPipelines>(r.device);
     r.copy_vertex = load_shader(r.device, k_copy_vertex_main, "vertex_main", false, 0, 1);
     r.copy_fill = load_shader(r.device, k_copy_fill_main, "fill_main", true, 0, 1);
     SDL_GPUSamplerCreateInfo plain{};
@@ -842,6 +715,7 @@ GxRenderer::Stats GxRenderer::stats() const {
 }
 double GxRenderer::send_time() const { return impl_->sender->send_time(); }
 double GxRenderer::wait_time() const { return impl_->sender->wait_time(); }
+void GxRenderer::use_one_shader() { impl_->pipelines->specialize = false; }
 void GxRenderer::finish() { impl_->sender->finish(); }
 
 bool GxRenderer::set_vsync(bool enabled) {

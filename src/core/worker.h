@@ -1,6 +1,7 @@
 #pragma once
 
 #include <condition_variable>
+#include <deque>
 #include <exception>
 #include <functional>
 #include <mutex>
@@ -8,25 +9,26 @@
 
 namespace ember {
 
-// Does one thing at a time in another thread.
+// Does things in another thread, one after another.
 class Worker {
 public:
     Worker();
-    ~Worker();
+    ~Worker() { stop(); }
     Worker(const Worker&) = delete;
     Worker& operator=(const Worker&) = delete;
 
-    // Waits for the job before to end. Both throw if that one did.
-    void start(std::function<void()> job);
+    void add(std::function<void()> job);
+    // Waits for the job it is doing and forgets the others. There can be no more after this.
+    void stop();
+    // Waits until there is nothing left to do. Throws what the first job that failed threw.
     void finish();
 
 private:
     void work();
-    void wait(std::unique_lock<std::mutex>& lock);
 
     std::mutex mutex_;
     std::condition_variable changed_;
-    std::function<void()> job_;  // empty when there is nothing to do
+    std::deque<std::function<void()>> jobs_;  // the first one is being done
     std::exception_ptr error_;
     bool ended_ = false;
     std::thread thread_;  // the last one, so that it starts when the rest is ready

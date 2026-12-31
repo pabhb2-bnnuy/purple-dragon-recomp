@@ -1,6 +1,8 @@
 // Does in shaders what the console's graphics chip did with fixed circuits: it moves and lights
 // vertices, and mixes textures and colours in up to 16 steps. One pair of shaders reads the
-// game's settings as data, instead of making a new shader for each combination.
+// game's settings as data, so it can draw anything at once. GxPipelines also compiles this file
+// while the game runs, with the most important settings written in it: such a shader is several
+// times faster, but it is good for a single combination and takes a while to be ready.
 
 // ---- Vertices ----
 
@@ -30,9 +32,28 @@ cbuffer Transform : register(b1, space1) {
     uint use_finals;
 };
 
+// What a shader for a single combination has written in it. GxPipelines defines all or none.
+#ifndef SPECIAL
+#define UNROLL
+#define COLOUR_COUNT colour_count
+#define CHANNELS channels
+#define TEXGEN_COUNT texgen_count
+#define TEXGENS texgen
+#define USE_FINALS use_finals
+#define STAGES for (uint i = 0; i < stage_count; ++i) run_stage(mixer, stages[i]);
+#define LAST_STAGE stages[stage_count - 1]
+#define SWAPS swaps
+#define ALPHA_TESTS (alpha_test >> 16)
+#define FOG (fog_settings >> 20)
+#define LOGIC logic_operation
+#else
+static const uint CHANNELS[4] = {CHANNEL_LIST};
+static const uint2 TEXGENS[8] = {TEXGEN_LIST};
+#endif
+
 struct VertexInput {
-    float3 position : TEXCOORD0;
-    float3 normal : TEXCOORD1;
+    float4 position : TEXCOORD0;  // the last number of these two is always 1
+    float4 normal : TEXCOORD1;
     float4 colour0 : TEXCOORD2;
     float4 colour1 : TEXCOORD3;
     float2 uv[8] : TEXCOORD4;
@@ -53,7 +74,7 @@ float4 light_channel(uint settings, float4 vertex, float4 ambient_colour, float4
     float4 sum = (settings & 64) ? vertex : ambient_colour;
     uint mask = (settings >> 2 & 15) | (settings >> 11 & 15) << 4;
     uint diffuse = settings >> 7 & 3, fading = settings >> 9 & 3;
-    for (uint i = 0; i < 8; ++i) {
+    UNROLL for (uint i = 0; i < 8; ++i) {
         if (!(mask >> i & 1)) continue;
         Light light = lights[i];
         float3 towards = light.position.xyz - position;
@@ -86,13 +107,14 @@ PixelInput vertex_main(VertexInput input) {
     uint matrices[9] = {input.matrices[0].x, input.matrices[0].y, input.matrices[0].z,
                         input.matrices[0].w, input.matrices[1].x, input.matrices[1].y,
                         input.matrices[1].z, input.matrices[1].w, input.matrices[2].x};
-    float4 raw = float4(input.position, 1);
+    float4 raw = input.position;
     uint m = matrices[0];
     float3 position = float3(dot(positions[m], raw), dot(positions[(m + 1) & 63], raw),
                              dot(positions[(m + 2) & 63], raw));
     uint n = m & 31;
-    float3 normal = float3(dot(normals[n].xyz, input.normal), dot(normals[(n + 1) & 31].xyz, input.normal),
-                           dot(normals[(n + 2) & 31].xyz, input.normal));
+    float3 normal = float3(dot(normals[n].xyz, input.normal.xyz),
+                           dot(normals[(n + 1) & 31].xyz, input.normal.xyz),
+                           dot(normals[(n + 2) & 31].xyz, input.normal.xyz));
     normal = dot(normal, normal) > 0 ? normalize(normal) : float3(0, 0, 0);
 
     PixelInput output;
@@ -102,39 +124,41 @@ PixelInput vertex_main(VertexInput input) {
 
     float4 colours[2] = {input.colour0, input.colour1};
     float4 lit[2];
-    for (uint c = 0; c < 2; ++c) {
+    UNROLL for (uint c = 0; c < 2; ++c) {
         lit[c] = colours[c];
-        if (c < colour_count) {
-            lit[c].rgb = light_channel(channels[c], colours[c], ambient[c], material[c], position, normal).rgb;
-            lit[c].a = light_channel(channels[c + 2], colours[c], ambient[c], material[c], position, normal).a;
+        if (c < COLOUR_COUNT) {
+            lit[c].rgb = light_channel(CHANNELS[c], colours[c], ambient[c], material[c], position, normal).rgb;
+            lit[c].a = light_channel(CHANNELS[c + 2], colours[c], ambient[c], material[c], position, normal).a;
         }
     }
     output.colour0 = lit[0];
     output.colour1 = lit[1];
 
-    for (uint i = 0; i < 8; ++i) {
-        output.uv[i] = float3(0, 0, 1);
-        if (i >= texgen_count) continue;
-        uint settings = texgen[i].x, kind = settings >> 4 & 7, source = settings >> 7 & 31;
+    float3 made[8];
+    UNROLL for (uint i = 0; i < 8; ++i) {
+        made[i] = float3(0, 0, 1);
+        if (i >= TEXGEN_COUNT) continue;
+        uint settings = TEXGENS[i].x, kind = settings >> 4 & 7, source = settings >> 7 & 31;
         if (kind >= 2) {
-            output.uv[i] = float3(lit[kind - 2].rg, 1);
+            made[i] = float3(lit[kind & 1].rg, 1);
             continue;
         }
-        float4 from = source == 0 ? raw : source == 1 ? float4(input.normal, 1)
+        float4 from = source == 0 ? raw : source == 1 ? input.normal
                     : source >= 5 ? float4(uvs[(source - 5) & 7], 1, 1) : float4(0, 0, 1, 1);
         uint t = matrices[1 + i];
         float3 uv = float3(dot(positions[t], from), dot(positions[(t + 1) & 63], from),
                            (settings & 2) ? dot(positions[(t + 2) & 63], from) : 1);
-        if (use_finals) {
-            uint second = texgen[i].y;
+        if (USE_FINALS) {
+            uint second = TEXGENS[i].y;
             if (second & 256) uv = normalize(uv);
             uint p = second & 63;
             float4 again = float4(uv, 1);
             uv = float3(dot(finals[p], again), dot(finals[(p + 1) & 63], again),
                         dot(finals[(p + 2) & 63], again));
         }
-        output.uv[i] = uv;
+        made[i] = uv;
     }
+    for (uint o = 0; o < 8; ++o) output.uv[o] = made[o];
     return output;
 }
 
@@ -185,20 +209,20 @@ float4 sample_texture(uint map, float2 uv, float2 dx, float2 dy) {
 }
 
 int4 swap(int4 colour, uint order) {
-    uint s = swaps[order];
+    uint s = SWAPS[order];
     return int4(colour[s & 3], colour[s >> 2 & 3], colour[s >> 4 & 3], colour[s >> 6 & 3]);
 }
 
 int3 constant_colour(uint choice) {
     if (choice < 8) return (255 * (8 - int(choice)) + 4) / 8;
     if (choice < 12) return 0;
-    if (choice < 16) return constants[choice - 12].rgb;
-    return constants[choice & 3][(choice >> 2) - 4].xxx;
+    if (choice < 16) return constants[choice & 3].rgb;
+    return constants[choice & 3][choice >> 2 & 3].xxx;
 }
 int constant_alpha(uint choice) {
     if (choice < 8) return (255 * (8 - int(choice)) + 4) / 8;
     if (choice < 16) return 0;
-    return constants[choice & 3][(choice >> 2) - 4];
+    return constants[choice & 3][choice >> 2 & 3];
 }
 
 int3 mix(int3 a, int3 b, int3 c, int3 d, uint settings) {
@@ -224,90 +248,102 @@ bool passes(int value, uint test, int reference) {
     }
 }
 
+struct Mixer {
+    int4 regs[4];
+    int4 vertex_colours[2];
+    float2 uvs[8], dx[8], dy[8];
+};
+
+Stage make_stage(uint colour, uint alpha, uint order, uint constants) {
+    Stage stage = {colour, alpha, order, constants};
+    return stage;
+}
+
+void run_stage(inout Mixer mixer, Stage stage) {
+    uint map = stage.order & 7, coordinate = stage.order >> 3 & 7, channel = stage.order >> 7 & 7;
+    int4 tex = 255;
+    if (stage.order & 64) {
+        float2 scale = scales[map].xy;
+        tex = int4(round(sample_texture(map, mixer.uvs[coordinate] * scale, mixer.dx[coordinate] * scale,
+                                        mixer.dy[coordinate] * scale) * 255));
+    }
+    int4 vertex = channel < 2 ? mixer.vertex_colours[channel & 1] : int4(0, 0, 0, 0);
+    vertex = swap(vertex, stage.alpha & 3);
+    tex = swap(tex, stage.alpha >> 2 & 3);
+    int3 constant = constant_colour(stage.constants & 31);
+    int constant_a = constant_alpha(stage.constants >> 5 & 31);
+
+    int3 colours[16] = {mixer.regs[0].rgb, mixer.regs[0].aaa, mixer.regs[1].rgb, mixer.regs[1].aaa,
+                        mixer.regs[2].rgb, mixer.regs[2].aaa, mixer.regs[3].rgb, mixer.regs[3].aaa,
+                        tex.rgb,     tex.aaa,     vertex.rgb,  vertex.aaa,
+                        int3(255, 255, 255), int3(128, 128, 128), constant, int3(0, 0, 0)};
+    int alphas[8] = {mixer.regs[0].a, mixer.regs[1].a, mixer.regs[2].a, mixer.regs[3].a, tex.a, vertex.a, constant_a, 0};
+
+    uint cs = stage.colour, as = stage.alpha;
+    int4 a = int4(colours[cs >> 12 & 15], alphas[as >> 13 & 7]) & 255;
+    int4 b = int4(colours[cs >> 8 & 15], alphas[as >> 10 & 7]) & 255;
+    int4 c = int4(colours[cs >> 4 & 15], alphas[as >> 7 & 7]) & 255;
+    int4 d = int4(colours[cs & 15], alphas[as >> 4 & 7]);
+
+    int3 colour;
+    int alpha;
+    int2 packed16 = int2(a.g << 8 | a.r, b.g << 8 | b.r);
+    int2 packed24 = int2(a.b << 16 | packed16.x, b.b << 16 | packed16.y);
+    if ((cs >> 16 & 3) == 3) {  // compares instead of mixing
+        uint width = cs >> 20 & 3;
+        bool equal = cs >> 18 & 1;
+        int2 pair = width == 0 ? int2(a.r, b.r) : width == 1 ? packed16 : packed24;
+        bool3 yes = equal ? pair.x == pair.y : pair.x > pair.y;
+        if (width == 3) yes = equal ? a.rgb == b.rgb : a.rgb > b.rgb;
+        colour = d.rgb + c.rgb * int3(yes);
+    } else {
+        colour = mix(a.rgb, b.rgb, c.rgb, d.rgb, cs);
+    }
+    if ((as >> 16 & 3) == 3) {
+        uint width = as >> 20 & 3;
+        bool equal = as >> 18 & 1;
+        int2 pair = width == 0 ? int2(a.r, b.r) : width == 1 ? packed16
+                  : width == 2 ? packed24 : int2(a.a, b.a);
+        alpha = d.a + ((equal ? pair.x == pair.y : pair.x > pair.y) ? c.a : 0);
+    } else {
+        alpha = mix(a.aaa, b.aaa, c.aaa, d.aaa, as).x;
+    }
+    colour = (cs >> 19 & 1) ? clamp(colour, 0, 255) : clamp(colour, -1024, 1023);
+    alpha = (as >> 19 & 1) ? clamp(alpha, 0, 255) : clamp(alpha, -1024, 1023);
+    mixer.regs[cs >> 22 & 3].rgb = colour;
+    mixer.regs[as >> 22 & 3].a = alpha;
+}
+
 // The colour of a pixel, before it is mixed with what is behind. Ends here if it is invisible.
 float4 shade(PixelInput input) {
-    float2 uvs[8], dx[8], dy[8];
-    for (uint i = 0; i < 8; ++i) {
-        uvs[i] = input.uv[i].xy / (input.uv[i].z == 0 ? 1 : input.uv[i].z);
-        dx[i] = ddx(uvs[i]);
-        dy[i] = ddy(uvs[i]);
+    Mixer mixer;
+    for (uint n = 0; n < 8; ++n) {
+        mixer.uvs[n] = input.uv[n].xy / (input.uv[n].z == 0 ? 1 : input.uv[n].z);
+        mixer.dx[n] = ddx(mixer.uvs[n]);
+        mixer.dy[n] = ddy(mixer.uvs[n]);
     }
-    int4 vertex_colours[2] = {int4(round(saturate(input.colour0) * 255)),
-                              int4(round(saturate(input.colour1) * 255))};
-    int4 regs[4] = {registers[0], registers[1], registers[2], registers[3]};
-
-    for (uint s = 0; s < stage_count; ++s) {
-        Stage stage = stages[s];
-        uint map = stage.order & 7, coordinate = stage.order >> 3 & 7, channel = stage.order >> 7 & 7;
-        int4 tex = 255;
-        if (stage.order & 64) {
-            float2 scale = scales[map].xy;
-            tex = int4(round(sample_texture(map, uvs[coordinate] * scale, dx[coordinate] * scale,
-                                            dy[coordinate] * scale) * 255));
-        }
-        int4 vertex = channel < 2 ? vertex_colours[channel] : int4(0, 0, 0, 0);
-        vertex = swap(vertex, stage.alpha & 3);
-        tex = swap(tex, stage.alpha >> 2 & 3);
-        int3 constant = constant_colour(stage.constants & 31);
-        int constant_a = constant_alpha(stage.constants >> 5 & 31);
-
-        int3 colours[16] = {regs[0].rgb, regs[0].aaa, regs[1].rgb, regs[1].aaa,
-                            regs[2].rgb, regs[2].aaa, regs[3].rgb, regs[3].aaa,
-                            tex.rgb,     tex.aaa,     vertex.rgb,  vertex.aaa,
-                            int3(255, 255, 255), int3(128, 128, 128), constant, int3(0, 0, 0)};
-        int alphas[8] = {regs[0].a, regs[1].a, regs[2].a, regs[3].a, tex.a, vertex.a, constant_a, 0};
-
-        uint cs = stage.colour, as = stage.alpha;
-        int4 a = int4(colours[cs >> 12 & 15], alphas[as >> 13 & 7]) & 255;
-        int4 b = int4(colours[cs >> 8 & 15], alphas[as >> 10 & 7]) & 255;
-        int4 c = int4(colours[cs >> 4 & 15], alphas[as >> 7 & 7]) & 255;
-        int4 d = int4(colours[cs & 15], alphas[as >> 4 & 7]);
-
-        int3 colour;
-        int alpha;
-        int2 packed16 = int2(a.g << 8 | a.r, b.g << 8 | b.r);
-        int2 packed24 = int2(a.b << 16 | packed16.x, b.b << 16 | packed16.y);
-        if ((cs >> 16 & 3) == 3) {  // compares instead of mixing
-            uint width = cs >> 20 & 3;
-            bool equal = cs >> 18 & 1;
-            int2 pair = width == 0 ? int2(a.r, b.r) : width == 1 ? packed16 : packed24;
-            bool3 yes = equal ? pair.x == pair.y : pair.x > pair.y;
-            if (width == 3) yes = equal ? a.rgb == b.rgb : a.rgb > b.rgb;
-            colour = d.rgb + c.rgb * int3(yes);
-        } else {
-            colour = mix(a.rgb, b.rgb, c.rgb, d.rgb, cs);
-        }
-        if ((as >> 16 & 3) == 3) {
-            uint width = as >> 20 & 3;
-            bool equal = as >> 18 & 1;
-            int2 pair = width == 0 ? int2(a.r, b.r) : width == 1 ? packed16
-                      : width == 2 ? packed24 : int2(a.a, b.a);
-            alpha = d.a + ((equal ? pair.x == pair.y : pair.x > pair.y) ? c.a : 0);
-        } else {
-            alpha = mix(a.aaa, b.aaa, c.aaa, d.aaa, as).x;
-        }
-        colour = (cs >> 19 & 1) ? clamp(colour, 0, 255) : clamp(colour, -1024, 1023);
-        alpha = (as >> 19 & 1) ? clamp(alpha, 0, 255) : clamp(alpha, -1024, 1023);
-        regs[cs >> 22 & 3].rgb = colour;
-        regs[as >> 22 & 3].a = alpha;
-    }
+    mixer.vertex_colours[0] = int4(round(saturate(input.colour0) * 255));
+    mixer.vertex_colours[1] = int4(round(saturate(input.colour1) * 255));
+    for (uint r = 0; r < 4; ++r) mixer.regs[r] = registers[r];
+    STAGES
 
     // The last stage's own output is what is drawn, whichever register it wrote.
-    int4 result = int4(regs[stages[stage_count - 1].colour >> 22 & 3].rgb,
-                       regs[stages[stage_count - 1].alpha >> 22 & 3].a) & 255;
+    Stage last = LAST_STAGE;
+    int4 result = int4(mixer.regs[last.colour >> 22 & 3].rgb,
+                       mixer.regs[last.alpha >> 22 & 3].a) & 255;
 
-    bool first = passes(result.a, alpha_test >> 16 & 7, alpha_test & 255);
-    bool second = passes(result.a, alpha_test >> 19 & 7, alpha_test >> 8 & 255);
-    uint join = alpha_test >> 22 & 3;
+    bool first = passes(result.a, ALPHA_TESTS & 7, alpha_test & 255);
+    bool second = passes(result.a, ALPHA_TESTS >> 3 & 7, alpha_test >> 8 & 255);
+    uint join = ALPHA_TESTS >> 6 & 3;
     bool visible = join == 0 ? first && second : join == 1 ? first || second
                  : join == 2 ? first != second : first == second;
     if (!visible) discard;
 
     float3 colour = result.rgb / 255.0;
-    uint fog = fog_settings >> 21 & 7;
+    uint fog = FOG >> 1 & 7;
     if (fog != 0) {
         float depth = input.position.z;
-        float distance = (fog_settings >> 20 & 1) ? fog_a * depth : fog_a / (fog_b - depth);
+        float distance = (FOG & 1) ? fog_a * depth : fog_a / (fog_b - depth);
         float amount = saturate(distance - fog_c);
         if (fog == 4) amount = 1 - exp2(-8 * amount);
         else if (fog == 5) amount = 1 - exp2(-8 * amount * amount);
@@ -328,9 +364,9 @@ float4 logic_main(PixelInput input) : SV_Target0 {
     int4 d = int4(round(textures[7].Load(int3(input.position.xy, 0)) * 255));
     int4 result = 0;
     // Each bit of the operation says the answer for one combination of the two bits.
-    if (logic_operation & 1) result |= s & d;
-    if (logic_operation & 2) result |= s & ~d;
-    if (logic_operation & 4) result |= ~s & d;
-    if (logic_operation & 8) result |= ~s & ~d;
+    if (LOGIC & 1) result |= s & d;
+    if (LOGIC & 2) result |= s & ~d;
+    if (LOGIC & 4) result |= ~s & d;
+    if (LOGIC & 8) result |= ~s & ~d;
     return (result & 255) / 255.0;
 }

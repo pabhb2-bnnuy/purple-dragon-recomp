@@ -24,7 +24,8 @@ inline void check(bool ok, const char* what) {
 }
 
 SDL_GPUShader* load_shader(SDL_GPUDevice* device, std::span<const std::uint8_t> code, const char* entry,
-                           bool pixel, Uint32 texture_count, Uint32 uniform_count);
+                           bool pixel, Uint32 texture_count, Uint32 uniform_count,
+                           SDL_GPUShaderFormat format = SDL_GPU_SHADERFORMAT_DXIL);
 
 SDL_GPUTexture* create_texture(SDL_GPUDevice* device, SDL_GPUTextureFormat format,
                                SDL_GPUTextureUsageFlags usage, Uint32 w, Uint32 h, Uint32 levels = 1);
