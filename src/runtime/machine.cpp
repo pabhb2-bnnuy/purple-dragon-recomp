@@ -9,6 +9,7 @@
 
 #include "formats/endian.h"
 #include "formats/text.h"
+#include "runtime/frame_steps.h"
 #include "runtime/table.h"
 
 namespace ember {

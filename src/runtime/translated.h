@@ -3,6 +3,7 @@
 #ifndef EMBER_TRANSLATED_H
 #define EMBER_TRANSLATED_H
 
+#include "runtime/frame_steps.h"
 #include "runtime/ppc.h"
 
 #define load8(a) read8(c, memory, a)
@@ -98,45 +99,6 @@ INLINE uint32_t lost_when_shifted(uint32_t v, uint32_t n) {
 INLINE uint32_t divide_signed(uint32_t a, uint32_t b) {
     if (!b || (a == 0x80000000u && b == 0xFFFFFFFFu)) return (a >> 31) ? 0xFFFFFFFFu : 0;
     return (uint32_t)((int32_t)a / (int32_t)b);
-}
-
-/* How long this frame is, for the instructions in tools/recompile/frame_steps.txt: 1 if it is one
- * of the original's, a 30th of a second. And 1 once in every 30th of a second, otherwise 0. */
-#ifdef __cplusplus
-extern "C" {
-#endif
-extern double g_frame_length;
-extern uint32_t g_new_count;
-#ifdef __cplusplus
-}
-#endif
-
-/* Changes that the original made once in each of its frames, for a frame of any length. */
-INLINE double each_frame_step(double amount) { return (float)(amount * g_frame_length); }
-INLINE double each_frame_video(double amount) { return (float)(amount * g_frame_length * 2); }
-INLINE double each_frame_speed(double distance) { return (float)(distance / g_frame_length); }
-INLINE double each_frame_noise(double amount) { return (float)(amount * sqrt(g_frame_length)); }
-INLINE double each_frame_keep(double factor) {
-    double size = pow(fabs(factor), g_frame_length);
-    return (float)(factor < 0 && g_new_count ? -size : size);
-}
-INLINE double each_frame_blend(double share) {
-    return share >= 1 ? 1 : (float)(1 - pow(1 - share, g_frame_length));
-}
-INLINE double each_frame_ahead(double time) {
-    return g_frame_length >= 1 ? time : (float)(time / g_frame_length);
-}
-INLINE double each_frame_halfway(double time) {
-    return (float)(time * 0.5 / each_frame_blend(0.5));
-}
-/* The original noticed that a wait was over in the first frame after it. */
-INLINE double each_frame_wait(double seconds) {
-    double frames = ceil(seconds * 30 - 0.001);
-    return (float)((frames < 1 ? 1 : frames) / 30);
-}
-INLINE double each_frame_least(double number) { return number < 1 ? 1 : number; }
-INLINE double part_of_change(double before, double after) {
-    return g_frame_length >= 1 ? after : (float)(before + (after - before) * g_frame_length);
 }
 
 INLINE double to_integer(double d) {

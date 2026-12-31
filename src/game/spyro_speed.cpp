@@ -1,7 +1,8 @@
 #include "game/spyro_speed.h"
 
-#include <cmath>
 #include <utility>
+
+#include "runtime/frame_steps.h"
 
 namespace ember {
 namespace {
@@ -18,7 +19,7 @@ void set_speed(Cpu* c) {
     const double kept = loadf(c, spyro + kKept);
     if (!g_every_frame || kept <= 0 || kept >= 1 || g_frame_length >= 1) return g_set_speed(c);
 
-    const double share = (1 - std::pow(kept, g_frame_length)) / (1 - kept);
+    const double share = each_frame_blend(1 - kept) / (1 - kept);
     const std::uint32_t closer = stack - 0x10;
     for (const std::uint32_t axis : {0u, 4u, 8u}) {
         const double now = loadf(c, spyro + kSpeed + axis), then = loadf(c, wanted + axis);

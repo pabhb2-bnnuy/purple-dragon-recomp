@@ -255,6 +255,18 @@ void test_pictures() {
     CHECK(image.rgba[4] == 1 && image.rgba[5] == 2 && image.rgba[6] == 3 && image.rgba[7] == 9);
 
     CHECK_THROWS(decode_pixels(PixelFormat::Rgba8, 8, 4, data), FormatError);
+
+    // An image that ends in the middle of a block, in both directions: 9 x 5, in blocks of 8 x 4.
+    data.assign(pixels_size(PixelFormat::I8, 9, 5), 0);
+    CHECK(data.size() == 4 * 32);
+    data[32] = 11;      // the first of the second block
+    data[2 * 32] = 22;  // and of the third, which is below
+    data[3 * 32] = 33;
+    image = decode_pixels(PixelFormat::I8, 9, 5, data);
+    CHECK(image.rgba.size() == 9 * 5 * 4);
+    CHECK(image.rgba[8 * 4] == 11);
+    CHECK(image.rgba[4 * 9 * 4] == 22);
+    CHECK(image.rgba[(4 * 9 + 8) * 4 + 3] == 33);
 }
 
 }  // namespace

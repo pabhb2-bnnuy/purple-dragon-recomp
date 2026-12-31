@@ -37,17 +37,6 @@ struct Cpu {
 #define TEXT_START 0x80003100u
 #define MEMORY_SIZE 0x01800000u
 
-/* How long this frame is, for the instructions in tools/recompile/frame_steps.txt: 1 if it is one
- * of the original's, a 30th of a second. And 1 once in every 30th of a second, otherwise 0. */
-#ifdef __cplusplus
-extern "C" {
-#endif
-extern double g_frame_length;
-extern uint32_t g_new_count;
-#ifdef __cplusplus
-}
-#endif
-
 /* Provided by the host. bad_address and unsupported report the problem and do not return. */
 #ifdef __cplusplus
 extern "C" {
@@ -57,9 +46,6 @@ void unsupported(Cpu* c, uint32_t at, const char* what);
 void call_address(Cpu* c, uint32_t address);
 /* In loops where the game only waits for an interrupt to change something in memory. */
 void wait_for_change(Cpu* c);
-/* How many things to make in this frame. In short ones chance decides whether there is one more, so
- * that they are as many in all. */
-double each_frame_whole(double number);
 /* Addresses outside main memory: the graphics queue and the processor's scratch memory. */
 uint32_t load_device(Cpu* c, uint32_t address, uint32_t size);
 void store_device(Cpu* c, uint32_t address, uint32_t size, uint32_t value);

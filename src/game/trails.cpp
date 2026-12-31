@@ -1,5 +1,7 @@
 #include "game/trails.h"
 
+#include "runtime/frame_steps.h"
+
 namespace ember {
 namespace {
 
