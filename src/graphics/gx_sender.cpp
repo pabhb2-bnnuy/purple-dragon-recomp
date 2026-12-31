@@ -81,6 +81,10 @@ void GxSender::draw_and_show() {
     SDL_GPUCommandBuffer* commands =
         check(SDL_AcquireGPUCommandBuffer(device_), "The graphics card is not responding");
     draw_items(commands);
+    check(SDL_SubmitGPUCommandBuffer(commands), "The graphics card is not responding");
+    // Anything sent together with the window's picture waits until the monitor lets go of it. This
+    // way the graphics card can already draw meanwhile.
+    commands = check(SDL_AcquireGPUCommandBuffer(device_), "The graphics card is not responding");
     const std::uint64_t drawn = SDL_GetTicksNS();
     SDL_GPUTexture* screen = nullptr;
     Uint32 w = 0, h = 0;
