@@ -4,16 +4,18 @@
 
 namespace purple {
 
-// Turns the camera as far as the player moves the mouse. The game only knows about a stick, which
-// says how fast to turn. There is one at most.
-class MouseCamera {
+// How the player turns the camera. The game only knows about a stick, which says how fast to turn.
+// Here that speed can change, and a mouse can say how far to turn. There is one at most.
+class PlayerCamera {
 public:
-    explicit MouseCamera(Machine& machine);
-    ~MouseCamera();
-    MouseCamera(const MouseCamera&) = delete;
-    MouseCamera& operator=(const MouseCamera&) = delete;
+    explicit PlayerCamera(Machine& machine);
+    ~PlayerCamera();
+    PlayerCamera(const PlayerCamera&) = delete;
+    PlayerCamera& operator=(const PlayerCamera&) = delete;
 
-    // How far to turn, in radians: to look to the right, and to look up.
+    // How fast the stick turns it. 1 is as in the original.
+    void set_stick_speed(double speed) { stick_speed_ = speed; }
+    // How far the mouse turns it, in radians: to look to the right, and to look up.
     void turn(double right, double up);
     // Whether the player has been able to move the camera since the last time that this was called.
     // They cannot in menus or cutscenes.
@@ -27,6 +29,7 @@ private:
     static void get_pitch_speed(Cpu* c);
 
     Function update_, read_stick_, get_speed_, get_yaw_speed_, get_pitch_speed_;
+    double stick_speed_ = 1;
     double right_ = 0, up_ = 0;
     // While the game moves the camera: what its stick says instead, if the mouse has moved.
     bool turning_ = false, used_ = false;

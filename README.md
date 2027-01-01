@@ -23,7 +23,7 @@ and compiles it for PC. The graphics, sound, controls and options around it are 
 - **Any frame rate, for real.** 180 fps and beyond by driving the game's own clock. No frame
   interpolation and no smoothing tricks. [How it works](docs/timing.md).
 - **Options inside the game's own menu.** Resolution, fullscreen, any picture shape, field of view,
-  antialiasing, VSync, frame limit and a camera for the mouse.
+  antialiasing, VSync, frame limit, how fast the camera turns, and a camera for the mouse.
 - **4K texture packs.**
 - **Code people can maintain.** Readable, tested and documented.
 
@@ -75,7 +75,8 @@ Go to **Options → PC Options**, in the main menu or in the pause:
 | Field of View | How much more you see, in degrees. With a lot, you may see places that the game leaves empty |
 | Antialiasing | Smoother edges. It draws more pixels, so it needs a better graphics card |
 | V-Sync, Frame Limit | As many frames as your monitor, a fixed number, or no limit at all |
-| Mouse Camera | The mouse turns the camera. Its left button is B, the right one X and the middle one Y |
+| Camera Speed | How fast the stick and the arrow keys turn the camera. 100% is as in the original |
+| Mouse Camera | The mouse turns the camera, as fast as you choose. Its left button is B, the right one X and the middle one Y |
 
 They are kept in `settings.ini`, next to your saved games: `Saved Games\Purple Dragon Recomp`, in your user
 folder. Those are ordinary `.gci` files, one kind that GameCube tools use for copies of a memory card.

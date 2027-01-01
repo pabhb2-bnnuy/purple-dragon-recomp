@@ -30,10 +30,10 @@ constexpr Text kLimit{"Frame Limit", "Límite de FPS", "Limite de FPS", "FPS-Lim
 constexpr Text kNoLimit{"No Limit", "Sin límite", "Sans limite", "Ohne", "Nessuno", "Geen"};
 constexpr Text kShowFps{"Show FPS", "Mostrar FPS", "Afficher les FPS", "FPS anzeigen", "Mostra FPS",
                         "FPS tonen"};
+constexpr Text kCameraSpeed{"Camera Speed", "Velocidad cámara", "Vitesse caméra", "Kamera-Tempo",
+                            "Velocità camera", "Camerasnelheid"};
 constexpr Text kMouse{"Mouse Camera", "Cámara con ratón", "Caméra à la souris", "Kamera mit Maus",
                       "Camera con mouse", "Muiscamera"};
-constexpr Text kSlow{"Slow", "Lenta", "Lente", "Langsam", "Lenta", "Langzaam"};
-constexpr Text kFast{"Fast", "Rápida", "Rapide", "Schnell", "Veloce", "Snel"};
 constexpr Text kOn{"On", "Sí", "Oui", "Ein", "Sì", "Aan"};
 constexpr Text kOff{"Off", "No", "Non", "Aus", "No", "Uit"};
 
@@ -180,13 +180,19 @@ MenuPage make_options_page(const OptionsPage& page, std::string_view language) {
     out.options.push_back(numbers(kLimit, limits, 0, text(kNoLimit), "", &Settings::frame_limit));
     out.options.push_back(yes_or_no(kShowFps, &Settings::show_fps));
 
-    const std::string slow = text(kSlow), fast = text(kFast);
-    out.options.push_back(make_option<int>(
-        page, text(kMouse), {0, 50, 100, 200},
-        [=](const int& v) {
-            return v == 0 ? off : v == 50 ? slow : v == 100 ? normal : v == 200 ? fast : std::to_string(v) + "/100";
-        },
-        [](const Settings& s) { return s.mouse_camera; }, [](Settings& s, const int& v) { s.mouse_camera = v; }));
+    // In percent. Each step is noticed about as much as the others.
+    const auto speeds = [&](const Text& name, std::vector<int> values, int Settings::* member) {
+        return make_option<int>(
+            page, text(name), std::move(values),
+            [=](const int& v) { return v == 0 ? off : std::to_string(v) + "%"; },
+            [=](const Settings& s) { return s.*member; }, [=](Settings& s, const int& v) { s.*member = v; });
+    };
+    out.options.push_back(speeds(
+        kCameraSpeed, {40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200, 250, 300},
+        &Settings::camera_speed));
+    out.options.push_back(speeds(
+        kMouse, {0, 20, 30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200, 250, 300, 400},
+        &Settings::mouse_camera));
     return out;
 }
 

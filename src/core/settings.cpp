@@ -72,6 +72,8 @@ void read_setting(Settings& s, std::string_view name, std::string_view value) {
         read_into(s.frame_limit, value, 0u, 1000u);
     } else if (name == "show_fps") {
         read_into(s.show_fps, value);
+    } else if (name == "camera_speed") {
+        read_into(s.camera_speed, value, 10, 500);
     } else if (name == "mouse_camera") {
         read_into(s.mouse_camera, value, 0, 500);
     }
@@ -104,6 +106,8 @@ std::string write_settings(const Settings& s) {
     add("vsync", yes_or_no(s.vsync), "yes waits for the screen, so that the picture does not tear");
     add("frame_limit", std::to_string(s.frame_limit), "The most frames in a second. 0 is no limit");
     add("show_fps", yes_or_no(s.show_fps), "yes shows the frames of each second on the screen");
+    add("camera_speed", std::to_string(s.camera_speed),
+        "How fast the stick and the arrow keys turn the camera: 100 is as in the original");
     add("mouse_camera", std::to_string(s.mouse_camera),
         "How fast the mouse turns the camera: 100 is normal, 0 is off");
     return text;

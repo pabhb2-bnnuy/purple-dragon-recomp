@@ -23,9 +23,9 @@
 #include "game/cutscene_skip.h"
 #include "game/main_loop.h"
 #include "game/menu_files.h"
-#include "game/mouse_camera.h"
 #include "game/pc_menu.h"
 #include "game/picture.h"
+#include "game/player_camera.h"
 #include "graphics/gx_renderer.h"
 #include "graphics/gx_thread.h"
 #include "runtime/console.h"
@@ -220,7 +220,7 @@ struct Port {
     MainLoop loop;
     MenuFiles menus;
     Picture picture;
-    MouseCamera camera;
+    PlayerCamera camera;
     CutsceneSkip skip;
     PcMenu options;
 
@@ -391,6 +391,7 @@ void run(const Options& options) {
         port->loop.set_limit(settings().frame_limit);
         port->picture.set_shape(display.shape(settings()));
         port->picture.set_extra_view(settings().field_of_view);
+        port->camera.set_stick_speed(settings().camera_speed / 100.0);
     };
     FrameCount count;
     if (port) {

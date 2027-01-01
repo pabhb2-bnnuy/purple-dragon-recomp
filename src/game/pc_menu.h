@@ -21,7 +21,7 @@ struct MenuOption {
 
 struct MenuPage {
     std::string title;
-    std::vector<MenuOption> options;  // up to 9 fit
+    std::vector<MenuOption> options;  // up to 10 fit
 };
 
 // A page of our options in the game's own Options menu, in the main menu and in the pause. It is

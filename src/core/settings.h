@@ -34,7 +34,9 @@ struct Settings {
     // Frames in a second, at most; 0 for no limit.
     std::uint32_t frame_limit = 0;
     bool show_fps = false;
-    // How fast the mouse turns the camera, in percent; 0 if it does not.
+    // How fast the stick and the arrow keys turn the camera, in percent.
+    int camera_speed = 100;
+    // How fast the mouse does, in percent; 0 if it does not.
     int mouse_camera = 0;
 
     bool operator==(const Settings&) const = default;

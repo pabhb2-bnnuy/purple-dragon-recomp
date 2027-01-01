@@ -105,9 +105,11 @@ IniLine make_screen(const MenuPage& page, const IniLine* background) {
     IniLine& buttons = screen.add("MarkerButtonGroup");
     buttons.add("id", {"PcButtons"});
     buttons.add("position", place(320, 260));
-    constexpr int kRowHeight = 40;
-    int y = -kRowHeight * (static_cast<int>(page.options.size()) - 1) / 2;
-    for (std::size_t i = 0; i < page.options.size(); ++i, y += kRowHeight) {
+    // As far apart as in the game's own pages, if they fit.
+    const int gaps = static_cast<int>(page.options.size()) - 1;
+    const int row_height = std::min(40, 324 / std::max(gaps, 1));
+    int y = -row_height * gaps / 2;
+    for (std::size_t i = 0; i < page.options.size(); ++i, y += row_height) {
         const MenuOption& option = page.options[i];
         const std::string command = std::string(kCommand) + std::to_string(i);
         IniLine& button = add_button(buttons, "ThrobButton", "Pc" + std::to_string(i), y);

@@ -290,3 +290,20 @@ were looked at, one picture of each.
 levels.
 
 **Next:** how fast the camera turns, to taste.
+
+## 1 January 2027: how fast the camera turns
+
+**Asked for:** an option to change how sensitive the camera is, to taste.
+
+**What worked**
+- PC Options has a new line for the stick and the arrow keys, from 40% to 300%. The one for the mouse goes in
+  steps of 10 or 20 instead of slow, normal and fast. The file of settings takes any number between them.
+- The game never turns the camera sideways faster than half a turn in a second, and the stick is already close to
+  that. Asking it for more would have done nothing, so what is missing is added after.
+
+**Checked by script:** half the speed turns half as far and three times the speed, three times as far, at 30 and at
+180 fps. At 100% the camera ends where it did before, to the last bit.
+
+**Not checked:** how it feels, with a real controller and a real mouse.
+
+**Next:** texture packs, up to 4K.

@@ -61,7 +61,7 @@ The rest is for the options:
 - `PcMenu` adds a page to them. It knows nothing about what the options do: it gets a list of texts and
   choices from `src/app/options_page.cpp`. **To add an option**, put it in `Settings` and in that list.
 - `Picture` makes the game draw for any shape of picture, and widens the view.
-- `MouseCamera` turns the camera as far as the mouse has moved.
+- `PlayerCamera` turns the camera as far as the mouse has moved, and changes how fast the stick turns it.
 - `CutsceneSkip` skips a cutscene as the game itself does, so that whatever comes after it still happens.
 
 ## `src/formats`
