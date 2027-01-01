@@ -19,7 +19,14 @@
 #include "shaders/effects_blur_main.h"
 #include "shaders/effects_bounce_main.h"
 #include "shaders/effects_colour_main.h"
+#include "shaders/effects_deep_bounce_main.h"
+#include "shaders/effects_deep_gather_main.h"
+#include "shaders/effects_deep_lit_main.h"
+#include "shaders/effects_deep_shadow_main.h"
+#include "shaders/effects_deep_smooth_main.h"
+#include "shaders/effects_deep_spread_main.h"
 #include "shaders/effects_distance_main.h"
+#include "shaders/effects_facing_main.h"
 #include "shaders/effects_far_rays_main.h"
 #include "shaders/effects_focus_main.h"
 #include "shaders/effects_gather_main.h"
@@ -36,6 +43,7 @@
 #include "shaders/effects_near_rays_main.h"
 #include "shaders/effects_rays_main.h"
 #include "shaders/effects_reflect_main.h"
+#include "shaders/effects_round_facing_main.h"
 #include "shaders/effects_shade_main.h"
 #include "shaders/effects_shadow_main.h"
 #include "shaders/effects_shrink_main.h"
@@ -127,14 +135,15 @@ SDL_GPUGraphicsPipeline* create_cast_pipeline(SDL_GPUDevice* device) {
 
 GxEffects::~GxEffects() {
     for (SDL_GPUTexture* texture : {distances_, rough_, shadows_, nothing_, half_glow_, smooth_glow_, bright_,
-                                    half_rays_, lights_, far_lights_, rough_light_, smooth_light_, still_,
+                                    half_rays_, lights_, facings_, shine_light_, far_lights_, rough_light_, smooth_light_, still_,
                                     mirrors_, rough_mirror_, smooth_mirror_,
                                     lens_picture_, blurred_, sun_map_}) {
         SDL_ReleaseGPUTexture(device_, texture);
     }
     for (SDL_GPUGraphicsPipeline* pipeline : {distance_, many_distance_, shadow_, smooth_, soften_across_,
                                               soften_down_, glow_across_, glow_down_, sky_, far_rays_, near_rays_,
-                                              lit_, shrink_, gather_, spread_, mirror_, reflect_, blend_,
+                                              lit_, shrink_, gather_, spread_, deep_shadow_, deep_smooth_, deep_lit_,
+                                              deep_gather_, deep_spread_, facing_, round_facing_, mirror_, reflect_, blend_,
                                               lens_, blur_, heat_, smooth_heat_, cast_, sunlight_, smooth_sunlight_, mist_, smooth_mist_, ground_}) {
         SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     }
@@ -150,6 +159,8 @@ GxEffects::~GxEffects() {
     for (const auto& [samples, pipeline] : airs_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     for (const auto& [samples, pipeline] : all_tracks_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     for (const auto& [samples, pipeline] : all_waves_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
+    for (const auto& [samples, pipeline] : deep_bounces_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
+    SDL_ReleaseGPUShader(device_, deep_bounce_);
     for (SDL_GPUTexture* texture : {ground_now_, ground_next_}) SDL_ReleaseGPUTexture(device_, texture);
     for (SDL_GPUShader* shader : {tracks_, wave_, air_, tint_, vertex_, shade_, glow_, ray_, bounce_, reflection_, focus_, tremble_, colour_}) {
         SDL_ReleaseGPUShader(device_, shader);
@@ -208,6 +219,14 @@ void GxEffects::get_ready(Uint32 width, Uint32 height) {
         shrink_ = create(k_effects_shrink_main, "shrink_main", kGlowFormat);
         gather_ = create(k_effects_gather_main, "gather_main", kGlowFormat);
         spread_ = create(k_effects_spread_main, "spread_main", kGlowFormat);
+        deep_shadow_ = create(k_effects_deep_shadow_main, "deep_shadow_main", kShadowFormat);
+        deep_smooth_ = create(k_effects_deep_smooth_main, "deep_smooth_main", kShadowFormat);
+        deep_lit_ = create(k_effects_deep_lit_main, "deep_lit_main", kGlowFormat);
+        facing_ = create(k_effects_facing_main, "facing_main", kGlowFormat);
+        round_facing_ = create(k_effects_round_facing_main, "round_facing_main", kGlowFormat);
+        deep_gather_ = create(k_effects_deep_gather_main, "deep_gather_main", kGlowFormat);
+        deep_spread_ = create(k_effects_deep_spread_main, "deep_spread_main", kGlowFormat);
+        deep_bounce_ = load_shader(device_, k_effects_deep_bounce_main, "deep_bounce_main", true, kTextureCount, 1);
         SDL_GPUSamplerCreateInfo plain{};
         plain.min_filter = plain.mag_filter = SDL_GPU_FILTER_LINEAR;
         plain.address_mode_u = plain.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
@@ -215,7 +234,7 @@ void GxEffects::get_ready(Uint32 width, Uint32 height) {
         nothing_ = create_texture(device_, kShadowFormat, SDL_GPU_TEXTUREUSAGE_SAMPLER, 1, 1);
     }
     if (width == width_ && height == height_) return;
-    for (SDL_GPUTexture* texture : {distances_, rough_, shadows_, bright_, half_rays_, lights_, far_lights_,
+    for (SDL_GPUTexture* texture : {distances_, rough_, shadows_, bright_, half_rays_, lights_, facings_, shine_light_, far_lights_,
                                     rough_light_, smooth_light_, mirrors_, rough_mirror_, smooth_mirror_,
                                     lens_picture_, blurred_}) {
         SDL_ReleaseGPUTexture(device_, texture);
@@ -230,6 +249,8 @@ void GxEffects::get_ready(Uint32 width, Uint32 height) {
     bright_ = create_texture(device_, kGlowFormat, kUsage, half_width, half_height);
     half_rays_ = create_texture(device_, kGlowFormat, kUsage, half_width, half_height);
     lights_ = create_texture(device_, kGlowFormat, kUsage, half_width, half_height);
+    shine_light_ = create_texture(device_, kGlowFormat, kUsage, half_width, half_height);
+    facings_ = create_texture(device_, kGlowFormat, kUsage, half_width, half_height);
     far_lights_ = create_texture(device_, kGlowFormat, kUsage, (half_width + 7) / 8, (half_height + 7) / 8);
     rough_light_ = create_texture(device_, kGlowFormat, kUsage, half_width, half_height);
     lens_picture_ = create_texture(device_, kGlowFormat, kUsage, half_width, half_height);
@@ -289,6 +310,7 @@ void GxEffects::rehearse(SDL_GPUCommandBuffer* commands, std::uint32_t samples) 
     about.slope = about.offset = -1;
     get_ready(4, 4);
     shade(commands, tiny, nothing_, about);
+    shade(commands, tiny, nothing_, about, true);
     soften(commands, tiny, nothing_, about);
     shine(commands, tiny, nothing_, about);
     SDL_EndGPURenderPass(start_sun_maps(commands));
@@ -305,6 +327,7 @@ void GxEffects::rehearse(SDL_GPUCommandBuffer* commands, std::uint32_t samples) 
     focus(commands, tiny, nothing_, about);
     colour(commands, tiny, nothing_, about);
     bounce(commands, tiny, nothing_, about);
+    bounce(commands, tiny, nothing_, about, true);
     add_glow(commands, tiny, Layer::Picture, nothing_);
     SDL_ReleaseGPUTexture(device_, tiny.picture.colour);
     SDL_ReleaseGPUTexture(device_, tiny.picture.depth);
@@ -326,10 +349,14 @@ void GxEffects::forget(SDL_GPUCommandBuffer* commands) {
 }
 
 void GxEffects::shade(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat,
-                      const About& about) {
+                      const About& about, bool deep) {
     measure(commands, canvas, about);
-    draw_to(commands, rough_, shadow_, {distances_}, about);
-    draw_to(commands, shadows_, smooth_, {distances_, rough_, flat}, about);
+    if (deep) {
+        draw_to(commands, lights_, facing_, {distances_}, about);
+        draw_to(commands, facings_, round_facing_, {distances_, lights_}, about);
+    }
+    draw_to(commands, rough_, deep ? deep_shadow_ : shadow_, {distances_, facings_}, about);
+    draw_to(commands, shadows_, deep ? deep_smooth_ : smooth_, {distances_, rough_, flat}, about);
     multiply(commands, canvas, about);
 }
 
@@ -540,12 +567,25 @@ void GxEffects::colour(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL
 }
 
 void GxEffects::bounce(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat,
-                       const About& about) {
+                       const About& about, bool deep) {
     measure(commands, canvas, about);
     draw_to(commands, lights_, lit_, {distances_, nothing_, flat}, about);
     draw_to(commands, far_lights_, shrink_, {nothing_, nothing_, nothing_, lights_}, about);
     draw_to(commands, rough_light_, gather_, {distances_, nothing_, far_lights_, lights_}, about);
-    draw_to(commands, smooth_light_, spread_, {distances_, nothing_, nothing_, rough_light_}, about);
+    draw_to(commands, deep ? shine_light_ : smooth_light_, spread_, {distances_, nothing_, nothing_, rough_light_},
+            about);
+    if (deep) {  // shade() has left where the surfaces look
+        draw_to(commands, lights_, deep_lit_, {distances_, nothing_, flat}, about);
+        draw_to(commands, far_lights_, shrink_, {nothing_, nothing_, nothing_, lights_}, about);
+        draw_to(commands, rough_light_, deep_gather_, {distances_, facings_, far_lights_, lights_}, about);
+        draw_to(commands, smooth_light_, spread_, {distances_, nothing_, nothing_, rough_light_}, about);
+        draw_to(commands, rough_light_, deep_spread_, {distances_, facings_, nothing_, smooth_light_}, about);
+        SDL_GPUTexture* const seen = still(commands, canvas, flat);
+        draw_to(commands, canvas.picture.colour, on_picture(deep_bounces_, deep_bounce_, canvas.samples, Mix::Lighten),
+                {distances_, shadows_, seen, rough_light_, nothing_, nothing_, shine_light_}, about,
+                SDL_GPU_LOADOP_LOAD);
+        return;
+    }
     SDL_GPUGraphicsPipeline*& pipeline = bounces_[canvas.samples];
     if (!pipeline) {
         pipeline = create_simple_pipeline(device_, vertex_, bounce_, kColourFormat, kColours, false, false,

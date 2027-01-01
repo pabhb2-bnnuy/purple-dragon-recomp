@@ -41,7 +41,8 @@ public:
     void forget(SDL_GPUCommandBuffer* commands);
     [[nodiscard]] SDL_GPUTextureSamplerBinding distances() const { return {distances_, sampler_}; }
     // Draws the contact shadows over the picture. `flat` is the same one, with a single colour for each pixel.
-    void shade(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
+    void shade(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about,
+               bool deep = false);
     // The alpha of the picture says how much darker the shadow of something makes each pixel. Darkens them,
     // with soft edges.
     void soften(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
@@ -65,8 +66,9 @@ public:
     void warm(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
     // Gives contrast and more vivid colours to all of the picture.
     void colour(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
-    // Lights up what is near something that shines.
-    void bounce(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
+    // Lights up what is near something that shines. If it is `deep`, near anything: see effects.hlsl.
+    void bounce(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about,
+                bool deep = false);
     // Adds the rays of the sun, where the sky is seen between things.
     void shine(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
     // Adds the game's glow to the picture, smoother.
@@ -99,11 +101,14 @@ private:
     SDL_GPUGraphicsPipeline *glow_across_ = nullptr, *glow_down_ = nullptr;
     SDL_GPUGraphicsPipeline *sky_ = nullptr, *far_rays_ = nullptr, *near_rays_ = nullptr;
     SDL_GPUGraphicsPipeline *lit_ = nullptr, *shrink_ = nullptr, *gather_ = nullptr, *spread_ = nullptr;
+    SDL_GPUGraphicsPipeline *deep_shadow_ = nullptr, *deep_smooth_ = nullptr, *deep_lit_ = nullptr, *deep_gather_ = nullptr;
+    SDL_GPUGraphicsPipeline *facing_ = nullptr, *round_facing_ = nullptr, *deep_spread_ = nullptr;
+    SDL_GPUShader* deep_bounce_ = nullptr;
     SDL_GPUGraphicsPipeline *mirror_ = nullptr, *reflect_ = nullptr, *blend_ = nullptr;
     SDL_GPUGraphicsPipeline *lens_ = nullptr, *blur_ = nullptr, *heat_ = nullptr, *smooth_heat_ = nullptr;
     // By samples of the picture.
     std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> shades_, glows_, rays_, bounces_, reflections_, focuses_, trembles_, colours_;
-    std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> tints_, airs_, all_tracks_, all_waves_;
+    std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> tints_, airs_, all_tracks_, all_waves_, deep_bounces_;
     SDL_GPUSampler* sampler_ = nullptr;
     SDL_GPUTexture* nothing_ = nullptr;  // for the places that a shader does not use
     Uint32 width_ = 0, height_ = 0;  // of the next ones
@@ -118,6 +123,7 @@ private:
     SDL_GPUTexture *half_glow_ = nullptr, *smooth_glow_ = nullptr;  // only across, and whole
     SDL_GPUTexture *bright_ = nullptr, *half_rays_ = nullptr;  // half as wide and tall as the distances
     SDL_GPUTexture *lights_ = nullptr, *rough_light_ = nullptr, *smooth_light_ = nullptr;  // these too
+    SDL_GPUTexture *facings_ = nullptr, *shine_light_ = nullptr;  // and these, the first with where surfaces look
     SDL_GPUTexture* far_lights_ = nullptr;  // eight times smaller than those
     Uint32 still_width_ = 0, still_height_ = 0;
     SDL_GPUTexture* still_ = nullptr;  // a copy of the picture

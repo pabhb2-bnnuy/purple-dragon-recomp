@@ -107,9 +107,8 @@ float shadow_main(PixelInput input) : SV_Target0 {
     return lerp(light, 1, fogginess(here.z));
 }
 
-// Joins what the pixels around have found, if they are on the same surface. What shines has no shadow.
-float smooth_main(PixelInput input) : SV_Target0 {
-    int2 pixel = int2(input.position.xy);
+// Joins what the pixels around have found, if they are on the same surface.
+float smooth_shadow(int2 pixel) {
     float here = distances.Load(int3(pixel, 0)), sum = 0, all = 0;
     for (int y = -2; y < 2; ++y) {
         for (int x = -2; x < 2; ++x) {
@@ -119,8 +118,14 @@ float smooth_main(PixelInput input) : SV_Target0 {
             all += weight;
         }
     }
+    return sum / all;
+}
+
+// What shines has no shadow.
+float smooth_main(PixelInput input) : SV_Target0 {
     float3 colour = picture.SampleLevel(smooth_sampler, input.uv, 0).rgb;
-    return lerp(sum / all, 1, smoothstep(0.7, 0.95, max(colour.r, max(colour.g, colour.b))));
+    float most = max(colour.r, max(colour.g, colour.b));
+    return lerp(smooth_shadow(int2(input.position.xy)), 1, smoothstep(0.7, 0.95, most));
 }
 
 // What is there is multiplied by this. The picture may have more pixels than the shadows, and with the
@@ -774,6 +779,218 @@ float4 bounce_main(PixelInput input) : SV_Target0 {
     if (max(light.r, max(light.g, light.b)) < 0.002) discard;
     float noise = frac(52.9829189 * frac(dot(input.position.xy, float2(0.06711056, 0.00583715)))) - 0.5;
     return float4(saturate(kMostBounce * (1 - exp(-light / kMostBounce)) + noise / 255), 1);
+}
+
+// ---- Light that goes everywhere ----
+// Better contact shadows and bounced light, which know how much of what is around covers each place. It looks along
+// some lines on the picture, and divides the half circle over the surface into 32 parts. Each thing that it finds
+// covers some, from its front to its back: it is not taken for a wall without end. What is covered gets no light from
+// the sky, and takes the one of what covers it. It is "Screen Space Indirect Lighting with Visibility Bitmask", by
+// Therrien, Levesque and Gilet (2023).
+
+static const float kDeepRadius = 230;       // in the game's units, for the shadows
+static const float kDeepBounceRadius = 1100;  // and for the light
+static const int kSlices = 2;
+static const float kHalfTurn = 3.14159265;
+
+Texture2D facings : register(t1, space2);  // where the surfaces look, for each 2x2 pixels
+
+float turn_of(int2 pixel) {
+    static const float kTurns[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+    return (kTurns[(pixel.x & 3) + (pixel.y & 3) * 4] + 0.5) / 16;
+}
+
+// A line on the picture, and the half circle over the surface that is there.
+struct Slice {
+    float2 way;  // of the line, in pixels
+    float3 eye;  // towards the camera
+    float tilt;  // from the eye to where the surface looks
+    float weight;
+};
+
+Slice make_slice(float angle, float3 here, float3 normal) {
+    Slice slice;
+    slice.way = float2(cos(angle), sin(angle));
+    slice.eye = -normalize(here);
+    float3 along = float3(slice.way.x, -slice.way.y, 0), axis = normalize(cross(along, slice.eye));
+    float3 flat = normal - axis * dot(normal, axis);
+    slice.weight = length(flat);
+    float3 beside = along - slice.eye * dot(along, slice.eye);
+    slice.tilt = (dot(beside, flat) < 0 ? -1 : 1) * acos(clamp(dot(flat, slice.eye) / max(slice.weight, 0.001), -1, 1));
+    return slice;
+}
+
+// Which parts something covers. Those near the surface are wider, because light from there counts less.
+uint covered(Slice slice, float side, float3 to, float thick) {
+    float front = acos(clamp(dot(normalize(to), slice.eye), -1, 1));
+    float back = acos(clamp(dot(normalize(to - slice.eye * thick), slice.eye), -1, 1));
+    float2 ends = clamp(side * float2(front, back) - slice.tilt, -kHalfTurn / 2, kHalfTurn / 2);
+    ends = sin(ends) * 0.5 + 0.5;
+    int first = int(min(ends.x, ends.y) * 32 + 0.5), count = int(max(ends.x, ends.y) * 32 + 0.5) - first;
+    if (count <= 0) return 0;
+    return (count >= 32 ? 0xFFFFFFFF : (1u << count) - 1) << first;
+}
+
+float deep_shadow_main(PixelInput input) : SV_Target0 {
+    static const int kSteps = 6;
+    int2 pixel = int2(input.position.xy);
+    float3 here = place(pixel);
+    float2 whole;
+    distances.GetDimensions(whole.x, whole.y);
+    float size = min(kDeepRadius * reach / here.z, 0.25 * whole.y);
+    if (size < 2 || here.z > offset / (1 + slope) * 0.5) return 1;
+    float3 normal = normalize(facings.SampleLevel(shadow_sampler, input.uv, 0).xyz);
+    float turn = turn_of(pixel), open = 0, all = 0;
+    for (int i = 0; i < kSlices; ++i) {
+        Slice slice = make_slice((i + turn) * kHalfTurn / kSlices, here, normal);
+        uint parts = 0;
+        for (int n = 0; n < kSteps * 2; ++n) {
+            float side = n & 1 ? -1 : 1, part = (n / 2 + frac(turn * 7 + i * 0.5)) / kSteps;
+            float2 other = pixel + 0.5 + slice.way * side * max(part * part * size, 1.5);
+            if (any(other < 0) || any(other >= whole)) continue;
+            float3 to = place(int2(other)) - here;
+            float away = length(to);
+            if (away > kDeepRadius * 1.5) continue;
+            // The ground has small steps and corners between its triangles.
+            to -= normal * (1.5 + away * 0.12);
+            parts |= covered(slice, side, to, 25 + away * 0.3);
+        }
+        open += (1 - countbits(parts) / 32.0) * slice.weight;
+        all += slice.weight;
+    }
+    float light = open / max(all, 0.001);
+    light = saturate(light * 1.08);
+    return lerp(lerp(light, light * light, 0.5), 1, fogginess(here.z));
+}
+
+// The orange rocks of the volcano do not shine, although they have a lot of red. But light goes many times from one
+// side to the other of a hole that is bright, so it is less dark. The numbers are from "Practical Realtime Strategies
+// for Accurate Indirect Occlusion", by Jimenez, Wu, Pesce and Jarabo (2016).
+float deep_smooth_main(PixelInput input) : SV_Target0 {
+    float3 colour = picture.SampleLevel(smooth_sampler, input.uv, 0).rgb;
+    float grey = dot(colour, float3(0.3, 0.59, 0.11)), bright = max(grey, max(colour.r, max(colour.g, colour.b)) * 0.8);
+    float open = smooth_shadow(int2(input.position.xy));
+    float a = 2.0404 * bright - 0.3324, b = -4.7951 * bright + 0.6417, c = 2.7552 * bright + 0.6903;
+    return lerp(max(open, ((open * a + b) * open + c) * open), 1, smoothstep(0.7, 0.95, grey));
+}
+
+// The light of each thing, added as light is, and not as screens show it. What shines has its own way, above.
+float4 deep_lit_main(PixelInput input) : SV_Target0 {
+    float3 colour = picture.SampleLevel(smooth_sampler, input.uv, 0).rgb;
+    float away = distances.Load(int3(int2(input.position.xy) * 2, 0));
+    float3 light = colour * colour;
+    return float4(away > offset / (1 + slope) * 0.5 ? 0 : light, 1);
+}
+
+float4 facing_main(PixelInput input) : SV_Target0 {
+    int2 pixel = int2(input.position.xy) * 2;
+    float3 across, down;
+    return float4(surface(pixel, place(pixel), across, down), 1);
+}
+
+// The game's rocks have few and large triangles. If each had its own shadow they would be seen, so this gives a place
+// the direction of all that is around it, as if it was round. What makes a real corner stays apart.
+float4 round_facing_main(PixelInput input) : SV_Target0 {
+    static const int kAround = 16;
+    int2 small = int2(input.position.xy);
+    float here = distances.Load(int3(small * 2, 0));
+    float3 normal = facings.Load(int3(small, 0)).xyz, sum = normal;
+    float size = clamp(70 * reach / here / 2, 2, 60), turn = turn_of(small);
+    for (int i = 0; i < kAround; ++i) {
+        int2 other = small + int2(round(in_circle(i, kAround, turn) * size));
+        float3 found = facings.Load(int3(other, 0)).xyz;
+        float away = abs(distances.Load(int3(other * 2, 0)) - here);
+        sum += found * saturate(1 - away / 140) * smoothstep(0.3, 0.8, dot(found, normal));
+    }
+    return float4(normalize(sum), 1);
+}
+
+Texture2D shine_lights : register(t6, space2);  // what spread_main found
+
+float4 deep_gather_main(PixelInput input) : SV_Target0 {
+    static const int kSteps = 8;
+    int2 small = int2(input.position.xy), pixel = small * 2;
+    float3 here = place(pixel);
+    if (here.z > offset / (1 + slope) * 0.5) return 0;
+    float2 whole;
+    distances.GetDimensions(whole.x, whole.y);
+    float size = min(kDeepBounceRadius * reach / here.z, 0.5 * whole.y);
+    float3 normal = facings.Load(int3(small, 0)).xyz, sum = 0;
+    float turn = turn_of(small), all = 0;
+    for (int i = 0; i < kSlices; ++i) {
+        Slice slice = make_slice((i + turn) * kHalfTurn / kSlices, here, normal);
+        uint parts = 0;
+        for (int n = 0; n < kSteps * 2; ++n) {
+            float side = n & 1 ? -1 : 1, part = (n / 2 + frac(turn * 7 + i * 0.5)) / kSteps;
+            part = max(part * part, 3 / size);
+            float2 uv = (pixel + 0.5 + slice.way * side * part * size) / whole;
+            if (any(uv != saturate(uv))) break;
+            int2 other = int2(uv * whole);
+            float3 to = place(other) - here;
+            float away = length(to);
+            uint mine = covered(slice, side, to - normal * (1.5 + away * 0.04), 40 + away * 0.3) & ~parts;
+            parts |= mine;
+            if (mine == 0) continue;
+            float faces = saturate(dot(facings.Load(int3(other / 2, 0)).xyz, -to / away) * 0.8 + 0.2);
+            float3 light = lerp(rays_so_far.SampleLevel(rays_sampler, uv, 0).rgb,
+                                picture.SampleLevel(smooth_sampler, uv, 0).rgb, saturate(part * size / 80));
+            sum += light * faces * countbits(mine) / 32.0 * slice.weight;
+        }
+        all += slice.weight;
+    }
+    return float4(sum / max(all, 0.001) * (1 - fogginess(here.z)), 1);
+}
+
+// Joins more pixels than spread_main, after it, if they are on surfaces that look the same way.
+float4 deep_spread_main(PixelInput input) : SV_Target0 {
+    int2 pixel = int2(input.position.xy);
+    float here = distances.Load(int3(pixel * 2, 0)), all = 0;
+    float3 normal = facings.Load(int3(pixel, 0)).xyz, sum = 0;
+    for (int y = -2; y <= 2; ++y) {
+        for (int x = -2; x <= 2; ++x) {
+            int2 other = pixel + int2(x, y) * 4;
+            float weight = saturate(1 - abs(distances.Load(int3(other * 2, 0)) - here) * 8 / here) *
+                           pow(saturate(dot(facings.Load(int3(other, 0)).xyz, normal)), 4) *
+                           exp(-(x * x + y * y) * 0.25) + 0.00001;
+            sum += rays_so_far.Load(int3(other, 0)).rgb * weight;
+            all += weight;
+        }
+    }
+    return float4(sum / all, 1);
+}
+
+float4 deep_bounce_main(PixelInput input) : SV_Target0 {
+    float2 whole, half_whole;
+    distances.GetDimensions(whole.x, whole.y);
+    rays_so_far.GetDimensions(half_whole.x, half_whole.y);
+    float here = distances.Load(int3(input.uv * whole, 0)), all = 0;
+    float2 at = input.uv * half_whole - 0.5, part = frac(at);
+    float3 light = 0, glow = 0;
+    for (int y = 0; y < 2; ++y) {
+        for (int x = 0; x < 2; ++x) {
+            int2 other = int2(floor(at)) + int2(x, y);
+            float weight = (x ? part.x : 1 - part.x) * (y ? part.y : 1 - part.y) *
+                           saturate(1 - abs(distances.Load(int3(other * 2, 0)) - here) * 20 / here) + 0.0001;
+            light += rays_so_far.Load(int3(other, 0)).rgb * weight;
+            glow += shine_lights.Load(int3(other, 0)).rgb * weight;
+            all += weight;
+        }
+    }
+    light /= all;
+    glow /= all;
+    // The game's own light already has the part that is the same for all colours, so that one counts less.
+    light -= min(light.r, min(light.g, light.b)) * 0.55;
+    float3 colour = picture.SampleLevel(smooth_sampler, input.uv, 0).rgb;
+    float most = max(colour.r, max(colour.g, colour.b));
+    float3 skin = lerp(0.45, colour / (most + 0.2), 0.65);  // what colour it would be in white light
+    float3 added = sqrt(colour * colour + light * skin * 2.2) - colour;
+    added = added / (1 + added * 2.5) * (1 - shining(colour));
+    // And the glow around what shines, which is not a thing that is there. It does not get where nothing else does.
+    float grey = dot(colour, float3(0.3, 0.59, 0.11)), open = shadows.SampleLevel(shadow_sampler, input.uv, 0);
+    glow *= kBounce * lerp(0.3, colour / (grey + 0.25), 0.6) * (1 - shining(colour)) * (1 - grey) * pow(open, 3);
+    added += kMostBounce * (1 - exp(-glow * 0.6 / kMostBounce));
+    float noise = frac(52.9829189 * frac(dot(input.position.xy, float2(0.06711056, 0.00583715)))) - 0.5;
+    return float4(saturate(added + noise / 255), 1);
 }
 
 // ---- Reflections ----

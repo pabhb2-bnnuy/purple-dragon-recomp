@@ -45,10 +45,11 @@ struct Enhancements {
     bool live_air = false;         // mist that takes the light of the sun, fire and crystals
     bool living_ground = false;    // grass, snow and water that notice who walks on them
     bool round_models = false;     // characters with curves instead of corners
+    bool deep_light = false;       // the light goes from some things to others, and is missing where it does not fit
 
     bool operator==(const Enhancements&) const = default;
 };
-constexpr Enhancements kAllEnhancements{true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true};
+constexpr Enhancements kAllEnhancements{true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true};
 
 enum class Graphics {
     Original,

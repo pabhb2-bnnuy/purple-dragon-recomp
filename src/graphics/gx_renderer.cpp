@@ -247,12 +247,16 @@ struct GxRenderer::Impl {
     [[nodiscard]] bool has_soft_particles() const {
         return frame.canvas.reads_depth && sender->view().soft_particles;
     }
-    [[nodiscard]] bool has_shadows() const { return frame.canvas.reads_depth && sender->view().contact_shadows; }
+    [[nodiscard]] bool has_shadows() const {
+        return frame.canvas.reads_depth && (sender->view().contact_shadows || sender->view().deep_light);
+    }
     [[nodiscard]] bool has_soft_shadows() const { return frame.canvas.reads_depth && sender->view().soft_shadows; }
 
     [[nodiscard]] bool has_reflections() const { return frame.canvas.reads_depth && sender->view().reflections; }
     [[nodiscard]] bool has_hot_air() const { return frame.canvas.reads_depth && sender->view().hot_air; }
-    [[nodiscard]] bool has_bounced_light() const { return frame.canvas.reads_depth && sender->view().bounced_light; }
+    [[nodiscard]] bool has_bounced_light() const {
+        return frame.canvas.reads_depth && (sender->view().bounced_light || sender->view().deep_light);
+    }
     [[nodiscard]] bool has_sun_shadows() const { return frame.canvas.reads_depth && sender->view().sun_shadows; }
     [[nodiscard]] bool has_living_ground() const { return frame.canvas.reads_depth && sender->view().living_ground; }
     [[nodiscard]] bool has_live_air() const { return frame.canvas.reads_depth && sender->view().live_air; }
@@ -271,7 +275,8 @@ struct GxRenderer::Impl {
         const GxView& view = sender->view();
         canvas.reads_depth = finished_scale || view.soft_particles || view.contact_shadows || view.soft_shadows ||
                              view.sun_rays || view.bounced_light || view.reflections || view.film_focus ||
-                             view.hot_air || view.sun_shadows || view.live_air || view.living_ground;
+                             view.hot_air || view.sun_shadows || view.live_air || view.living_ground ||
+                             view.deep_light;
         canvas.enlarged = finished_scale ? 1 : sender->view().enlarged;
         const auto sized = [](Scale size, float all_rows) {
             return Surface{nullptr, nullptr, size, static_cast<Uint32>(std::lround(kCanvasWidth * size.x)),

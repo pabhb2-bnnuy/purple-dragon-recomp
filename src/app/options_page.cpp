@@ -56,6 +56,7 @@ constexpr Text kSunShadows{"Sun Shadows", "Sombras del sol", "Ombres du soleil",
 constexpr Text kLiveAir{"Glowing Mist", "Bruma con luz", "Brume lumineuse", "Leuchtender Nebel", "Nebbia luminosa", "Lichtende nevel"};
 constexpr Text kLivingGround{"Living Ground", "Suelo vivo", "Sol vivant", "Lebendiger Boden", "Terreno vivo", "Levende grond"};
 constexpr Text kRoundModels{"Rounder Models", "Modelos redondos", "Modèles arrondis", "Rundere Figuren", "Modelli più tondi", "Rondere modellen"};
+constexpr Text kDeepLight{"Global Light", "Luz global", "Lumière globale", "Globales Licht", "Luce globale", "Globaal licht"};
 constexpr Text kCustom{"Custom", "Personalizado", "Personnalisé", "Eigene", "Personalizzata", "Aangepast"};
 constexpr Text kSoftParticles{"Soft Particles", "Partículas suaves", "Particules douces", "Weiche Partikel",
                               "Particelle morbide", "Zachte deeltjes"};
@@ -288,6 +289,7 @@ std::vector<MenuPage> make_options_pages(const OptionsPage& page, std::string_vi
     looks.options.push_back(enhancement(kLiveAir, &Enhancements::live_air));
     looks.options.push_back(enhancement(kLivingGround, &Enhancements::living_ground));
     looks.options.push_back(enhancement(kRoundModels, &Enhancements::round_models));
+    looks.options.push_back(enhancement(kDeepLight, &Enhancements::deep_light));
     return {std::move(out), std::move(looks)};
 }
 

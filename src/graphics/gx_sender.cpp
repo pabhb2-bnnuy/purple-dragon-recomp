@@ -505,7 +505,7 @@ void GxSender::add_effect(SDL_GPUCommandBuffer* commands, const Item& item) {
         effects_.reflect(commands, frame_.canvas, flat, about);
         flat_ = nullptr;
     } else if (item.kind == Item::Bounce) {
-        effects_.bounce(commands, frame_.canvas, make_flat(commands, nullptr), about);
+        effects_.bounce(commands, frame_.canvas, make_flat(commands, nullptr), about, view_.deep_light);
         flat_ = nullptr;
     } else if (item.kind == Item::Warm) {
         SDL_GPUTexture* const flat = make_flat(commands, nullptr);
@@ -522,7 +522,7 @@ void GxSender::add_effect(SDL_GPUCommandBuffer* commands, const Item& item) {
         effects_.soften(commands, frame_.canvas, make_flat(commands, nullptr), about);
         flat_ = nullptr;
     } else {
-        effects_.shade(commands, frame_.canvas, make_flat(commands, nullptr), about);
+        effects_.shade(commands, frame_.canvas, make_flat(commands, nullptr), about, view_.deep_light);
         flat_ = nullptr;
     }
     given_[0] = given_pixels_ = {};
