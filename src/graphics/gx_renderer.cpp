@@ -19,6 +19,7 @@
 #include "graphics/gx_frame.h"
 #include "graphics/gx_pipelines.h"
 #include "graphics/gx_sender.h"
+#include "graphics/texture_stock.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -113,9 +114,11 @@ struct GxRenderer::Impl {
         std::uint64_t hash = 0;
         std::uint64_t checked = 0;  // when we last looked whether the memory changed
         std::uint64_t used = 0;
+        TextureStock::Size size{};
         bool opaque = false;
     };
     std::map<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>, CachedTexture> textures;
+    std::unique_ptr<TextureStock> stock;
     struct CopiedTexture {
         SDL_GPUTexture* texture = nullptr;
         Uint32 width = 0, height = 0;
@@ -142,9 +145,6 @@ struct GxRenderer::Impl {
         std::uint64_t used;
     };
     std::multimap<std::pair<Uint32, Uint32>, Target> spare_targets, used_targets;
-    // The same for textures whose contents changed, as happens in every picture of a video. By
-    // size and how many smaller copies they have.
-    std::multimap<std::array<Uint32, 3>, Target> old_textures;
     // What the last shape needed, to use it again while the game changes nothing.
     struct Given {
         std::uint32_t version = 0;
@@ -181,6 +181,7 @@ struct GxRenderer::Impl {
         if (!device) return;
         sender.reset();
         pipelines.reset();
+        stock.reset();
         SDL_WaitForGPUIdle(device);
         for (auto& [key, cached] : textures) SDL_ReleaseGPUTexture(device, cached.texture);
         for (auto& [address, copied] : copies) {
@@ -188,7 +189,6 @@ struct GxRenderer::Impl {
             SDL_ReleaseGPUTexture(device, copied.whole);
         }
         for (SDL_GPUTexture* t : frame.discarded) SDL_ReleaseGPUTexture(device, t);
-        for (auto& [size, old] : old_textures) SDL_ReleaseGPUTexture(device, old.texture);
         for (auto* targets : {&spare_targets, &used_targets}) {
             for (auto& [size, target] : *targets) SDL_ReleaseGPUTexture(device, target.texture);
         }
@@ -332,20 +332,6 @@ struct GxRenderer::Impl {
         return first.whole;
     }
 
-    SDL_GPUTexture* take_texture(const std::array<Uint32, 3>& size) {
-        const auto [first, last_one] = old_textures.equal_range(size);
-        for (auto it = first; it != last_one; ++it) {
-            // The frame before may be on its way to the graphics card.
-            if (it->second.used + 2 > frames) continue;
-            SDL_GPUTexture* texture = it->second.texture;
-            old_textures.erase(it);
-            return texture;
-        }
-        return create_texture(device, kColourFormat,
-                              SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, size[0], size[1],
-                              size[2]);
-    }
-
     Bound texture_for(const GxState& state, std::uint32_t map) {
         const std::uint32_t reg = map < 4 ? map : 0x20 + map - 4;
         const std::uint32_t size = state.bp[0x88 + reg], mode = state.bp[0x80 + reg];
@@ -390,8 +376,9 @@ struct GxRenderer::Impl {
         cached.hash = hash;
         Uint32 levels = 1;
         while (mipmaps && std::max(w, h) >> levels) ++levels;
-        if (cached.texture) old_textures.insert({{w, h, levels}, {cached.texture, frames}});
-        cached.texture = take_texture({w, h, levels});
+        if (cached.texture) stock->give_back(cached.size, cached.texture);
+        cached.size = {w, h, levels};
+        cached.texture = stock->take(cached.size);
         Image image = decode_pixels(format, w, h, from);
         std::uint8_t alphas = 255;
         for (std::size_t i = 3; i < image.rgba.size(); i += 4) alphas &= image.rgba[i];
@@ -978,16 +965,12 @@ struct GxRenderer::Impl {
             return true;
         });
         spare_targets.merge(used_targets);
-        std::erase_if(old_textures, [this](auto& entry) {
-            if (entry.second.used + 120 > frames) return false;
-            SDL_ReleaseGPUTexture(device, entry.second.texture);
-            return true;
-        });
         std::erase_if(textures, [this](auto& entry) {
             if (entry.second.used + 600 > frames) return false;
-            SDL_ReleaseGPUTexture(device, entry.second.texture);
+            stock->give_back(entry.second.size, entry.second.texture);
             return true;
         });
+        stock->tidy();
     }
 };
 
@@ -1001,6 +984,7 @@ GxRenderer::GxRenderer(SDL_Window* window, GxCommands::Memory memory)
     r.window_claimed = true;
     r.sender = std::make_unique<GxSender>(r.device, window);
     r.pipelines = std::make_unique<GxPipelines>(r.device);
+    r.stock = std::make_unique<TextureStock>(r.device);
     r.copy_vertex = load_shader(r.device, k_copy_vertex_main, "vertex_main", false, 0, 1);
     r.copy_fill = load_shader(r.device, k_copy_fill_main, "fill_main", true, 0, 1);
     SDL_GPUSamplerCreateInfo plain{};

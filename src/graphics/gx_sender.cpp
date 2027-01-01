@@ -70,7 +70,9 @@ GxSender::~GxSender() {
     SDL_ReleaseGPUSampler(device_, sampler_);
     SDL_ReleaseGPUGraphicsPipeline(device_, copy_pipeline_);
     SDL_ReleaseGPUGraphicsPipeline(device_, show_pipeline_);
-    for (const Buffer& used : {vertices_, indices_, kept_vertices_, kept_indices_}) SDL_ReleaseGPUBuffer(device_, used.buffer);
+    for (const Buffer& used : {vertices_, indices_, kept_vertices_, kept_indices_}) {
+        SDL_ReleaseGPUBuffer(device_, used.buffer);
+    }
     SDL_ReleaseGPUTransferBuffer(device_, shape_staging_.buffer);
     SDL_ReleaseGPUTransferBuffer(device_, texture_staging_.buffer);
 }
@@ -122,6 +124,29 @@ void GxSender::get_ready() {
         SDL_EndGPUCopyPass(pass);
     }
     check(SDL_SubmitGPUCommandBuffer(commands), "The graphics card is not responding");
+
+    // And as many tables of textures, each with room for changing them so many times. This draws
+    // enough to fill them, and then does not send it.
+    constexpr int kTables = kPictures * 10, kChanges = 2048 / kTextureCount;
+    SDL_GPUTexture* const place =
+        create_texture(device_, kColourFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, 1, 1);
+    SDL_GPUCommandBuffer* const unsent =
+        check(SDL_AcquireGPUCommandBuffer(device_), "The graphics card is not responding");
+    SDL_GPUColorTargetInfo target{};
+    target.texture = place;
+    SDL_GPURenderPass* const pass = SDL_BeginGPURenderPass(unsent, &target, 1, nullptr);
+    std::array<SDL_GPUTextureSamplerBinding, kTextureCount> bindings;
+    bindings.fill({white_, sampler_});
+    SDL_PushGPUVertexUniformData(unsent, 0, kNothing.data(), 256);
+    SDL_PushGPUFragmentUniformData(unsent, 0, kNothing.data(), 256);
+    for (int i = 0; i < kTables * kChanges; ++i) {
+        SDL_BindGPUGraphicsPipeline(pass, copy_pipeline_);  // after this, SDL writes the textures again
+        if (i == 0) SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), kTextureCount);
+        SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    }
+    SDL_EndGPURenderPass(pass);
+    SDL_CancelGPUCommandBuffer(unsent);
+    SDL_ReleaseGPUTexture(device_, place);
 }
 
 void GxSender::draw_and_show() {

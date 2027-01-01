@@ -36,7 +36,8 @@ struct PipelineKey {
 // Finds what to draw with. There is a pair of shaders that can do everything the console's chip
 // could, but slowly. When a combination of settings is used for the first time, a pair just for
 // it is compiled in another thread, and replaces the general one when it is ready. All of them are
-// kept in a file, and the next time they are ready before the game needs them.
+// kept in a file, and the next time they are ready before the game needs them. The general ones that
+// the game uses are made at the start, because the first picture with one of them has to wait for it.
 class GxPipelines {
 public:
     explicit GxPipelines(SDL_GPUDevice* device);
@@ -77,18 +78,26 @@ private:
         std::atomic<SDL_GPUGraphicsPipeline*> pipeline = nullptr;  // null until it is ready
     };
 
+    struct General {
+        std::once_flag once;
+        SDL_GPUGraphicsPipeline* pipeline = nullptr;
+    };
+
     static Combination combine(const PipelineKey& key, const Transform& transform, const Pixels& pixels);
     static std::string describe(const Combination& combination);
     void ask(const Combination& combination, Special& special);
+    void ask_for_usual(std::uint32_t samples);
+    SDL_GPUGraphicsPipeline* make_general(const PipelineKey& key, General& general);
     // In the other threads.
     void make_special(const Combination& combination, Special& special);
     SDL_GPUShader* special_shader(const std::string& settings, const char* entry, bool pixel);
     void remember(const Combination& combination);
     SDL_GPUGraphicsPipeline* make(const PipelineKey& key, SDL_GPUShader* vertex, SDL_GPUShader* pixel);
+    void rehearse(SDL_GPUGraphicsPipeline* pipeline, std::uint32_t samples);
 
     SDL_GPUDevice* device_;
     SDL_GPUShader *vertex_ = nullptr, *pixel_ = nullptr, *logic_ = nullptr;  // the general ones
-    std::map<PipelineKey, SDL_GPUGraphicsPipeline*> general_;
+    std::map<PipelineKey, General> general_;
     std::unordered_map<Combination, Special, Hash> special_;
     struct SpecialShader {
         std::once_flag once;
@@ -100,6 +109,15 @@ private:
     std::unordered_set<Combination, Hash> remembered_;  // those in the file
     enum Kind : std::uint32_t { kCombination, kCode };
     std::unique_ptr<RecordFile> file_;
+    // What to rehearse with.
+    struct Targets {
+        SDL_GPUTexture *colour = nullptr, *depth = nullptr;
+    };
+    std::mutex targets_mutex_;
+    std::map<std::uint32_t, Targets> targets_;  // by how many samples they have
+    SDL_GPUBuffer* buffer_ = nullptr;  // vertices and indices
+    SDL_GPUTexture* texture_ = nullptr;
+    SDL_GPUSampler* sampler_ = nullptr;
     std::size_t next_worker_ = 0;
     std::array<Worker, 4> workers_;  // the last ones, so that they end before the rest goes away
 };

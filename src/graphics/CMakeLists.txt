@@ -5,7 +5,7 @@ target_link_libraries(purple_gx PRIVATE purple_core purple_warnings)
 if(PURPLE_BUILD_APP)
   include(${PROJECT_SOURCE_DIR}/cmake/Shaders.cmake)
   add_library(purple_graphics STATIC
-    gpu_tools.cpp gx_pipelines.cpp gx_renderer.cpp gx_sender.cpp shader_compiler.cpp)
+    gpu_tools.cpp gx_pipelines.cpp gx_renderer.cpp gx_sender.cpp shader_compiler.cpp texture_stock.cpp)
   purple_add_shader_source(purple_graphics shaders/gx.hlsl)
   purple_add_shader(purple_graphics shaders/gx.hlsl vertex_main vertex)
   purple_add_shader(purple_graphics shaders/gx.hlsl pixel_main pixel)

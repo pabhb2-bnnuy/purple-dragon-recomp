@@ -43,14 +43,26 @@ GxPipelines::GxPipelines(SDL_GPUDevice* device) : device_(device) {
     vertex_ = load_shader(device, k_gx_vertex_main, "vertex_main", false, 0, kVertexBlocks);
     pixel_ = load_shader(device, k_gx_pixel_main, "pixel_main", true, kTextureCount, 1);
     logic_ = load_shader(device, k_gx_logic_main, "logic_main", true, kTextureCount, 1);
+    const SDL_GPUBufferCreateInfo buffer{SDL_GPU_BUFFERUSAGE_VERTEX | SDL_GPU_BUFFERUSAGE_INDEX, 1024, 0};
+    buffer_ = check(SDL_CreateGPUBuffer(device, &buffer), "Out of graphics memory");
+    texture_ = create_texture(device, kColourFormat, SDL_GPU_TEXTUREUSAGE_SAMPLER, 4, 4);
+    const SDL_GPUSamplerCreateInfo sampler{};
+    sampler_ = check(SDL_CreateGPUSampler(device, &sampler), "Could not set up textures");
 }
 
 GxPipelines::~GxPipelines() {
     for (Worker& worker : workers_) worker.stop();
-    for (auto& [key, pipeline] : general_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
+    for (auto& [key, general] : general_) SDL_ReleaseGPUGraphicsPipeline(device_, general.pipeline);
     for (auto& [combination, special] : special_) SDL_ReleaseGPUGraphicsPipeline(device_, special.pipeline);
     for (auto& [settings, special] : special_shaders_) SDL_ReleaseGPUShader(device_, special.shader);
     for (SDL_GPUShader* shader : {vertex_, pixel_, logic_}) SDL_ReleaseGPUShader(device_, shader);
+    for (auto& [samples, targets] : targets_) {
+        SDL_ReleaseGPUTexture(device_, targets.colour);
+        SDL_ReleaseGPUTexture(device_, targets.depth);
+    }
+    SDL_ReleaseGPUBuffer(device_, buffer_);
+    SDL_ReleaseGPUTexture(device_, texture_);
+    SDL_ReleaseGPUSampler(device_, sampler_);
 }
 
 GxPipelines::Found GxPipelines::find(const PipelineKey& key, const Transform& transform, const Pixels& pixels) {
@@ -62,12 +74,49 @@ GxPipelines::Found GxPipelines::find(const PipelineKey& key, const Transform& tr
     }
     PipelineKey general = key;
     general.each_sample = false;
-    SDL_GPUGraphicsPipeline*& pipeline = general_[general];
-    if (!pipeline) {
+    return {make_general(general, general_[general]), false};
+}
+
+// If another thread is making it, waits for it.
+SDL_GPUGraphicsPipeline* GxPipelines::make_general(const PipelineKey& key, General& general) {
+    std::call_once(general.once, [&] {
         const SlowNote note("making a pipeline");
-        pipeline = make(general, vertex_, key.logic ? logic_ : pixel_);
+        SDL_GPUGraphicsPipeline* const pipeline = make(key, vertex_, key.logic ? logic_ : pixel_);
+        rehearse(pipeline, key.samples);
+        general.pipeline = pipeline;
+    });
+    return general.pipeline;
+}
+
+// Nearly all that the game uses, in any level.
+void GxPipelines::ask_for_usual(std::uint32_t samples) {
+    struct Usual {
+        std::uint32_t blend, depth, cull;
+    };
+    static constexpr std::array<Usual, 28> kOnPicture{{
+        {0xE9, 0xE, 0},    {0xD0, 0xE, 0},   {0x931, 0xD, 1},  {0x4B8, 0x17, 1}, {0x4B8, 0x17, 0},
+        {0x4A9, 0x17, 1},  {0x4A9, 0x17, 0}, {0x4A8, 0x17, 0}, {0x4A8, 0x17, 1}, {0x429, 7, 1},
+        {0x429, 7, 0},     {0x429, 7, 2},    {0x1819, 7, 1},   {0x1819, 7, 0},   {0x131, 0xD, 2},
+        {0x118, 0x17, 1},  {0x1139, 0xE, 0}, {0x1139, 7, 0},   {0x1139, 7, 1},   {0x1139, 7, 2},
+        {0x110, 0xF, 0},   {0x10, 5, 1},     {0x10, 5, 0},     {0x10, 7, 0},     {0x4A9, 7, 1},
+        {0x4A9, 7, 0},     {0x1809, 7, 1},   {0x1809, 7, 0},
+    }};
+    static constexpr std::array<std::uint32_t, 5> kBelow{0x419, 0x199, 0x18, 0x139, 0x118};
+    const auto add = [&](const PipelineKey& key) {
+        General& general = general_[key];
+        workers_[next_worker_++ % workers_.size()].add([this, key, &general] {
+            SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
+            make_general(key, general);
+        });
+    };
+    for (const Usual& usual : kOnPicture) {
+        PipelineKey key{usual.blend, usual.depth, usual.cull};
+        key.has_alpha = true;
+        key.logic = usual.blend == 0xD0;
+        key.samples = static_cast<std::uint16_t>(samples);
+        add(key);
     }
-    return {pipeline, false};
+    for (const std::uint32_t blend : kBelow) add({blend, 0xE, 0});
 }
 
 bool GxPipelines::Combination::operator==(const Combination& other) const {
@@ -152,11 +201,13 @@ void GxPipelines::use_file(const std::filesystem::path& path, std::uint32_t samp
         Special& special = special_[combination];
         if (!special.asked) ask(combination, special);
     }
+    ask_for_usual(samples);
 }
 
 void GxPipelines::ask(const Combination& combination, Special& special) {
     special.asked = true;
-    workers_[next_worker_++ % workers_.size()].add([this, combination, &special] { make_special(combination, special); });
+    workers_[next_worker_++ % workers_.size()].add(
+        [this, combination, &special] { make_special(combination, special); });
 }
 
 // With any number of samples it is the same: the player may change it.
@@ -178,7 +229,9 @@ void GxPipelines::make_special(const Combination& combination, Special& special)
         SDL_GPUShader* const vertex = special_shader(settings, "vertex_main", false);
         SDL_GPUShader* const pixel =
             special_shader(settings, combination.key.logic ? "logic_main" : "pixel_main", true);
-        special.pipeline = make(combination.key, vertex, pixel);
+        SDL_GPUGraphicsPipeline* const pipeline = make(combination.key, vertex, pixel);
+        rehearse(pipeline, combination.key.samples);
+        special.pipeline = pipeline;
         remember(combination);
     } catch (const std::exception& error) {
         std::fprintf(stderr, "drawing something more slowly: %s\n", error.what());
@@ -207,6 +260,51 @@ SDL_GPUShader* GxPipelines::special_shader(const std::string& settings, const ch
                                       pixel ? 1 : kVertexBlocks, SDL_GPU_SHADERFORMAT_DXBC);
     });
     return special->shader;
+}
+
+// The driver leaves some milliseconds of work for the first time that something is drawn with each
+// pipeline. So that it does not hold up the game, this draws with it, and then does not send it.
+void GxPipelines::rehearse(SDL_GPUGraphicsPipeline* pipeline, std::uint32_t samples) {
+    Targets targets;
+    {
+        const std::scoped_lock lock(targets_mutex_);
+        Targets& kept = targets_[samples];
+        if (!kept.depth) {
+            kept.colour = create_texture(device_, kColourFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, 4, 4, 1,
+                                         samples);
+            kept.depth = create_texture(device_, kDepthFormat, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, 4, 4,
+                                        1, samples);
+        }
+        targets = kept;
+    }
+    SDL_GPUCommandBuffer* const commands =
+        check(SDL_AcquireGPUCommandBuffer(device_), "The graphics card is not responding");
+    SDL_GPUColorTargetInfo colour{};
+    colour.texture = targets.colour;
+    colour.load_op = SDL_GPU_LOADOP_LOAD;
+    colour.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPUDepthStencilTargetInfo depth{};
+    depth.texture = targets.depth;
+    depth.load_op = SDL_GPU_LOADOP_LOAD;
+    depth.store_op = SDL_GPU_STOREOP_STORE;
+    depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+    depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+    SDL_GPURenderPass* const pass = SDL_BeginGPURenderPass(commands, &colour, 1, &depth);
+    SDL_BindGPUGraphicsPipeline(pass, pipeline);
+    const SDL_GPUBufferBinding buffer{buffer_, 0};
+    SDL_BindGPUVertexBuffers(pass, 0, &buffer, 1);
+    SDL_BindGPUIndexBuffer(pass, &buffer, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+    std::array<SDL_GPUTextureSamplerBinding, kTextureCount> bindings;
+    bindings.fill({texture_, sampler_});
+    SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), kTextureCount);
+    const Uint4 nothing{};
+    for (Uint32 block = 0; block < kVertexBlocks; ++block) {
+        SDL_PushGPUVertexUniformData(commands, block, &nothing, sizeof nothing);
+    }
+    SDL_PushGPUFragmentUniformData(commands, 0, &nothing, sizeof nothing);
+    SDL_DrawGPUIndexedPrimitives(pass, 3, 1, 0, 0, 0);
+    SDL_EndGPURenderPass(pass);
+    SDL_CancelGPUCommandBuffer(commands);
 }
 
 SDL_GPUGraphicsPipeline* GxPipelines::make(const PipelineKey& key, SDL_GPUShader* vertex, SDL_GPUShader* pixel) {
