@@ -46,7 +46,7 @@ struct Enhancements {
     bool living_ground = false;    // grass, snow and water that notice who walks on them
     bool round_models = false;     // characters with curves instead of corners
     bool deep_light = false;       // the light goes from some things to others, and is missing where it does not fit
-    bool fine_spyro = false;       // his wings let the light through, and his scales and his gold shine
+    bool fine_spyro = false;       // Spyro shines, and his wings let the light through and leave a trail
 
     bool operator==(const Enhancements&) const = default;
 };

@@ -24,6 +24,7 @@
 #include "game/drawing_marks.h"
 #include "game/far_view.h"
 #include "game/living_ground.h"
+#include "game/wing_trails.h"
 #include "game/main_loop.h"
 #include "game/menu_files.h"
 #include "game/pc_menu.h"
@@ -405,6 +406,7 @@ void run(const Options& options) {
         send_drawing_marks(enhancements(settings()) != Enhancements{});
         see_farther(enhancements(settings()).far_view);
         keep_living_ground(enhancements(settings()).living_ground);
+        keep_wing_trails(enhancements(settings()).fine_spyro);
         keep_shade_casters(enhancements(settings()).sun_shadows || enhancements(settings()).live_air);
         port->picture.set_shape(display.shape(settings()));
         port->picture.set_extra_view(settings().field_of_view);

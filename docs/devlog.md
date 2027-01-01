@@ -639,3 +639,23 @@ languages. Changing from Enhanced to Original and back in the pause menu works a
 **Not checked:** NVIDIA and Intel cards. 4K. Whole levels, the heaviest fights of the later ones, and most of the
 cutscenes. After an update, the first time in each level the relief and Spyro's scales take some seconds to appear,
 until their shaders are made. After that they are kept.
+
+## 1 January 2027: less of a snake, and a trail
+
+**Asked for:** Spyro without scales all over him, mushrooms that do not bend like grass, and a violet trail from his wings
+when he glides.
+
+**What worked**
+- Looking for a place for the trail in Spyro's model. There was one at the tip of each wing, with the name `WTStart`:
+  "wing trail". The people who made the game had thought of it, and only used it for his attacks.
+
+**What didn't**
+- Scales that cover everything. They were well made and looked wrong: he is a cartoon, and he became a reptile.
+- Believing the name of a function. What the game draws as "grass" is all that covers the ground: also mushrooms, moss,
+  crystals, rocks and icicles. All of them bent. Now only grass, wheat and ferns do.
+- Violet light before a pale sky, which is white.
+
+**Checked by script:** the mushrooms of `swamp_05` are as in the original, and grass still bends in `earth_03`. Gliding in
+two levels. With the original look nothing changes.
+
+**Not checked:** the trail in flights as a whole, and the later levels.

@@ -104,7 +104,7 @@ textos y los vídeos no cambian:
 | Living Ground | La hierba se aparta, la nieve guarda las huellas y el agua hace ondas |
 | Rounder Models | Spyro, los enemigos y los amigos tienen curvas en vez de esquinas |
 | Global Light | Cada cosa ilumina y oscurece a las que tiene alrededor. Sustituye a Contact Shadows y Bounced Light |
-| Deluxe Spyro | Tiene escamas, su oro brilla y sus alas dejan pasar la luz |
+| Deluxe Spyro | Su piel y su oro brillan, sus alas dejan pasar la luz y, al planear, dejan una estela morada |
 
 Se guardan en `settings.ini`, junto a tus partidas: `Juegos guardados\Purple Dragon Recomp` (`Saved
 Games`), en tu carpeta de usuario. Las partidas son archivos `.gci` normales, un formato que usan las herramientas de

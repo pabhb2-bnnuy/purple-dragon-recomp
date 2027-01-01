@@ -183,7 +183,7 @@ std::string write_settings(const Settings& s) {
     add("living_ground", yes_or_no(s.custom.living_ground), "Grass, snow and water notice who walks on them");
     add("round_models", yes_or_no(s.custom.round_models), "Characters have no corners where they should be round");
     add("deep_light", yes_or_no(s.custom.deep_light), "All things light up and darken those around them. Instead of contact_shadows and bounced_light");
-    add("fine_spyro", yes_or_no(s.custom.fine_spyro), "The wings of Spyro let the light through, and his scales shine");
+    add("fine_spyro", yes_or_no(s.custom.fine_spyro), "Spyro shines, his wings let the light through, and they leave a trail when he glides");
     add("vsync", yes_or_no(s.vsync), "yes waits for the screen, so that the picture does not tear");
     add("frame_limit", std::to_string(s.frame_limit), "The most frames in a second. 0 is no limit");
     add("show_fps", yes_or_no(s.show_fps), "yes shows the frames of each second on the screen");

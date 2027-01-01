@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 
@@ -18,6 +20,8 @@ Function g_step = nullptr;
 Function g_push_grass = nullptr;
 Function g_update_enemy = nullptr;
 Function g_draw_grass = nullptr;
+Function g_draw_patch = nullptr;
+Function g_finish_patches = nullptr;
 std::uint32_t g_wind = 0, g_is_in_water = 0;
 bool g_keep = false;
 
@@ -114,6 +118,37 @@ std::array<float, 256> describe_grass(Cpu* c) {
     return rows;
 }
 
+// The game draws as grass all that covers the ground: also mushrooms, moss, crystals, rocks and icicles. Those stay as
+// they are. Each kind starts with its name.
+bool is_soft(Cpu* c, std::uint32_t kind) {
+    constexpr std::array<std::string_view, 4> kSoft{"Grass", "Wheat", "wheat", "Plants"};
+    std::string name;
+    for (std::uint32_t i = 0; i < 32; ++i) {
+        const char letter = static_cast<char>(load8(c, kind + i));
+        if (letter == 0) break;
+        name += letter;
+    }
+    return std::ranges::any_of(kSoft, [&](std::string_view soft) { return name.find(soft) != std::string::npos; });
+}
+
+std::uint32_t g_kind = 0;  // what is being drawn
+
+void start_kind(Cpu* c, std::uint32_t kind) {
+    if (!g_keep || kind == g_kind) return;
+    g_kind = kind;
+    let_grass_bend(c, is_soft(c, kind));
+}
+
+void draw_patch(Cpu* c) {
+    start_kind(c, c->r[6]);
+    g_draw_patch(c);
+}
+
+void finish_patches(Cpu* c) {
+    start_kind(c, c->r[3]);
+    g_finish_patches(c);
+}
+
 // All the grass of the level.
 void draw_grass(Cpu* c) {
     if (!g_keep) return g_draw_grass(c);
@@ -121,8 +156,9 @@ void draw_grass(Cpu* c) {
     const std::array<float, 256> rows = describe_grass(c);
     c->r[3] = first;
     start_grass(c, rows);
+    g_kind = 0;
     g_draw_grass(c);
-    end_grass(c);
+    let_grass_bend(c, false);
 }
 
 // ---- What the game tells us ----
@@ -233,6 +269,13 @@ void install_living_ground(Machine& machine) {
     constexpr const char* kDrawGrass = "MKGrass_Draw__Fv";
     g_draw_grass = machine.original(kDrawGrass);
     machine.replace(kDrawGrass, draw_grass);
+    constexpr const char* kDrawPatch =
+        "MKGrass_DrawSubObject__FRC7FrustumPC7MKModelPC12MKAttachmentP11MKGrassTypeP14GrassSubObjectbiPP9OmniLight";
+    g_draw_patch = machine.original(kDrawPatch);
+    machine.replace(kDrawPatch, draw_patch);
+    constexpr const char* kFinishPatches = "MKGrass_FlushSubObject__FP11MKGrassType";
+    g_finish_patches = machine.original(kFinishPatches);
+    machine.replace(kFinishPatches, finish_patches);
     g_wind = machine.symbol("MKGrass_windDirection");
     g_is_in_water = machine.symbol("IsWithin__13KDWaterVolumeFRC9MKVector3PfPi");
 }

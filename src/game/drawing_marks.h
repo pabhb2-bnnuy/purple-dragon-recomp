@@ -11,8 +11,8 @@ namespace purple {
 void install_drawing_marks(Machine& machine);
 // It does not say it until someone wants to know.
 void send_drawing_marks(bool wanted);
-// Around what draws grass: how it bends, as in gx.hlsl.
+// Before what draws grass: how it bends, as in gx.hlsl. And then for each kind, whether it does.
 void start_grass(Cpu* c, const std::array<float, 256>& rows);
-void end_grass(Cpu* c);
+void let_grass_bend(Cpu* c, bool bends);
 
 }  // namespace purple

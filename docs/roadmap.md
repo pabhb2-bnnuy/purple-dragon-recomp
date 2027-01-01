@@ -86,7 +86,7 @@ already has. It has to work with any antialiasing, FSR, picture shape and brand 
 - [x] Grass, snow and water that notice who walks on them
 - [x] Characters with curves instead of corners
 - [x] Light that goes everywhere: each thing lights up and darkens those around it
-- [x] Spyro with scales, gold that shines, and wings that let the light through
+- [x] Spyro with skin and gold that shine, and wings that let the light through and leave a trail when he glides
 
 ## Phase 7: Texture packs
 - [ ] Load replacement textures up to 4K

@@ -583,9 +583,9 @@ float3 enrich(float3 colour, PixelInput input, Surface surface, bool lit) {
 // picture, so that what makes it look alive is how the light goes around him, and not its details.
 
 // Rows of round scales, each over the next one, as those of a fish. Gives how the surface leans, how near the edge of
-// its scale it is, and a number for each scale.
+// its scale it is.
 static const float kScales = 50;  // of them, in the width of the texture
-float4 scales_at(float2 uv) {
+float3 scales_at(float2 uv) {
     static const float kRadius = 0.57;
     float2 at = uv * kScales;
     float first = floor(at.y * 2);
@@ -594,8 +594,7 @@ float4 scales_at(float2 uv) {
         float2 from = at - float2(column + shift, row * 0.5);
         float away = length(from);
         if (away > kRadius) continue;
-        float which = frac(sin(dot(float2(column, row), float2(12.9898, 78.233))) * 43758.5453);
-        return float4(from / kRadius, smoothstep(0.65, 1, away / kRadius), which);
+        return float3(from / kRadius, smoothstep(0.65, 1, away / kRadius));
     }
     return 0;
 }
@@ -616,19 +615,17 @@ float3 dress(float3 colour, PixelInput input, Surface surface, Mixer mixer) {
     if (eye) violet = membrane = 0;
 
     float3 normal = surface.rough, up = surface.to_eye;
-    float tint = 0;
     float3 across = ddx(input.place), down = ddy(input.place);
     if (violet > 0) {
-        float4 scale = scales_at(uv);
+        float3 scale = scales_at(uv);
         // From the directions of the texture to those of the surface.
         float3 a = cross(down, surface.smooth), b = cross(surface.smooth, across);
         float3 along_u = a * dx.x + b * dy.x, along_v = a * dx.y + b * dy.y;
         float longest = max(dot(along_u, along_u), dot(along_v, along_v));
-        float seen = saturate(1.4 - max(length(dx), length(dy)) * kScales * 2.2) * violet;  // not if they are too small
+        float seen = saturate(1.4 - max(length(dx), length(dy)) * kScales * 5) * violet;  // only from very near
         float3 lean = scale.x * along_u + scale.y * along_v;
-        if (longest > 0) normal = normalize(normal + lean / sqrt(longest) * 0.5 * seen);
-        tint = (scale.w - 0.5) * seen;
-        colour *= 1 - scale.z * 0.3 * seen;
+        if (longest > 0) normal = normalize(normal + lean / sqrt(longest) * 0.1 * seen);
+        colour *= 1 - scale.z * 0.05 * seen;
     }
     float3 painted = mixer.vertex_colours[0].rgb / 255;
     float bright = saturate(grey(painted) * 1.6);
@@ -643,8 +640,8 @@ float3 dress(float3 colour, PixelInput input, Surface surface, Mixer mixer) {
     float3 flat = normalize(cross(across, down));
     if (dot(flat, up) < 0) flat = -flat;
     float sharp = eye ? 220 : violet > 0.5 ? 46 : 24, strong = eye ? 1.2 : violet * 0.75 + gold * 0.6 + membrane * 0.2;
-    // Scales change their colour a little with the side from which they are seen, like those of a beetle.
-    float3 sheen = lerp(float3(0.75, 0.45, 1), float3(0.35, 0.7, 1), saturate(facing * 1.3 - 0.2 + tint * 0.8));
+    // His skin changes its colour a little with the side from which it is seen, like a beetle.
+    float3 sheen = lerp(float3(0.75, 0.45, 1), float3(0.35, 0.7, 1), saturate(facing * 1.3 - 0.2));
     float3 metal = eye ? 1 : violet * sheen + gold * float3(1, 0.78, 0.35) + membrane * float3(1, 0.6, 0.5);
     uint near = fog_settings >> 24;
     [unroll] for (uint n = 0; n < 8; ++n) {
@@ -666,7 +663,6 @@ float3 dress(float3 colour, PixelInput input, Surface surface, Mixer mixer) {
         float behind = saturate(-dot(flat, way)), straight = pow(saturate(-dot(way, up)), 6);
         through += light * (behind * 0.55 + straight * 1.3);
     }
-    colour *= 1 + tint * 0.16;
     // The light of the sky, on the edges of the body.
     float3 rim = violet * float3(0.5, 0.42, 1) * 0.55 + gold * 0.25;
     added += edge * bright * saturate(surface.smooth.y * 0.5 + 0.6) * rim;

@@ -225,14 +225,14 @@ void install_drawing_marks(Machine& machine) {
     Marked<kGlowMark>::install(machine, "MKMat_MK2_ApplyGlow__Ff19MKMat_Glow_Viewport");
 }
 
+std::uint32_t g_grass = 0;  // how many times there has been grass
+
 void start_grass(Cpu* c, const std::array<float, 256>& rows) {
-    static std::uint32_t times = 0;
-    times = times % 0xFFFFFF + 1;
+    g_grass = g_grass % 0xFFFFFF + 1;
     mark_numbers(c, kGrassRowsMark, rows);
-    mark(c, kGrassMark, times);
 }
 
-void end_grass(Cpu* c) { mark(c, kGrassMark, 0); }
+void let_grass_bend(Cpu* c, bool bends) { mark(c, kGrassMark, bends ? g_grass : 0); }
 
 void send_drawing_marks(bool wanted) { g_wanted = wanted; }
 

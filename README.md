@@ -109,7 +109,7 @@ as they are:
 | Living Ground | Grass moves out of the way, snow keeps the tracks, and water makes waves |
 | Rounder Models | Spyro, his enemies and his friends have curves instead of corners |
 | Global Light | Each thing lights up and darkens those around it. It takes the place of Contact Shadows and Bounced Light |
-| Deluxe Spyro | He has scales, his gold shines, and his wings let the light through |
+| Deluxe Spyro | His skin and his gold shine, his wings let the light through, and they leave a violet trail when he glides |
 
 They are kept in `settings.ini`, next to your saved games: `Saved Games\Purple Dragon Recomp`, in your user
 folder. Those are ordinary `.gci` files, one kind that GameCube tools use for copies of a memory card.

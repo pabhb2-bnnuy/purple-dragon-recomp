@@ -11,6 +11,7 @@
 #include "game/shade_casters.h"
 #include "game/spyro_speed.h"
 #include "game/trails.h"
+#include "game/wing_trails.h"
 #include "runtime/frame_steps.h"
 
 namespace purple {
@@ -45,6 +46,7 @@ MainLoop::MainLoop(Console& console) : console_(console) {
     install_ground_marks(m);
     install_living_ground(m);
     install_trails(m);
+    install_wing_trails(m);
     install_spyro_speed(m);
     g_loop = this;
 }

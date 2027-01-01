@@ -193,7 +193,10 @@ frame it waits until the one before has been sent.
   gets no light from the sky, and takes the colour of what covers it. The glow of fire and crystals is not a thing with
   a shape, so it still goes the old way, but not into what is covered.
 - Deluxe Spyro is in `gx.hlsl`, after `#ifdef SKIN`. The game marks what has his material. His only texture says what each
-  part is made of, and the scales are worked out by the shader.
+  part is made of. There are also scales, but they can only be seen from very near.
+- The trail of his wings is `game/wing_trails.cpp`. The model already has places for it at the tips, and the game has the
+  ribbons, which it uses for his attacks. Ours are drawn twice: what is behind first loses the colours that violet does
+  not have, or before a pale sky they would be white.
 - The game says when each part of the picture is done with marks: see `core/drawing_marks.h`.
 
 Shaders are HLSL, compiled during the build with the Windows SDK's `dxc`.
