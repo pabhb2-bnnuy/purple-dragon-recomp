@@ -11,6 +11,7 @@ namespace purple {
 namespace {
 
 Function g_draw_cutscene = nullptr;
+Function g_draw_level = nullptr;
 bool g_wanted = false;
 std::uint32_t g_levels = 0;  // how many times a level has been drawn
 Function g_find_lights = nullptr;
@@ -41,6 +42,12 @@ void draw_cutscene(Cpu* c) {
         mark(c, kSceneMark, ++g_levels);
     }
     g_draw_cutscene(c);
+}
+
+// After it come the glow, the hot air and what goes over the picture.
+void draw_level(Cpu* c) {
+    g_draw_level(c);
+    if (g_wanted) mark(c, kLevelMark, ++g_levels);
 }
 
 // For each thing, the game finds the lights that are near: fire, crystals, Sparx... But most things
@@ -83,6 +90,9 @@ void install_drawing_marks(Machine& machine) {
     constexpr const char* kCutscene = "Draw__14CutsceneSystemFv";
     g_draw_cutscene = machine.original(kCutscene);
     machine.replace(kCutscene, draw_cutscene);
+    constexpr const char* kLevel = "InGame_DrawLevel__Fv";
+    g_draw_level = machine.original(kLevel);
+    machine.replace(kLevel, draw_level);
     constexpr const char* kLights = "HandleOmniLights__Fv";
     g_near_lights = machine.symbol("MKLight_LightMask");
     g_find_lights = machine.original(kLights);

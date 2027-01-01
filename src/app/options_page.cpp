@@ -62,6 +62,8 @@ constexpr Text kRichLight{"Detailed Light", "Luz con relieve", "Lumière en reli
                           "Luce in rilievo", "Licht met reliëf"};
 constexpr Text kSunRays{"Sun Rays", "Rayos de sol", "Rayons de soleil", "Sonnenstrahlen", "Raggi di sole",
                         "Zonnestralen"};
+constexpr Text kBouncedLight{"Bounced Light", "Luz que rebota", "Lumière réfléchie", "Indirektes Licht",
+                             "Luce riflessa", "Weerkaatst licht"};
 constexpr Text kOn{"On", "Sí", "Oui", "Ein", "Sì", "Aan"};
 constexpr Text kOff{"Off", "No", "Non", "Aus", "No", "Uit"};
 
@@ -268,6 +270,7 @@ std::vector<MenuPage> make_options_pages(const OptionsPage& page, std::string_vi
     looks.options.push_back(enhancement(kFarView, &Enhancements::far_view));
     looks.options.push_back(enhancement(kRichLight, &Enhancements::rich_light));
     looks.options.push_back(enhancement(kSunRays, &Enhancements::sun_rays));
+    looks.options.push_back(enhancement(kBouncedLight, &Enhancements::bounced_light));
     return {std::move(out), std::move(looks)};
 }
 

@@ -505,3 +505,29 @@ it from the pause. The page on screen in the six languages. The slowest place me
 [All the numbers](timing.md#the-enhancements).
 
 **Not checked:** NVIDIA and Intel cards. 4K. A whole level played with the rays. The heaviest fights of the later levels.
+
+## 1 January 2027: light that bounces
+
+**Asked for:** four more enhancements, chosen from a list and done one at a time: light that bounces, reflections,
+cutscenes like those of a film, and hot air with richer colours.
+
+**What worked**
+- Asking the game when the level is whole. Lava is rather dark when it is drawn: the game adds its glow later, with the
+  particles. Our light needs to come after that, and before what goes over the picture. There is a function of the
+  game for each of those parts, so now it marks where one ends.
+- Counting as a light what has a strong colour, more than what is bright. White snow lights nothing, and a red door does.
+
+**What didn't**
+- It stopped the graphics card. SDL can make smaller copies of a texture by itself, but here it ended with an
+  invalid command. We make the only one that we need ourselves.
+- In the first three versions, the pictures without and with the light were the same, and we only made it stronger. The
+  option was on in both: in Custom, what the settings file does not mention is on.
+- Crystals lit each other and the floor got nothing. Now what shines by itself takes no light.
+- Far cliffs, all of them pale, lit each other until they were white.
+
+**Checked by script:** with the original look, 44 of 45 pictures are the same as before, byte by byte. The other one is
+in `earth_06`, and it had already varied once. Enhanced, several levels, without antialiasing and with it, FSR, 4:3 and
+32:9. It takes the card 0.8 to 0.9 ms in each picture. [All the numbers](timing.md#the-enhancements).
+
+**Not checked:** NVIDIA and Intel cards. 4K. A whole level played with it. The sky gives no light, and neither does what is
+outside the picture, so a light can fade as it goes out of it.

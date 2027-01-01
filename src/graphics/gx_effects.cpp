@@ -12,20 +12,25 @@
 #include <windows.h>  // for BYTE, in the generated headers
 
 #include "shaders/copy_vertex_main.h"
+#include "shaders/effects_bounce_main.h"
 #include "shaders/effects_distance_main.h"
 #include "shaders/effects_far_rays_main.h"
+#include "shaders/effects_gather_main.h"
 #include "shaders/effects_glow_across_main.h"
 #include "shaders/effects_glow_down_main.h"
 #include "shaders/effects_glow_main.h"
+#include "shaders/effects_lit_main.h"
 #include "shaders/effects_many_distance_main.h"
 #include "shaders/effects_near_rays_main.h"
 #include "shaders/effects_rays_main.h"
 #include "shaders/effects_shade_main.h"
 #include "shaders/effects_shadow_main.h"
+#include "shaders/effects_shrink_main.h"
 #include "shaders/effects_sky_main.h"
 #include "shaders/effects_smooth_main.h"
 #include "shaders/effects_soften_across_main.h"
 #include "shaders/effects_soften_down_main.h"
+#include "shaders/effects_spread_main.h"
 
 namespace purple {
 namespace {
@@ -42,17 +47,19 @@ constexpr SDL_GPUColorComponentFlags kColours =
 
 GxEffects::~GxEffects() {
     for (SDL_GPUTexture* texture : {distances_, rough_, shadows_, nothing_, half_glow_, smooth_glow_, bright_,
-                                    half_rays_}) {
+                                    half_rays_, lights_, far_lights_, rough_light_, smooth_light_, still_}) {
         SDL_ReleaseGPUTexture(device_, texture);
     }
     for (SDL_GPUGraphicsPipeline* pipeline : {distance_, many_distance_, shadow_, smooth_, soften_across_,
-                                              soften_down_, glow_across_, glow_down_, sky_, far_rays_, near_rays_}) {
+                                              soften_down_, glow_across_, glow_down_, sky_, far_rays_, near_rays_,
+                                              lit_, shrink_, gather_, spread_}) {
         SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     }
     for (const auto& [samples, pipeline] : shades_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     for (const auto& [samples, pipeline] : glows_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     for (const auto& [samples, pipeline] : rays_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
-    for (SDL_GPUShader* shader : {vertex_, shade_, glow_, ray_}) SDL_ReleaseGPUShader(device_, shader);
+    for (const auto& [samples, pipeline] : bounces_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
+    for (SDL_GPUShader* shader : {vertex_, shade_, glow_, ray_, bounce_}) SDL_ReleaseGPUShader(device_, shader);
     SDL_ReleaseGPUSampler(device_, sampler_);
 }
 
@@ -62,6 +69,7 @@ void GxEffects::get_ready(Uint32 width, Uint32 height) {
         shade_ = load_shader(device_, k_effects_shade_main, "shade_main", true, kTextureCount, 1);
         glow_ = load_shader(device_, k_effects_glow_main, "glow_main", true, kTextureCount, 1);
         ray_ = load_shader(device_, k_effects_rays_main, "rays_main", true, kTextureCount, 1);
+        bounce_ = load_shader(device_, k_effects_bounce_main, "bounce_main", true, kTextureCount, 1);
         const auto create = [&](std::span<const std::uint8_t> code, const char* entry,
                                 SDL_GPUTextureFormat format) {
             SDL_GPUShader* const shader = load_shader(device_, code, entry, true, kTextureCount, 1);
@@ -81,6 +89,10 @@ void GxEffects::get_ready(Uint32 width, Uint32 height) {
         sky_ = create(k_effects_sky_main, "sky_main", kGlowFormat);
         far_rays_ = create(k_effects_far_rays_main, "far_rays_main", kGlowFormat);
         near_rays_ = create(k_effects_near_rays_main, "near_rays_main", kGlowFormat);
+        lit_ = create(k_effects_lit_main, "lit_main", kGlowFormat);
+        shrink_ = create(k_effects_shrink_main, "shrink_main", kGlowFormat);
+        gather_ = create(k_effects_gather_main, "gather_main", kGlowFormat);
+        spread_ = create(k_effects_spread_main, "spread_main", kGlowFormat);
         SDL_GPUSamplerCreateInfo plain{};
         plain.min_filter = plain.mag_filter = SDL_GPU_FILTER_LINEAR;
         plain.address_mode_u = plain.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
@@ -88,7 +100,8 @@ void GxEffects::get_ready(Uint32 width, Uint32 height) {
         nothing_ = create_texture(device_, kShadowFormat, SDL_GPU_TEXTUREUSAGE_SAMPLER, 1, 1);
     }
     if (width == width_ && height == height_) return;
-    for (SDL_GPUTexture* texture : {distances_, rough_, shadows_, bright_, half_rays_}) {
+    for (SDL_GPUTexture* texture : {distances_, rough_, shadows_, bright_, half_rays_, lights_, far_lights_,
+                                    rough_light_, smooth_light_}) {
         SDL_ReleaseGPUTexture(device_, texture);
     }
     distances_ = create_texture(device_, kDistanceFormat, kUsage, width, height);
@@ -97,6 +110,10 @@ void GxEffects::get_ready(Uint32 width, Uint32 height) {
     const Uint32 half_width = (width + 1) / 2, half_height = (height + 1) / 2;
     bright_ = create_texture(device_, kGlowFormat, kUsage, half_width, half_height);
     half_rays_ = create_texture(device_, kGlowFormat, kUsage, half_width, half_height);
+    lights_ = create_texture(device_, kGlowFormat, kUsage, half_width, half_height);
+    far_lights_ = create_texture(device_, kGlowFormat, kUsage, (half_width + 7) / 8, (half_height + 7) / 8);
+    rough_light_ = create_texture(device_, kGlowFormat, kUsage, half_width, half_height);
+    smooth_light_ = create_texture(device_, kGlowFormat, kUsage, half_width, half_height);
     width_ = width;
     height_ = height;
 }
@@ -153,6 +170,7 @@ void GxEffects::rehearse(SDL_GPUCommandBuffer* commands, std::uint32_t samples) 
     shade(commands, tiny, nothing_, about);
     soften(commands, tiny, nothing_, about);
     shine(commands, tiny, nothing_, about);
+    bounce(commands, tiny, nothing_, about);
     add_glow(commands, tiny, Layer::Picture, nothing_);
     SDL_ReleaseGPUTexture(device_, tiny.picture.colour);
     SDL_ReleaseGPUTexture(device_, tiny.picture.depth);
@@ -201,6 +219,41 @@ void GxEffects::shine(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_
                                           SDL_GPU_COMPAREOP_ALWAYS, Mix::Lighten);
     }
     draw_to(commands, canvas.picture.colour, pipeline, {distances_, nothing_, nothing_, bright_}, about,
+            SDL_GPU_LOADOP_LOAD);
+}
+
+// Nobody can read a picture while drawing on it. Without antialiasing `flat` is the picture itself, and has to
+// be copied.
+SDL_GPUTexture* GxEffects::still(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat) {
+    const Surface& picture = canvas.picture;
+    if (flat != picture.colour) return flat;
+    if (picture.width != still_width_ || picture.height != still_height_) {
+        SDL_ReleaseGPUTexture(device_, still_);
+        still_ = create_texture(device_, kColourFormat, kUsage, picture.width, picture.height);
+        still_width_ = picture.width;
+        still_height_ = picture.height;
+    }
+    const SDL_GPUTextureLocation from{picture.colour, 0, 0, 0, 0, 0}, to{still_, 0, 0, 0, 0, 0};
+    SDL_GPUCopyPass* const pass = SDL_BeginGPUCopyPass(commands);
+    SDL_CopyGPUTextureToTexture(pass, &from, &to, picture.width, picture.height, 1, true);
+    SDL_EndGPUCopyPass(pass);
+    return still_;
+}
+
+void GxEffects::bounce(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat,
+                       const About& about) {
+    measure(commands, canvas, about);
+    draw_to(commands, lights_, lit_, {distances_, nothing_, flat}, about);
+    draw_to(commands, far_lights_, shrink_, {nothing_, nothing_, nothing_, lights_}, about);
+    draw_to(commands, rough_light_, gather_, {distances_, nothing_, far_lights_, lights_}, about);
+    draw_to(commands, smooth_light_, spread_, {distances_, nothing_, nothing_, rough_light_}, about);
+    SDL_GPUGraphicsPipeline*& pipeline = bounces_[canvas.samples];
+    if (!pipeline) {
+        pipeline = create_simple_pipeline(device_, vertex_, bounce_, kColourFormat, kColours, false, false,
+                                          canvas.samples, SDL_GPU_COMPAREOP_ALWAYS, Mix::Lighten);
+    }
+    SDL_GPUTexture* const seen = still(commands, canvas, flat);
+    draw_to(commands, canvas.picture.colour, pipeline, {distances_, nothing_, seen, smooth_light_}, about,
             SDL_GPU_LOADOP_LOAD);
 }
 

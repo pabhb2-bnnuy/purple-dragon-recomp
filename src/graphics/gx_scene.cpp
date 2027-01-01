@@ -74,6 +74,7 @@ void GxScene::finish(GxFrame& frame, float times) {
         if (item.layer != Layer::Picture) continue;
         if (item.clears == Item::Everything && !is_there) start = i + 1;
         if (item.kind == Item::Copy && !item.to_screen) end = i + 1;
+        if (item.kind >= Item::Measure && item.kind <= Item::Shine && item.kind != Item::Glow) end = i + 1;
         if ((item.kind != Item::Draw && item.kind != Item::Glow) || !item.of_scene) continue;
         end = i + 1;
         is_there |= item.from_camera && item.solid;

@@ -294,3 +294,112 @@ float4 rays_main(PixelInput input) : SV_Target0 {
     light = kMostLight * (1 - exp(-light / kMostLight));
     return float4(saturate(light + noise / 255), 1);
 }
+
+// ---- Light that bounces ----
+// What shines in the picture lights up what is near it with its colour. Each pixel looks at some places
+// around, at any distance, and adds the light that comes to its surface from them. It is done with half as
+// many pixels across and down. For the far ones it reads a smaller copy of the picture, so nothing flickers.
+
+static const float kBounce = 150;        // how much light there is
+static const float kMostBounce = 0.4;     // it gets closer and closer to this
+static const float kBounceRadius = 900;    // in the game's units
+static const float kLargestBounce = 0.45;  // of the height of the picture
+static const int kBounces = 16;
+
+// From 0 to 1: only what is bright and has a strong colour shines.
+float shining(float3 colour) {
+    float most = max(colour.r, max(colour.g, colour.b)), least = min(colour.r, min(colour.g, colour.b));
+    return smoothstep(0.2, 0.55, most - least) * smoothstep(0.3, 0.8, most);
+}
+
+// The light of each thing. Not the sky.
+float4 lit_main(PixelInput input) : SV_Target0 {
+    float3 colour = picture.SampleLevel(smooth_sampler, input.uv, 0).rgb;
+    float away = distances.Load(int3(int2(input.position.xy) * 2, 0));
+    float3 light = colour * shining(colour);
+    return float4(away > offset / (1 + slope) * 0.5 ? 0 : light, 1);
+}
+
+float4 shrink_main(PixelInput input) : SV_Target0 {
+    float2 whole;
+    rays_so_far.GetDimensions(whole.x, whole.y);
+    float3 sum = 0;
+    for (int y = 0; y < 4; ++y) {
+        for (int x = 0; x < 4; ++x) {
+            sum += rays_so_far.SampleLevel(rays_sampler, input.uv + (float2(x, y) - 1.5) * 2 / whole, 0).rgb;
+        }
+    }
+    return float4(sum / 16, 1);
+}
+
+float4 gather_main(PixelInput input) : SV_Target0 {
+    int2 pixel = int2(input.position.xy) * 2;
+    float3 here = place(pixel);
+    if (here.z > offset / (1 + slope) * 0.5) return 0;
+    float2 whole;
+    distances.GetDimensions(whole.x, whole.y);
+    float size = min(kBounceRadius * reach / here.z, kLargestBounce * whole.y), radius = size * here.z / reach;
+    float3 across, down, normal = surface(pixel, here, across, down);
+
+    static const float kTurns[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+    int2 small = int2(input.position.xy);
+    float turn = (kTurns[(small.x & 3) + (small.y & 3) * 4] + 0.5) / 16;
+    float3 sum = 0;
+    for (int i = 0; i < kBounces; ++i) {
+        float part = (i + turn) / kBounces, angle = 6.2831853 * (i * 0.381966 + turn);
+        float2 uv = input.uv + float2(cos(angle), sin(angle)) * part * size / whole;
+        if (any(uv != saturate(uv))) continue;
+        float3 to = place(int2(uv * whole)) - here;
+        float away = max(length(to), 1);
+        // The places are all at the same distance from the next, so each farther one stands for more light,
+        // and that is as much as what is lost on the way.
+        float faces = saturate(dot(to, normal) / away * 0.7 + 0.3);  // some comes from the sides, as air shines too
+        float fades = saturate(1 - away / radius / 1.2);
+        float near = part * size * here.z / reach / away;  // less if it is much nearer or farther from us
+        float3 light = lerp(rays_so_far.SampleLevel(rays_sampler, uv, 0).rgb,
+                            picture.SampleLevel(smooth_sampler, uv, 0).rgb, saturate(part * size / 60));
+        sum += light * faces * fades * near;
+    }
+    return float4(sum / kBounces * (1 - fogginess(here.z)), 1);
+}
+
+// Joins what 4x4 pixels have found, if they are on the same surface.
+float4 spread_main(PixelInput input) : SV_Target0 {
+    int2 pixel = int2(input.position.xy);
+    float here = distances.Load(int3(pixel * 2, 0)), all = 0;
+    float3 sum = 0;
+    for (int y = -2; y < 2; ++y) {
+        for (int x = -2; x < 2; ++x) {
+            int2 other = pixel + int2(x, y);
+            float weight = saturate(1 - abs(distances.Load(int3(other * 2, 0)) - here) * 20 / here) + 0.0001;
+            sum += rays_so_far.Load(int3(other, 0)).rgb * weight;
+            all += weight;
+        }
+    }
+    return float4(sum / all, 1);
+}
+
+// What is there takes the light as it takes any other: a red stone stays red.
+float4 bounce_main(PixelInput input) : SV_Target0 {
+    float2 whole, half_whole;
+    distances.GetDimensions(whole.x, whole.y);
+    rays_so_far.GetDimensions(half_whole.x, half_whole.y);
+    float here = distances.Load(int3(input.uv * whole, 0)), all = 0;
+    float2 at = input.uv * half_whole - 0.5, part = frac(at);
+    float3 light = 0;
+    for (int y = 0; y < 2; ++y) {
+        for (int x = 0; x < 2; ++x) {
+            int2 other = int2(floor(at)) + int2(x, y);
+            float weight = (x ? part.x : 1 - part.x) * (y ? part.y : 1 - part.y) *
+                           saturate(1 - abs(distances.Load(int3(other * 2, 0)) - here) * 20 / here) + 0.0001;
+            light += rays_so_far.Load(int3(other, 0)).rgb * weight;
+            all += weight;
+        }
+    }
+    float3 colour = picture.SampleLevel(smooth_sampler, input.uv, 0).rgb;
+    float grey = dot(colour, float3(0.3, 0.59, 0.11));
+    light = light / all * kBounce * lerp(0.3, colour / (grey + 0.25), 0.6) * (1 - shining(colour)) * (1 - grey);
+    if (max(light.r, max(light.g, light.b)) < 0.002) discard;
+    float noise = frac(52.9829189 * frac(dot(input.position.xy, float2(0.06711056, 0.00583715)))) - 0.5;
+    return float4(saturate(kMostBounce * (1 - exp(-light / kMostBounce)) + noise / 255), 1);
+}

@@ -163,6 +163,11 @@ frame it waits until the one before has been sent.
 - The rays of the sun are in `effects.hlsl`, and are added before the particles are drawn. From each pixel we look
   at the picture on the way to the sun, in 24 times 8 places, and there is as much light as sky is seen there. It
   is done with half as many pixels across and down, and then added with every one.
+- The bounced light is added once the level is whole, with its particles, because the game adds the glow of lava and
+  fire after everything solid. What is bright and has a strong colour counts as a light. From each pixel we look at 16
+  places around, and add the light of each by how far it is and which way the surface faces. Only what is on the
+  screen gives light.
+- The game says when each part of the picture is done with marks: see `core/drawing_marks.h`.
 
 Shaders are HLSL, compiled during the build with the Windows SDK's `dxc`.
 

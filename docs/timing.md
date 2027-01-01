@@ -167,18 +167,15 @@ answer later and gives nothing back.
 Frames per second at 1920x1080, without limit, with a Radeon RX 6800 XT. The fights are in the
 first level, and the others are the starts of other levels:
 
-| | Original | Soft particles | Contact shadows | Soft shadows | See farther | Detailed light | Sun rays | Enhanced |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| The heaviest fight, 16x | 305 to 342 | 300 | 274 | 309 | 317 | 257 | 268 | 188 |
-| Another fight, 16x | 648 to 671 | | | | 659 | 441 | 576 | 302 |
-| Earth level, 16x | 358 | | | | | | | 227 |
-| The start of `earth_03`, 16x | 384 to 391 | | | | | | 309 | 217 |
-| The start of `ice_06`, 16x | 600 to 610 | | | | | | 587 | 295 |
-| The volcano, in `fire_08`, 16x | 492 | | | | | | 390 | 232 |
-| Convexity, 16x | 443 | | | | | | | 261 |
-| The heaviest fight, FSR native | 462 | | | | | | | 315 |
+| | Original | Soft particles | Contact shadows | Soft shadows | See farther | Detailed light | Sun rays | Bounced light | Enhanced |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| The heaviest fight, 16x | 272 to 342 | 300 | 274 | 309 | 317 | 257 | 268 | 223 | 148 |
+| Another fight, 16x | 648 to 671 | | | | 659 | 441 | 576 | 420 | 241 |
+| The start of `earth_03`, 16x | 384 to 394 | | | | | | 309 | 291 | 187 |
+| The start of `ice_06`, 16x | 600 to 613 | | | | | | 587 | 396 | 240 |
+| The volcano, in `fire_08`, 16x | 492 to 507 | | | | | | 390 | 349 | 198 |
 
-The same fight varies some 5% from one day to another. Contact shadows take the card 0.3 to 0.7 ms in each picture,
+The same fight varies some 10% from one day to another. Contact shadows take the card 0.3 to 0.7 ms in each picture,
 and soft particles up to 0.3 ms. Together they cost the same as the contact shadows alone, because both need to know
 how far everything is, and that is worked out once. Soft shadows take 0.3 to 0.4 ms. The smooth glow takes less than
 0.1 ms: in the arena of the fire boss, 510 fps instead of 535.
@@ -187,7 +184,8 @@ Detailed light is the most expensive, some 0.8 ms, because it reads the texture 
 once. Seeing farther costs nothing in the first level, where there is always a wall near. In open levels there is
 more to draw: 950 shapes more at the start of `earth_03`, and 800 at that of `ice_06`.
 
-The rays of the sun take up to 0.6 ms, and nothing when it is behind the camera, as at the start of `ice_06`.
+The rays of the sun take up to 0.6 ms, and nothing when it is behind the camera, as at the start of `ice_06`. The
+light that bounces takes 0.8 to 0.9 ms everywhere.
 
 ### The slowest frames
 

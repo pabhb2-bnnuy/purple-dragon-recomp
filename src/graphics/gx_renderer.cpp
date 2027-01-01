@@ -183,7 +183,7 @@ struct GxRenderer::Impl {
     } prepared;
     // For the enhancements.
     GxEffects::About about;  // the last solid things of the scene
-    std::uint32_t scene_mark = 0;  // the last kSceneMark
+    std::uint32_t scene_mark = 0, level_mark = 0;  // the last ones
     bool measured = false;  // whether the particles know how far everything is
     bool joinable = false;  // whether more shapes can be added to the last items
     float picture_end = kPictureHeight;  // the row where the picture ended the last time it was shown
@@ -244,6 +244,7 @@ struct GxRenderer::Impl {
     [[nodiscard]] bool has_shadows() const { return frame.canvas.reads_depth && sender->view().contact_shadows; }
     [[nodiscard]] bool has_soft_shadows() const { return frame.canvas.reads_depth && sender->view().soft_shadows; }
 
+    [[nodiscard]] bool has_bounced_light() const { return frame.canvas.reads_depth && sender->view().bounced_light; }
     [[nodiscard]] bool has_sun_rays() const { return frame.canvas.reads_depth && sender->view().sun_rays; }
 
     // The canvas for these rows of picture: the same one, or another if something has changed.
@@ -258,7 +259,7 @@ struct GxRenderer::Impl {
         canvas.samples = samples;
         const GxView& view = sender->view();
         canvas.reads_depth = finished_scale || view.soft_particles || view.contact_shadows || view.soft_shadows ||
-                             view.sun_rays;
+                             view.sun_rays || view.bounced_light;
         canvas.enlarged = finished_scale ? 1 : sender->view().enlarged;
         const auto sized = [](Scale size, float all_rows) {
             return Surface{nullptr, nullptr, size, static_cast<Uint32>(std::lround(kCanvasWidth * size.x)),
@@ -874,15 +875,27 @@ struct GxRenderer::Impl {
         return false;
     }
 
-    void add_draw(const GxState& state, const GxDraw& draw) {
-        ++current.shapes;
-        bool same = true;
-        if (std::exchange(scene_mark, state.bp[kSceneMark]) != state.bp[kSceneMark] && about.slope != 0) {
+    // Some of our effects go when the game has drawn a part of the picture.
+    void notice_marks(const GxState& state) {
+        const bool is_scene = std::exchange(scene_mark, state.bp[kSceneMark]) != state.bp[kSceneMark];
+        const bool is_level = std::exchange(level_mark, state.bp[kLevelMark]) != state.bp[kLevelMark];
+        if (about.slope == 0) return;
+        if (is_scene) {
             if (has_shadows()) add_effect(Item::Shade);
             const bool has_rays = has_sun_rays() && look_at_sun(state);
             if (has_rays) add_effect(Item::Shine);
             if (has_shadows() || has_rays) measured = true;  // for that
         }
+        if (is_level && has_bounced_light()) {
+            add_effect(Item::Bounce);
+            measured = true;
+        }
+    }
+
+    void add_draw(const GxState& state, const GxDraw& draw) {
+        ++current.shapes;
+        bool same = true;
+        notice_marks(state);
         if (transform_version != state.transform_version) {
             transform_version = state.transform_version;
             transform = read_transform(state, sender->view().rich_light);
@@ -990,6 +1003,7 @@ struct GxRenderer::Impl {
     }
 
     void add_copy(const GxState& state) {
+        notice_marks(state);
         forget_settings();
         const std::uint32_t corner = state.bp[0x49], size = state.bp[0x4A], how = state.bp[0x52];
         Item item;
