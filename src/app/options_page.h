@@ -19,7 +19,8 @@ struct OptionsPage {
     bool has_fsr = false;  // there is no FSR without its library
 };
 
-// Our page of the Options menu, in one of the game's languages.
-MenuPage make_options_page(const OptionsPage& page, std::string_view language);
+// Our pages of the Options menu, in one of the game's languages: that of the PC, and that of what we add to how
+// the game looks.
+std::vector<MenuPage> make_options_pages(const OptionsPage& page, std::string_view language);
 
 }  // namespace purple

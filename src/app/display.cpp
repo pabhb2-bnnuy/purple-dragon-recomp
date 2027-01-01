@@ -41,6 +41,9 @@ GxView Display::view_for(const Settings& settings) const {
         view.fsr = std::array{1.0f, 1.5f, 1.7f, 2.0f}.at(static_cast<std::size_t>(settings.fsr_quality));
         view.generates = settings.fsr == FsrMode::Generative;
     }
+    const Enhancements added = enhancements(settings);
+    view.soft_particles = added.soft_particles;
+    view.contact_shadows = added.contact_shadows;
     if (settings.mode != WindowMode::Window && place_.mode == settings.mode) {
         view.width = static_cast<std::uint32_t>(settings.screen.width);
         view.height = static_cast<std::uint32_t>(settings.screen.height);

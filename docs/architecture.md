@@ -55,11 +55,13 @@ that take a while to make. `SlowNote` notes what may have held up a frame, for `
 The game's own functions, written again. `MainLoop` drives it at any frame rate, `trails.cpp` and
 `spyro_speed.cpp` do what cannot be corrected with a simple rule. [Timing](timing.md) explains why.
 `ground_marks.cpp` corrects a mistake of the original: footprints, and the earth of each step, covered the fire.
+`drawing_marks.cpp` tells the renderer when the level is complete and which shapes are particles, with two settings
+that the graphics chip did not have. It writes them only if an enhancement needs them.
 
 The rest is for the options:
 
 - `MenuFiles` changes the [files that describe the menus](formats/bni.md) on their way to the game.
-- `PcMenu` adds a page to them. It knows nothing about what the options do: it gets a list of texts and
+- `PcMenu` adds pages to them. It knows nothing about what the options do: it gets a list of texts and
   choices from `src/app/options_page.cpp`. **To add an option**, put it in `Settings` and in that list.
 - `Picture` makes the game draw for any shape of picture, and widens the view.
 - `PlayerCamera` turns the camera as far as the mouse has moved, and changes how fast the stick turns it.
@@ -142,6 +144,10 @@ frame it waits until the one before has been sent.
 - `Fsr` is the only file that talks to AMD's library. It needs Direct3D's own objects, which SDL keeps to itself,
   so `cmake/PatchSDL.cmake` adds three functions to SDL that give them, and a way to let AMD make the window's pictures.
 - The rows below the picture, where the game prepares its glow, are a surface of their own.
+- `GxEffects` is for the enhancements that the player can choose, in `effects.hlsl`. It works out how far each
+  pixel is, and from that the contact shadows, before the particles are drawn. Particles use the same distances
+  to fade near what is behind them. That needs a shader made for them, so until it is ready they are drawn as in
+  the original. With the original look nothing of this runs.
 
 Shaders are HLSL, compiled during the build with the Windows SDK's `dxc`.
 

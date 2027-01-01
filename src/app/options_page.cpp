@@ -42,6 +42,16 @@ constexpr Text kCameraSpeed{"Camera Speed", "Velocidad cámara", "Vitesse camér
                             "Velocità camera", "Camerasnelheid"};
 constexpr Text kMouse{"Mouse Camera", "Cámara con ratón", "Caméra à la souris", "Kamera mit Maus",
                       "Camera con mouse", "Muiscamera"};
+constexpr Text kEnhancements{"Graphics Enhancements", "Mejoras gráficas", "Améliorations graphiques",
+                             "Grafikverbesserungen", "Miglioramenti grafici", "Grafische verbeteringen"};
+constexpr Text kGraphics{"Graphics", "Gráficos", "Graphismes", "Grafik", "Grafica", "Beeld"};
+constexpr Text kOriginal{"Original", "Original", "Original", "Original", "Originale", "Origineel"};
+constexpr Text kEnhanced{"Enhanced", "Mejorado", "Amélioré", "Verbessert", "Migliorata", "Verbeterd"};
+constexpr Text kCustom{"Custom", "Personalizado", "Personnalisé", "Eigene", "Personalizzata", "Aangepast"};
+constexpr Text kSoftParticles{"Soft Particles", "Partículas suaves", "Particules douces", "Weiche Partikel",
+                              "Particelle morbide", "Zachte deeltjes"};
+constexpr Text kContactShadows{"Contact Shadows", "Sombras de contacto", "Ombres de contact", "Kontaktschatten",
+                               "Ombre di contatto", "Contactschaduw"};
 constexpr Text kOn{"On", "Sí", "Oui", "Ein", "Sì", "Aan"};
 constexpr Text kOff{"Off", "No", "Non", "Aus", "No", "Uit"};
 
@@ -110,7 +120,7 @@ constexpr std::array kShapes{Shape{4.0f / 3, "4:3"}, Shape{16.0f / 10, "16:10"},
 
 }  // namespace
 
-MenuPage make_options_page(const OptionsPage& page, std::string_view language) {
+std::vector<MenuPage> make_options_pages(const OptionsPage& page, std::string_view language) {
     const auto known = std::ranges::find(kLanguages, language);
     const std::size_t index = known == kLanguages.end() ? 0 : static_cast<std::size_t>(known - kLanguages.begin());
     const auto text = [&](const Text& translations) { return to_game_text(translations[index]); };
@@ -222,7 +232,28 @@ MenuPage make_options_page(const OptionsPage& page, std::string_view language) {
     out.options.push_back(speeds(
         kMouse, {0, 20, 30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200, 250, 300, 400},
         &Settings::mouse_camera));
-    return out;
+
+    MenuPage looks;
+    looks.title = text(kEnhancements);
+    const std::array graphics{text(kOriginal), text(kEnhanced), text(kCustom)};
+    looks.options.push_back(make_option<Graphics>(
+        page, text(kGraphics), {Graphics::Original, Graphics::Enhanced, Graphics::Custom},
+        [=](const Graphics& v) { return graphics.at(static_cast<std::size_t>(v)); },
+        [](const Settings& s) { return s.graphics; }, [](Settings& s, const Graphics& v) { s.graphics = v; }));
+    // They show what there is now. Changing one of them makes it the player's own choice.
+    const auto enhancement = [&](const Text& name, bool Enhancements::* member) {
+        return make_option<int>(
+            page, text(name), {0, 1}, [=](const int& v) { return v != 0 ? on : off; },
+            [=](const Settings& s) { return enhancements(s).*member ? 1 : 0; },
+            [=](Settings& s, const int& v) {
+                s.custom = enhancements(s);
+                s.custom.*member = v != 0;
+                s.graphics = Graphics::Custom;
+            });
+    };
+    looks.options.push_back(enhancement(kSoftParticles, &Enhancements::soft_particles));
+    looks.options.push_back(enhancement(kContactShadows, &Enhancements::contact_shadows));
+    return {std::move(out), std::move(looks)};
 }
 
 }  // namespace purple

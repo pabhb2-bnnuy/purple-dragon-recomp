@@ -18,6 +18,8 @@ void test_what_is_written_can_be_read() {
     all.antialiasing = 3;
     all.fsr = FsrMode::Generative;
     all.fsr_quality = FsrQuality::Performance;
+    all.graphics = Graphics::Custom;
+    all.custom = {false, true};
     all.vsync = false;
     all.frame_limit = 180;
     all.show_fps = true;
@@ -43,10 +45,20 @@ void test_nonsense_is_ignored() {
     CHECK(read_settings("") == Settings{});
     CHECK(read_settings("=\n=5\nvsync\n\n#\nsomething = else\n") == Settings{});
     CHECK(read_settings("vsync = maybe\ndisplay = 3D\nantialiasing = 99\nframe_limit = -1\n"
-                        "fsr = 4\nfsr_quality = ultra\n"
+                        "fsr = 4\nfsr_quality = ultra\ngraphics = best\nsoft_particles = 1\n"
                         "resolution = 0x0\nresolution = 1280x\nresolution = big\nwindow_size = 10x10\n"
                         "picture_shape = nan\npicture_shape = 0.1\nfield_of_view = 15.5\n"
                         "camera_speed = 0\n") == Settings{});
+}
+
+void test_enhancements() {
+    Settings s;
+    s.custom = {true, false};
+    CHECK(enhancements(s) == Enhancements{});  // nothing changes until the player asks for it
+    s.graphics = Graphics::Enhanced;
+    CHECK(enhancements(s) == kAllEnhancements);
+    s.graphics = Graphics::Custom;
+    CHECK(enhancements(s) == s.custom);
 }
 
 }  // namespace
@@ -55,5 +67,6 @@ int main() {
     test_what_is_written_can_be_read();
     test_people_can_write_it();
     test_nonsense_is_ignored();
+    test_enhancements();
     return check::finish();
 }

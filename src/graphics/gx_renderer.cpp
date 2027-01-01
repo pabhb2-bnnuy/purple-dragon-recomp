@@ -13,9 +13,11 @@
 #include <string>
 #include <tuple>
 
+#include "core/drawing_marks.h"
 #include "core/hash_bytes.h"
 #include "core/slow_notes.h"
 #include "graphics/gpu_tools.h"
+#include "graphics/gx_effects.h"
 #include "graphics/gx_frame.h"
 #include "graphics/gx_pipelines.h"
 #include "graphics/gx_scene.h"
@@ -85,6 +87,18 @@ int known_alpha(const Pixels& p, int vertex_alpha, std::uint32_t textures) {
         registers[bits(s, 22, 2)] = result;
     }
     return result;
+}
+
+// What of a shape has to fade so that it disappears little by little, for each way to mix it with what is
+// behind: a bit for its alpha and one for its colour. None if it cannot be done.
+std::uint8_t what_fades(std::uint32_t blend) {
+    constexpr std::uint8_t kAlpha = 1, kColour = 2;
+    if (blend & 0x800) return kColour;  // subtracts it
+    if (!(blend & 1)) return 0;
+    const std::uint32_t source = bits(blend, 8, 3), under = bits(blend, 5, 3);
+    if (source == 4) return under == 1 || under == 5 ? kAlpha : 0;
+    if (source == 1 && under == 5) return kAlpha | kColour;
+    return source != 0 && source != 2 && source != 5 && (under == 1 || under == 3) ? kColour : 0;
 }
 
 }  // namespace
@@ -166,6 +180,10 @@ struct GxRenderer::Impl {
         std::vector<CopiedTexture*> copies;  // that it reads
         std::vector<Item> items;  // with everything but the shape itself; empty if it is not seen
     } prepared;
+    // For the enhancements.
+    GxEffects::About about;  // the last solid things of the scene
+    std::uint32_t scene_mark = 0;  // the last kSceneMark
+    bool measured = false;  // whether the particles know how far everything is
     bool joinable = false;  // whether more shapes can be added to the last items
     float picture_end = kPictureHeight;  // the row where the picture ended the last time it was shown
 
@@ -218,6 +236,12 @@ struct GxRenderer::Impl {
                 canvas.finished.colour, canvas.finished.depth, canvas.motion};
     }
 
+    // What the player wants to see. In the first picture after choosing it, the canvas is still the one before.
+    [[nodiscard]] bool has_soft_particles() const {
+        return frame.canvas.reads_depth && sender->view().soft_particles;
+    }
+    [[nodiscard]] bool has_shadows() const { return frame.canvas.reads_depth && sender->view().contact_shadows; }
+
     // The canvas for these rows of picture: the same one, or another if something has changed.
     // With FSR there is also a scale for the finished picture.
     Canvas canvas_for(Scale scale, Scale below_scale, std::uint32_t samples, float rows, const Scale* finished_scale) {
@@ -228,6 +252,8 @@ struct GxRenderer::Impl {
             while (samples > 1 && !SDL_GPUTextureSupportsSampleCount(device, format, sample_count(samples))) samples /= 2;
         }
         canvas.samples = samples;
+        canvas.reads_depth = finished_scale || sender->view().soft_particles || sender->view().contact_shadows;
+        canvas.enlarged = finished_scale ? 1 : sender->view().enlarged;
         const auto sized = [](Scale size, float all_rows) {
             return Surface{nullptr, nullptr, size, static_cast<Uint32>(std::lround(kCanvasWidth * size.x)),
                            static_cast<Uint32>(std::lround(all_rows * size.y))};
@@ -236,7 +262,8 @@ struct GxRenderer::Impl {
         canvas.below = sized(below_scale, kCanvasHeight);
         if (finished_scale) canvas.finished = sized(*finished_scale, rows);
         const auto same = [](const Surface& a, const Surface& b) { return a.width == b.width && a.height == b.height; };
-        if (old.flat && samples == old.samples && same(canvas.picture, old.picture) && same(canvas.below, old.below) &&
+        if (old.flat && samples == old.samples && canvas.reads_depth == old.reads_depth &&
+            canvas.enlarged == old.enlarged && same(canvas.picture, old.picture) && same(canvas.below, old.below) &&
             same(canvas.finished, old.finished)) {
             return old;
         }
@@ -245,8 +272,8 @@ struct GxRenderer::Impl {
             const SDL_GPUTextureUsageFlags readable = count > 1 ? 0 : SDL_GPU_TEXTUREUSAGE_SAMPLER;
             surface.colour = create_texture(device, kColourFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | readable,
                                             surface.width, surface.height, 1, count);
-            // FSR reads that of the scene.
-            const SDL_GPUTextureUsageFlags read_later = finished_scale ? SDL_GPU_TEXTUREUSAGE_SAMPLER : 0;
+            // FSR and the effects read that of the scene.
+            const SDL_GPUTextureUsageFlags read_later = canvas.reads_depth ? SDL_GPU_TEXTUREUSAGE_SAMPLER : 0;
             surface.depth = create_texture(device, kDepthFormat, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | read_later,
                                            surface.width, surface.height, 1, count);
         };
@@ -563,6 +590,36 @@ struct GxRenderer::Impl {
                matters(bits(alpha_test, 19, 3), bits(alpha_test, 8, 8));
     }
 
+    // What the effects need to know about the scene, from something solid in it.
+    void look_at_scene(const Item& item, const Pixels& p) {
+        const Scale scale = frame.canvas.picture.scale;
+        const auto times = static_cast<float>(frame.canvas.enlarged);
+        const auto& lens = transform.projection;
+        const SDL_GPUViewport& seen = item.viewport;
+        about.slope = lens[2][2];
+        about.offset = lens[2][3];
+        about.times = frame.canvas.enlarged;
+        about.reach = lens[0][0] * seen.w / 2 * scale.x / times;
+        about.rays = {2 * times / scale.x / seen.w / lens[0][0], -2 * times / scale.y / seen.h / lens[1][1],
+                      (lens[0][2] - 1 - 2 * seen.x / seen.w) / lens[0][0],
+                      (lens[1][2] + 1 + 2 * seen.y / seen.h) / lens[1][1]};
+        if (const std::uint32_t fog = bits(p.fog_settings, 21, 3)) {  // some things have none
+            about.fog = fog;
+            about.fog_a = p.fog_a;
+            about.fog_b = p.fog_b;
+            about.fog_c = p.fog_c;
+        }
+    }
+
+    void add_effect(Item::Kind kind) {
+        Item item;
+        item.kind = kind;
+        item.pixels = {static_cast<std::uint32_t>(frame.numbers.size()), sizeof about / 4};
+        std::memcpy(frame.numbers.add(item.pixels.size), &about, sizeof about);
+        frame.items.push_back(item);
+        joinable = false;
+    }
+
     // Works out everything about how to draw with the current settings.
     void prepare(const GxState& state, const GxDraw& draw) {
         prepared.pixels_version = state.pixels_version;
@@ -683,6 +740,21 @@ struct GxRenderer::Impl {
         for (std::uint32_t i = 0; i < p.stage_count; ++i) {
             if (p.stages[i].order & 64) maps = std::max<std::size_t>(maps, (p.stages[i].order & 7) + 1);
         }
+        if (frame.canvas.reads_depth && item.solid && item.from_camera && is_on(false, item.area)) {
+            look_at_scene(item, p);
+        }
+        constexpr std::size_t kLastMap = kTextureCount - 1;
+        if (has_soft_particles() && state.bp[kParticleMark] && item.from_camera && !item.solid &&
+            (key.depth & 1) && !key.logic && maps <= kLastMap && !is_on(true, item.area)) {
+            key.soft = what_fades(key.blend);
+        }
+        if (key.soft) {
+            constexpr float kFades = 40;  // the game's units
+            item.soft = true;
+            p.scales[kLastMap] = {transform.projection[2][2], transform.projection[2][3], 1 / kFades,
+                                  static_cast<float>(about.times)};
+            maps = kLastMap + 1;
+        }
         const auto add = [&] {
             const std::size_t first = prepared.items.size();
             bool all_special = true;
@@ -705,7 +777,8 @@ struct GxRenderer::Impl {
         add();
         if (second) {
             key.blend = 16;
-            item.solid = false;
+            key.soft = 0;
+            item.solid = item.soft = false;
             if ((key.depth & 17) == 17) key.depth = 1 | 2 << 1;  // where the first one was drawn
             p.fixed_alpha = fixed_alpha;
             add();
@@ -765,6 +838,11 @@ struct GxRenderer::Impl {
     void add_draw(const GxState& state, const GxDraw& draw) {
         ++current.shapes;
         bool same = true;
+        if (std::exchange(scene_mark, state.bp[kSceneMark]) != state.bp[kSceneMark] && has_shadows() &&
+            about.slope != 0) {
+            add_effect(Item::Shade);
+            measured = true;  // for that
+        }
         if (transform_version != state.transform_version) {
             transform_version = state.transform_version;
             transform = read_transform(state);
@@ -806,6 +884,7 @@ struct GxRenderer::Impl {
             }
             return;
         }
+        if (prepared.items.front().soft && !std::exchange(measured, true)) add_effect(Item::Measure);
         for (Item item : prepared.items) {
             item.positions = positions.block;
             item.normals = normals.block;
@@ -939,6 +1018,7 @@ struct GxRenderer::Impl {
             const std::uint32_t parts = bits(state.bp[0x41], 3, 2) | bits(state.bp[0x40], 4, 1) << 2;
             const bool whole = item.area[0] == 0 && item.area[1] == 0 && item.area[2] >= kCanvasWidth &&
                                item.area[3] >= picture_end;
+            if (whole && (parts & kDepthPart)) measured = false;
             if (is_on(false, fill.area) && (parts & (kAlphaPart | kDepthPart))) {
                 drawn_alpha = whole && (parts & kDepthPart) && fill.depth == 1 ? kNothingDrawn : kDifferent;
             }
@@ -991,6 +1071,8 @@ struct GxRenderer::Impl {
     // `rows` is how many the next picture may have.
     void show(float rows) {
         sender->finish();
+        about = {};
+        measured = false;
         frame.scene = {};
         const Canvas& now = frame.canvas;
         if (now.finished.colour) scene.finish(frame, now.finished.scale.x / now.picture.scale.x);

@@ -24,13 +24,13 @@ struct MenuPage {
     std::vector<MenuOption> options;  // up to 10 fit
 };
 
-// A page of our options in the game's own Options menu, in the main menu and in the pause. It is
-// written as the game's own pages are, so it has the same letters, sounds and controls. There is one
+// Pages of our options in the game's own Options menu, in the main menu and in the pause. They are
+// written as the game's own pages are, so they have the same letters, sounds and controls. There is one
 // at most.
 class PcMenu {
 public:
-    // `page` is called whenever the game loads the menu, with its language: EN, FR, DE, ES, IT, NL.
-    PcMenu(Machine& machine, MenuFiles& menus, std::function<MenuPage(std::string_view language)> page);
+    // `pages` is called whenever the game loads the menu, with its language: EN, FR, DE, ES, IT, NL.
+    PcMenu(Machine& machine, MenuFiles& menus, std::function<std::vector<MenuPage>(std::string_view language)> pages);
     ~PcMenu();
     PcMenu(const PcMenu&) = delete;
     PcMenu& operator=(const PcMenu&) = delete;
@@ -40,7 +40,7 @@ private:
     static void update_choices(Cpu* c);
     [[nodiscard]] double obey(std::string_view command);
 
-    MenuPage page_;  // the one that the game has now
+    std::vector<MenuPage> pages_;  // those that the game has now
     Function run_command_, update_choices_;
 };
 

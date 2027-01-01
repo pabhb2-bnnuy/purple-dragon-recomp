@@ -24,6 +24,9 @@ struct GxView {
     // And it makes up one more picture between every two.
     bool generates = false;
 
+    // What is added to how the game looks: see Enhancements.
+    bool soft_particles = false, contact_shadows = false;
+
     bool operator==(const GxView&) const = default;
 };
 

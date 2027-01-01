@@ -9,6 +9,7 @@
 
 #include "core/worker.h"
 #include "graphics/fsr.h"
+#include "graphics/gx_effects.h"
 #include "graphics/gx_frame.h"
 
 namespace purple {
@@ -42,6 +43,7 @@ public:
     // Whether the window has to be given up and taken again, and for that time.
     [[nodiscard]] bool needs_other_window() const { return fsr_ && fsr_->generates() != view_.generates; }
     void prepare_window() { fsr_->set_window(view_.generates); }
+    [[nodiscard]] const GxView& view() const { return view_; }
     [[nodiscard]] std::uint32_t wanted_samples() const { return static_cast<std::uint32_t>(view_.samples); }
 
     // Seconds on the wall since the start, sending pictures and waiting for the graphics card.
@@ -61,6 +63,7 @@ private:
     void write_motion(SDL_GPUCommandBuffer* commands);
     SDL_GPUCommandBuffer* send_and_go_on(SDL_GPUCommandBuffer* commands);
     void copy(SDL_GPUCommandBuffer* commands, const Item& item);
+    void add_effect(SDL_GPUCommandBuffer* commands, const Item& item);
     // Returns the picture with one colour for each pixel. If it has to be made, it goes to `wanted`.
     SDL_GPUTexture* make_flat(SDL_GPUCommandBuffer* commands, SDL_GPUTexture* wanted);
     // Binds textures for the shaders that only want one.
@@ -91,6 +94,7 @@ private:
     SDL_GPUGraphicsPipeline *copy_pipeline_ = nullptr, *show_pipeline_ = nullptr;
     SDL_GPUGraphicsPipeline *still_pipeline_ = nullptr, *moving_pipeline_ = nullptr;
     std::unique_ptr<Fsr> fsr_;
+    GxEffects effects_;
     SDL_GPUTexture* flatless_ = nullptr;  // the window, without what goes over the scene
     Fsr::Size flatless_size_;
     bool tried_fsr_ = false;

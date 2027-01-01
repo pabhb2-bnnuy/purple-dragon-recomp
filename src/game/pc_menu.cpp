@@ -12,10 +12,10 @@ namespace {
 constexpr const char* kRunCommand = "Console_Execute__FPCc";
 constexpr const char* kUpdateChoices = "Update__17ScriptButtonGroupFv";
 constexpr const char* kChanged = "this version of the game has another Options menu";
-// Our orders for the game's console: "pc 3" says which choice the option number 3 has, and
-// "pc 3 1" changes it to the second one.
+// Our orders for the game's console: "pc 0 3" says which choice the option number 3 of the first page
+// has, and "pc 0 3 1" changes it to the second one.
 constexpr std::string_view kCommand = "pc ";
-constexpr std::string_view kPage = "PcOptions";
+constexpr std::string_view kPage = "PcOptions";  // and its number after it
 
 PcMenu* g_menu = nullptr;
 
@@ -58,28 +58,37 @@ std::string& value_in(IniLine& line, std::string_view name, std::size_t index) {
     return found->values[index];
 }
 
-// The button that opens our page takes the place of the one for a wide television, which is now in
-// our page as the shape of the picture. It goes first, so those before it move down.
-void add_page_button(std::vector<IniLine>& lines, const std::string& title) {
+std::string page_id(std::size_t number) { return std::string(kPage) + std::to_string(number); }
+
+// The buttons that open our pages go first. The one for a wide television goes away: it is now in our
+// page as the shape of the picture. All of them take as much room as before.
+void add_page_buttons(std::vector<IniLine>& lines, const std::vector<MenuPage>& pages) {
     const auto first = std::ranges::find(lines, "ThrobButton", &IniLine::name);
     const auto old = std::find_if(first, lines.end(), [](IniLine& line) {
         return line.name == "ThrobButton" && value_in(line, "id", 0) == "Widescreen";
     });
     if (old == lines.end()) throw FormatError(kChanged);
-    std::vector<std::string> heights;
-    for (auto line = first; line <= old; ++line) heights.push_back(value_in(*line, "position", 1));
+    const auto is_button = [](const IniLine& line) { return line.name == "ThrobButton"; };
+    const double top = std::stod(value_in(*first, "position", 1));
+    const double bottom = std::stod(value_in(*std::find_if(lines.rbegin(), lines.rend(), is_button), "position", 1));
+    const auto place = first - lines.begin();
+    lines.erase(old);
 
     IniLine holder;
     // With this name, the game says that the button A opens it. It was for something that only
     // another console had.
-    add_button(holder, "ThrobButton", "Position", 0);
-    IniLine& button = holder.lines[0];
-    add_text(button, title, 0, 0, 350, "centre");
-    add_event(button, "OnActivate", "system", "PushScreen", {std::string(kPage)});
-    *old = std::move(button);
-    std::rotate(first, old, std::next(old));
-    for (std::size_t i = 0; i < heights.size(); ++i) {
-        value_in(first[static_cast<std::ptrdiff_t>(i)], "position", 1) = heights[i];
+    for (std::size_t i = 0; i < pages.size(); ++i) {
+        IniLine& button = add_button(holder, "ThrobButton", "Position", 0);
+        add_text(button, pages[i].title, 0, 0, 350, "centre");
+        add_event(button, "OnActivate", "system", "PushScreen", {page_id(i)});
+    }
+    lines.insert(lines.begin() + place, holder.lines.begin(), holder.lines.end());
+    const auto count = std::ranges::count_if(lines, is_button);
+    std::ptrdiff_t number = 0;
+    for (IniLine& line : lines) {
+        if (!is_button(line)) continue;
+        const double part = static_cast<double>(number++) / static_cast<double>(count - 1);
+        value_in(line, "position", 1) = std::to_string(top + (bottom - top) * part);
     }
 }
 
@@ -94,10 +103,10 @@ void add_prompt(IniLine& to, const char* id, int x, int width, int string_id) {
     line.add("stringId", {std::to_string(string_id)});
 }
 
-IniLine make_screen(const MenuPage& page, const IniLine* background) {
+IniLine make_screen(const MenuPage& page, std::size_t number, const IniLine* background) {
     IniLine screen;
     screen.name = "UIScreen";
-    screen.add("id", {std::string(kPage)});
+    screen.add("id", {page_id(number)});
     screen.add("position", place(0, 0));
     if (background) screen.lines.push_back(*background);
     add_text(screen, page.title, 320, 60, 340, "centre");
@@ -111,7 +120,7 @@ IniLine make_screen(const MenuPage& page, const IniLine* background) {
     int y = -row_height * gaps / 2;
     for (std::size_t i = 0; i < page.options.size(); ++i, y += row_height) {
         const MenuOption& option = page.options[i];
-        const std::string command = std::string(kCommand) + std::to_string(i);
+        const std::string command = std::string(kCommand) + std::to_string(number) + " " + std::to_string(i);
         IniLine& button = add_button(buttons, "ThrobButton", "Pc" + std::to_string(i), y);
         add_text(button, option.text, 0, 0, 350, "right");
         IniLine& choices = button.add("ScriptButtonGroup");
@@ -146,26 +155,30 @@ IniLine make_screen(const MenuPage& page, const IniLine* background) {
     return screen;
 }
 
-void add_page(IniLine& menu, const MenuPage& page) {
+void add_pages(IniLine& menu, const std::vector<MenuPage>& pages) {
     IniLine* const options = menu.find_id("OptionsScreen");
     IniLine* const buttons = options ? options->find_id("OptionsButtons") : nullptr;
     if (!buttons) throw FormatError(kChanged);
-    add_page_button(buttons->lines, page.title);
+    add_page_buttons(buttons->lines, pages);
     const auto background = std::ranges::find(options->lines, "UIReference", &IniLine::name);
-    menu.lines.push_back(make_screen(page, background == options->lines.end() ? nullptr : &*background));
+    const IniLine copy = background == options->lines.end() ? IniLine{} : *background;
+    for (std::size_t i = 0; i < pages.size(); ++i) {
+        menu.lines.push_back(make_screen(pages[i], i, copy.name.empty() ? nullptr : &copy));
+    }
 }
 
 }  // namespace
 
-PcMenu::PcMenu(Machine& machine, MenuFiles& menus, std::function<MenuPage(std::string_view)> page)
+PcMenu::PcMenu(Machine& machine, MenuFiles& menus,
+               std::function<std::vector<MenuPage>(std::string_view)> pages)
     : run_command_(machine.original(kRunCommand)), update_choices_(machine.original(kUpdateChoices)) {
     machine.replace(kRunCommand, run_command);
     machine.replace(kUpdateChoices, update_choices);
-    menus.on_load([this, make_page = std::move(page)](std::string_view name, std::string_view language,
+    menus.on_load([this, make_pages = std::move(pages)](std::string_view name, std::string_view language,
                                                       IniLine& menu) {
         if (name != "options.ui.bni") return;
-        page_ = make_page(language);
-        add_page(menu, page_);
+        pages_ = make_pages(language);
+        add_pages(menu, pages_);
     });
     g_menu = this;
 }
@@ -182,11 +195,13 @@ void PcMenu::run_command(Cpu* c) {
 double PcMenu::obey(std::string_view command) {
     command.remove_prefix(kCommand.size());
     const char* const end = command.data() + command.size();
-    std::size_t option = 0;
+    std::size_t page = 0, option = 0;
     int choice = 0;
-    const char* const next = std::from_chars(command.data(), end, option).ptr;
-    if (option >= page_.options.size()) return 0;
-    const MenuOption& which = page_.options[option];
+    const char* next = std::from_chars(command.data(), end, page).ptr;
+    if (next == end || page >= pages_.size()) return 0;
+    next = std::from_chars(next + 1, end, option).ptr;
+    if (option >= pages_[page].options.size()) return 0;
+    const MenuOption& which = pages_[page].options[option];
     // The game also says it when the page opens.
     if (next != end && std::from_chars(next + 1, end, choice).ec == std::errc{} && choice != which.chosen()) {
         which.choose(choice);

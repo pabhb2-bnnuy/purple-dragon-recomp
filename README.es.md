@@ -25,6 +25,7 @@ compila para PC. Los gráficos, el sonido, los controles y las opciones que lo r
   interpolar frames ni trucos de suavizado, salvo que los pidas: mira FSR en las opciones. [Cómo funciona](docs/timing.md).
 - **Opciones en el menú del propio juego.** Resolución, pantalla completa, cualquier formato de imagen,
   campo de visión, antialiasing o FSR, VSync, límite de FPS y cámara con ratón.
+- **Mejores gráficos, solo si quieres.** De entrada, el juego se ve como en 2006.
 - **Packs de texturas 4K.**
 - **Código que se pueda mantener.** Legible, con pruebas y documentado.
 
@@ -79,6 +80,14 @@ Entra en **Options → PC Options**, en el menú principal o en la pausa:
 | Calidad FSR | Cuántos píxeles dibuja FSR. Nativa los dibuja todos, y Rendimiento uno de cada cuatro |
 | V-Sync, Frame Limit | Tantos fotogramas como tu monitor, un número fijo o sin ningún límite |
 | Mouse Camera | El ratón mueve la cámara. Su botón izquierdo es B, el derecho X y el central Y |
+
+**Options → Graphics Enhancements** cambia el aspecto del juego. Los menús, los textos y los vídeos no cambian:
+
+| | |
+|---|---|
+| Graphics | **Original**, como viene. **Enhanced** (mejorado), con todo lo de abajo. O Custom, con lo que elijas |
+| Soft Particles | El fuego y el humo se desvanecen donde tocan algo, en vez de acabar en línea recta |
+| Contact Shadows | Un poco más oscuro donde las cosas se juntan: bajo las rocas, entre las hojas, a los pies de Spyro |
 
 Se guardan en `settings.ini`, junto a tus partidas: `Juegos guardados\Purple Dragon Recomp` (`Saved
 Games`), en tu carpeta de usuario. Las partidas son archivos `.gci` normales, un formato que usan las herramientas de

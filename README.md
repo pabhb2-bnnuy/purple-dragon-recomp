@@ -25,6 +25,7 @@ and compiles it for PC. The graphics, sound, controls and options around it are 
   [How it works](docs/timing.md).
 - **Options inside the game's own menu.** Resolution, fullscreen, any picture shape, field of view,
   antialiasing or FSR, VSync, frame limit, how fast the camera turns, and a camera for the mouse.
+- **Better graphics, only if you want them.** As it comes, the game looks as it did in 2006.
 - **4K texture packs.**
 - **Code people can maintain.** Readable, tested and documented.
 
@@ -84,6 +85,14 @@ Which one? At 1920x1080 with a good card, 16x is the cleanest and FSR runs about
 slower card, FSR. The generative one is for when your PC does not reach the frames that your monitor can show,
 and has at least 60 of its own: those it makes up look smoother, but the game does not answer any sooner. *Show
 FPS* counts them apart. It is AMD's FSR 3.1, and works with cards of any brand.
+
+**Options → Graphics Enhancements** changes how the game looks. Menus, texts and videos stay as they are:
+
+| | |
+|---|---|
+| Graphics | **Original**, as it comes. **Enhanced**, with everything below. Or Custom, with what you choose |
+| Soft Particles | Fire and smoke fade where they touch something, and do not end in a straight line |
+| Contact Shadows | A little darker where things meet: under rocks, between leaves, around Spyro's feet |
 
 They are kept in `settings.ini`, next to your saved games: `Saved Games\Purple Dragon Recomp`, in your user
 folder. Those are ordinary `.gci` files, one kind that GameCube tools use for copies of a memory card.

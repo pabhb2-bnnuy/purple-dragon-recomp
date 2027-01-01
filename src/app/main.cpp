@@ -21,6 +21,7 @@
 #include "app/speaker.h"
 #include "core/precise_sleep.h"
 #include "game/cutscene_skip.h"
+#include "game/drawing_marks.h"
 #include "game/main_loop.h"
 #include "game/menu_files.h"
 #include "game/pc_menu.h"
@@ -231,7 +232,7 @@ struct Port {
           camera(console.machine()),
           skip(console.machine()),
           options(console.machine(), menus,
-                  [&page](std::string_view language) { return make_options_page(page, language); }) {}
+                  [&page](std::string_view language) { return make_options_pages(page, language); }) {}
 };
 
 // How many frames there have been in the last second.
@@ -398,6 +399,7 @@ void run(const Options& options) {
         // was not made for less than 30: it takes very long to load.
         const std::uint32_t limit = settings().frame_limit;
         port->loop.set_limit(renderer.makes_up_frames() && limit > 0 ? std::max((limit + 1) / 2, 30u) : limit);
+        send_drawing_marks(enhancements(settings()) != Enhancements{});
         port->picture.set_shape(display.shape(settings()));
         port->picture.set_extra_view(settings().field_of_view);
         port->camera.set_stick_speed(settings().camera_speed / 100.0);

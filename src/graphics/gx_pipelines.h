@@ -29,7 +29,8 @@ struct PipelineKey {
     bool lines = false, has_alpha = false, logic = false, wide = false;
     std::uint16_t samples = 1;
     bool each_sample = false;  // whether to work out the colour of each one
-    bool padding = false;
+    // For particles: what of them fades near what is behind, which has a bit for the alpha and one for the colour.
+    std::uint8_t soft = 0;
     auto operator<=>(const PipelineKey&) const = default;
 };
 

@@ -27,6 +27,21 @@ enum class FsrMode {
 // How many times smaller the scene is drawn.
 enum class FsrQuality { Native, Quality, Balanced, Performance };
 
+// What we add to how the game looks. Without any of it, it looks as it always did.
+struct Enhancements {
+    bool soft_particles = false;   // fire and smoke fade where they touch something, instead of being cut
+    bool contact_shadows = false;  // a little shadow in corners, and where things touch
+
+    bool operator==(const Enhancements&) const = default;
+};
+constexpr Enhancements kAllEnhancements{true, true};
+
+enum class Graphics {
+    Original,
+    Enhanced,  // with everything that we add
+    Custom,    // with what the player wants of it
+};
+
 // What the player can choose in the game's menu, besides the game's own options.
 struct Settings {
     WindowMode mode = WindowMode::Window;
@@ -42,6 +57,8 @@ struct Settings {
     // Instead of it: AMD's FSR, which draws the scene smaller and finds the rest in the pictures before.
     FsrMode fsr = FsrMode::Off;
     FsrQuality fsr_quality = FsrQuality::Quality;
+    Graphics graphics = Graphics::Original;
+    Enhancements custom = kAllEnhancements;  // for the last one
     bool vsync = true;
     // Frames in a second, at most; 0 for no limit.
     std::uint32_t frame_limit = 0;
@@ -53,6 +70,9 @@ struct Settings {
 
     bool operator==(const Settings&) const = default;
 };
+
+// Those that there are with these settings.
+Enhancements enhancements(const Settings& settings);
 
 // The widest and the narrowest pictures that we draw. Outside of them there are black bars.
 constexpr float kNarrowestShape = 4.0f / 3.0f, kWidestShape = 32.0f / 9.0f;

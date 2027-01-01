@@ -12,6 +12,7 @@ namespace {
 
 constexpr std::array<std::string_view, 3> kModes{"window", "borderless", "fullscreen"};
 constexpr std::array<std::string_view, 3> kFsr{"off", "on", "generative"};
+constexpr std::array<std::string_view, 3> kGraphics{"original", "enhanced", "custom"};
 constexpr std::array<std::string_view, 4> kFsrQualities{"native", "quality", "balanced", "performance"};
 
 std::string_view trim(std::string_view text) {
@@ -77,6 +78,12 @@ void read_setting(Settings& s, std::string_view name, std::string_view value) {
         read_into(s.fsr, kFsr, value);
     } else if (name == "fsr_quality") {
         read_into(s.fsr_quality, kFsrQualities, value);
+    } else if (name == "graphics") {
+        read_into(s.graphics, kGraphics, value);
+    } else if (name == "soft_particles") {
+        read_into(s.custom.soft_particles, value);
+    } else if (name == "contact_shadows") {
+        read_into(s.custom.contact_shadows, value);
     } else if (name == "vsync") {
         read_into(s.vsync, value);
     } else if (name == "frame_limit") {
@@ -91,6 +98,11 @@ void read_setting(Settings& s, std::string_view name, std::string_view value) {
 }
 
 }  // namespace
+
+Enhancements enhancements(const Settings& s) {
+    if (s.graphics == Graphics::Original) return {};
+    return s.graphics == Graphics::Enhanced ? kAllEnhancements : s.custom;
+}
 
 std::string write_settings(const Settings& s) {
     std::string text =
@@ -118,6 +130,12 @@ std::string write_settings(const Settings& s) {
         "Instead of antialiasing: off, on, or generative, which also makes up pictures in between");
     add("fsr_quality", kFsrQualities.at(static_cast<std::size_t>(s.fsr_quality)),
         "native, quality, balanced or performance: how small the scene is drawn for FSR");
+    add("graphics", kGraphics.at(static_cast<std::size_t>(s.graphics)),
+        "original, enhanced, or custom, which has only those of the next ones that say yes");
+    add("soft_particles", yes_or_no(s.custom.soft_particles),
+        "Fire and smoke fade where they touch something, instead of being cut");
+    add("contact_shadows", yes_or_no(s.custom.contact_shadows),
+        "A little shadow in corners, and where things touch");
     add("vsync", yes_or_no(s.vsync), "yes waits for the screen, so that the picture does not tear");
     add("frame_limit", std::to_string(s.frame_limit), "The most frames in a second. 0 is no limit");
     add("show_fps", yes_or_no(s.show_fps), "yes shows the frames of each second on the screen");

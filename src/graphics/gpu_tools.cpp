@@ -68,11 +68,18 @@ SDL_GPUGraphicsPipeline* create_simple_pipeline(SDL_GPUDevice* device, SDL_GPUSh
                                                 SDL_GPUShader* pixel, SDL_GPUTextureFormat format,
                                                 SDL_GPUColorComponentFlags channels, bool on_canvas,
                                                 bool write_depth, std::uint32_t samples,
-                                                SDL_GPUCompareOp compare) {
+                                                SDL_GPUCompareOp compare, bool multiplies) {
     SDL_GPUColorTargetDescription target{};
     target.format = format;
     target.blend_state.enable_color_write_mask = true;
     target.blend_state.color_write_mask = channels;
+    if (multiplies) {
+        target.blend_state.enable_blend = true;
+        target.blend_state.color_blend_op = target.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+        target.blend_state.src_color_blendfactor = target.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+        target.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_COLOR;
+        target.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+    }
     SDL_GPUGraphicsPipelineCreateInfo info{};
     info.vertex_shader = vertex;
     info.fragment_shader = pixel;

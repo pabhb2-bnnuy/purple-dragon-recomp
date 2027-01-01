@@ -162,6 +162,22 @@ both: at 180 Hz the game runs at 90. It never goes under 30 for this, and in men
 made up. So on a PC that can already reach what the monitor shows, it makes the game
 answer later and gives nothing back.
 
+### The enhancements
+
+Frames per second at 1920x1080, without limit, with a Radeon RX 6800 XT. The fights are in six places of the
+first level, and the others are the heaviest starts of a level:
+
+| | Original | Soft particles | Contact shadows | Enhanced |
+|---|---:|---:|---:|---:|
+| Fights, 16x, average of six | 649 | 581 | 477 | 477 |
+| The heaviest fight, 16x | 325 | 300 | 274 | 273 |
+| Earth level, 16x | 358 | | | 290 |
+| Convexity, 16x | 443 | | | 359 |
+| The heaviest fight, FSR native | 462 | | | 404 |
+
+Contact shadows take the card 0.3 to 0.7 ms in each picture, and soft particles up to 0.3 ms. Together they cost the same as
+the shadows alone, because both need to know how far everything is, and that is worked out once.
+
 ### The slowest frames
 
 They matter as much as the average. `--times` also prints each frame that takes much longer than usual, and
@@ -175,6 +191,7 @@ asked for before:
 | Up to 50 textures for the first picture of a level | 16 to 29 ms | 7 to 10 ms: some are always ready |
 | The first drawing with each shader, which the driver leaves for then | up to 11 ms | Done by another thread, with a drawing that is never sent |
 | FSR, the first time in a PC | 1724 ms | Used once, with nothing to draw, before the logos |
+| The enhancements, with the first flame | 32 ms | Used once, on a tiny picture, when they are chosen |
 | SDL's memory and tables of textures | up to 9 ms | Asked for at the start |
 
 ## Waiting

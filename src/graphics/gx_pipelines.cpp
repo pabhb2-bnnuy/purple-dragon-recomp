@@ -74,6 +74,7 @@ GxPipelines::Found GxPipelines::find(const PipelineKey& key, const Transform& tr
     }
     PipelineKey general = key;
     general.each_sample = false;
+    general.soft = 0;
     return {make_general(general, general_[general]), false};
 }
 
@@ -168,6 +169,7 @@ std::string GxPipelines::describe(const Combination& c) {
         define("EACH_SAMPLE", std::to_string(1 / std::sqrt(static_cast<float>(c.key.samples))));
     }
     if (!(c.key.blend & 8)) define("ONLY_ALPHA", "");
+    if (c.key.soft) define("SOFT", std::to_string(c.key.soft));
     define("COLOUR_COUNT", list({c.colour_count}));
     define("CHANNEL_LIST", list({c.channels[0], c.channels[1], c.channels[2], c.channels[3]}));
     define("TEXGEN_COUNT", list({c.texgen_count}));

@@ -71,7 +71,7 @@ SDL_GPUGraphicsPipeline* create_moving_pipeline(SDL_GPUDevice* device) {
 
 }  // namespace
 
-GxSender::GxSender(SDL_GPUDevice* device, SDL_Window* window) : device_(device), window_(window) {
+GxSender::GxSender(SDL_GPUDevice* device, SDL_Window* window) : device_(device), window_(window), effects_(device) {
     SDL_GPUShader* const vertex = load_shader(device, k_copy_vertex_main, "vertex_main", false, 0, 1);
     SDL_GPUShader* const pixel = load_shader(device, k_copy_pixel_main, "pixel_main", true, kTextureCount, 1);
     constexpr SDL_GPUColorComponentFlags kAll = 15;
@@ -459,6 +459,20 @@ void GxSender::copy(SDL_GPUCommandBuffer* commands, const Item& item) {
     copy_picture(commands, copy_pipeline_, from, part, item.target, item.channels, nullptr);
 }
 
+void GxSender::add_effect(SDL_GPUCommandBuffer* commands, const Item& item) {
+    GxEffects::About about;
+    std::memcpy(&about, frame_.numbers.data() + item.pixels.first, sizeof about);
+    if (item.layer != Layer::Picture) {  // there is no scene
+        effects_.forget(commands);
+    } else if (item.kind == Item::Measure) {
+        effects_.measure(commands, frame_.canvas, about);
+    } else {
+        effects_.shade(commands, frame_.canvas, make_flat(commands, nullptr), about);
+        flat_ = nullptr;
+    }
+    given_[0] = given_pixels_ = {};
+}
+
 // What has been asked for so far goes to the graphics card.
 SDL_GPUCommandBuffer* GxSender::send_and_go_on(SDL_GPUCommandBuffer* commands) {
     check(SDL_SubmitGPUCommandBuffer(commands), "The graphics card is not responding");
@@ -594,6 +608,7 @@ void GxSender::draw_items(SDL_GPUCommandBuffer*& commands) {
             if (frame_.canvas.surface(layer).colour) draw_on(commands, layer, 0, 0, nullptr, black);
         }
     }
+    if (view().soft_particles || view().contact_shadows) effects_.rehearse(commands, frame_.canvas.samples);
     for (std::size_t i = 0; i < items.size();) {
         const Item& item = items[i];
         if (item.kind == Item::Join) {
@@ -609,6 +624,11 @@ void GxSender::draw_items(SDL_GPUCommandBuffer*& commands) {
             ++i;
             continue;
         }
+        if (item.kind == Item::Measure || item.kind == Item::Shade) {
+            add_effect(commands, item);
+            ++i;
+            continue;
+        }
         if (item.kind == Item::Enlarge) {
             enlarge(commands);
             ++i;
@@ -619,7 +639,7 @@ void GxSender::draw_items(SDL_GPUCommandBuffer*& commands) {
         // other, so first all that goes on one and then on the other.
         std::size_t last = i + 1;
         const auto stops = [](const Item& next) {
-            return next.kind == Item::Join || next.kind == Item::Copy || next.kind == Item::Enlarge || next.logic;
+            return (next.kind != Item::Draw && next.kind != Item::Fill && next.kind != Item::Nothing) || next.logic;
         };
         while (last < items.size() && !stops(items[last])) ++last;
         for (const Layer layer : {Layer::Picture, Layer::Below, Layer::Finished}) draw_part(commands, layer, i, last);
@@ -734,12 +754,13 @@ void GxSender::draw_on(SDL_GPUCommandBuffer* commands, Layer layer, std::size_t 
         const auto same_texture = [](const SDL_GPUTextureSamplerBinding& a, const SDL_GPUTextureSamplerBinding& b) {
             return a.texture == b.texture && a.sampler == b.sampler;
         };
-        if (item.logic || !bound_textures ||
+        if (item.logic || item.soft || !bound_textures ||
             !std::ranges::equal(item.textures, bound_textures->textures, same_texture)) {
             auto bindings = item.textures;
             if (item.logic) bindings[7] = {flat_, sampler_};
+            if (item.soft) bindings[7] = effects_.distances();
             SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), kTextureCount);
-            bound_textures = item.logic ? nullptr : &item;
+            bound_textures = item.logic || item.soft ? nullptr : &item;
         }
         const auto give = [&](Block& given, const Block& block, auto push, Uint32 number) {
             if (given == block) return;

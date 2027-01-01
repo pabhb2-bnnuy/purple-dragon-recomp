@@ -65,11 +65,21 @@ a fight in the first level went down to 80 fps. Now it stays over 300.
 - [x] Measure the later levels: over 350 fps at the start of 15 of their parts
 - [ ] Play the later levels. Their heaviest fights have not been measured
 
-## Phase 6: Texture packs
+## Phase 6: Better graphics, for who wants them
+A page in the options, where **Original** is the default and looks exactly as before. The colours, the models and
+the mood of 2006 stay. It has to work with any antialiasing, FSR, picture shape and brand of graphics card.
+
+- [x] The page, with Original, Enhanced, and Custom to choose each one
+- [x] Soft particles: fire and smoke do not end in a straight line where they touch something
+- [x] Contact shadows: a little darker where things meet, like under a rock
+- [ ] Shadows with soft edges, and a glow of better quality
+- [ ] See further, and light worked out for each pixel. First, find out if it can be done
+
+## Phase 7: Texture packs
 - [ ] Load replacement textures up to 4K
 - [ ] A tool that makes a pack from the player's own copy
 
-## Phase 7: 1.0
+## Phase 8: 1.0
 - [ ] The whole game finished from start to end
 - [ ] An installer that asks for the player's disc image
 

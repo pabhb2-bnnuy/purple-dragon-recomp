@@ -394,6 +394,21 @@ float4 shade(PixelInput input) {
         else if (fog == 7) amount = exp2(-8 * (1 - amount) * (1 - amount));
         colour = lerp(colour, fog_colour.rgb, amount);
     }
+#ifdef SOFT
+    // In the last place for the textures there is how far everything solid is: see effects.hlsl. Past its end
+    // it has zeros. When antialiasing makes the picture larger it has fewer pixels, so this goes little by
+    // little from one to the next, or the edges of what is behind would have steps.
+    float4 about = scales[7];  // from depth to distance, over how much it fades, and pixels for each of its own
+    float2 spot = input.position.xy / about.w - 0.5;
+    int3 corner = int3(floor(spot), 0);
+    float4 behind = {textures[7].Load(corner).r, textures[7].Load(corner + int3(1, 0, 0)).r,
+                     textures[7].Load(corner + int3(0, 1, 0)).r, textures[7].Load(corner + int3(1, 1, 0)).r};
+    float4 fades = behind == 0 ? 1 : saturate((behind - about.y / (input.position.z + about.x)) * about.z);
+    float2 part = spot - corner.xy;
+    float fade = lerp(lerp(fades.x, fades.y, part.x), lerp(fades.z, fades.w, part.x), part.y);
+    if (SOFT & 1) alpha *= fade;
+    if (SOFT & 2) colour *= fade;
+#endif
     return float4(colour, alpha);
 }
 

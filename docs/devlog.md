@@ -377,3 +377,37 @@ other levels only two changed, and only in the footprints: the dust had been cut
 **Later the same day:** it still happened when Spyro walked towards the screen with fire. What covered it then were the
 bits of earth and snow that his steps raise, which are in the same list. We had looked for footprints, because that was
 the word we had been given, and our pictures were of Spyro standing still. Now they come right after the footprints.
+
+## 1 January 2027: better graphics, for who wants them
+
+**Asked for:** a page of graphics enhancements in the options. The original look stays the default and must not change
+at all. Everything else has to respect the style of 2006, work with any antialiasing, FSR and picture shape, and stay
+over 180 fps. In three parts, stopping after each one. This is the first: soft particles and contact shadows.
+
+**What worked**
+- Comparing both looks in the same instant. Scripts play the same way each time, so two games with different
+  settings give two pictures that can be compared pixel by pixel. A grey map of where the second is darker showed what
+  the eye did not.
+- Two notes for the renderer, written in settings that the graphics chip never had: "the level is complete" and
+  "these are particles". The renderer does not have to guess.
+
+**What didn't**
+- The first contact shadows drew thin dark lines on flat ground, where its large triangles meet. What
+  is only a little higher than the surface no longer counts.
+- Spyro had none at first. The game draws the characters after its own shadows, and we had put our mark before.
+- Ice crystals that shine turned grey. What is very bright gets no shadow now.
+- With 16x, flames had steps around Spyro's neck, and so did the shadows of the grass: the distances have one number for each pixel of the window, and
+  that picture has four. Nobody had asked about it. It showed when making a picture larger to present the work.
+- The first flame stopped the game for 32 ms. We saw it only by giving the program a new name, as with FSR.
+
+**A scare:** two of 45 pictures with the original look were not the same as before. It would have been easy to say that
+pictures vary, since one of them had done it in the past. They did not: each version gave its own, every time. It was
+the first run of a new program, while the driver was still preparing its shaders. From the second run they are equal.
+
+**Checked by script:** with the original look, 45 pictures in 15 parts of the levels are the same as before, byte by
+byte. Menus and logos are the same in both looks. The same 45 pictures with the enhancements, every kind of
+antialiasing, both kinds of FSR, 4:3, 21:9 and 32:9, and changing it from the pause. The slowest place measured runs at
+272 fps. [All the numbers](timing.md#the-enhancements).
+
+**Not checked:** NVIDIA and Intel cards. 4K. The six languages were written, but seen on screen only in English. One
+frame of 362 ms in one measurement, which did not happen again in four more, and we do not know why.

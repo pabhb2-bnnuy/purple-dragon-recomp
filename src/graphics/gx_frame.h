@@ -66,7 +66,7 @@ enum class Layer { Picture, Below, Finished };
 // Something to do for a frame. They are collected first, so that all the vertices can be sent to
 // the graphics card at once, and then done in order.
 struct Item {
-    enum Kind { Draw, Copy, Fill, Join, Enlarge, Nothing } kind = Draw;
+    enum Kind { Draw, Copy, Fill, Join, Enlarge, Measure, Shade, Nothing } kind = Draw;
     // Draw
     SDL_GPUGraphicsPipeline* pipeline = nullptr;
     bool logic = false;  // needs to know what is behind
@@ -75,8 +75,9 @@ struct Item {
     bool from_camera = false;  // has depth, as opposed to flat drawings
     bool of_scene = false;  // from the camera, or made out of what it sees
     bool solid = false;  // writes its depth
+    bool soft = false;   // needs to know how far what is behind is
     Uint32 first_index = 0, index_count = 0;
-    Block positions, normals, finals, transform, pixels;
+    Block positions, normals, finals, transform, pixels;  // in Measure and Shade, the last one is GxEffects::About
     std::array<SDL_GPUTextureSamplerBinding, kTextureCount> textures{};
     SDL_GPUViewport viewport{};
     std::array<float, 4> area{};  // corner and size, in the game's pixels
@@ -118,6 +119,8 @@ struct Canvas {
     // the picture, for drawings that need to know what is behind them.
     std::uint32_t samples = 1;
     SDL_GPUTexture* flat = nullptr;
+    bool reads_depth = false;  // whether shaders can read that of the picture
+    int enlarged = 1;  // pixels of the picture for each one of the window, across and down
     // The game uses the rows under the picture to prepare effects, with many small copies. Here
     // they are a surface of their own, always with one sample: making the whole picture flat for
     // each copy would be slow. Also, sizes are not exact when the picture is larger than in the
