@@ -178,6 +178,7 @@ std::string GxPipelines::describe(const Combination& c) {
     if (c.key.round) define("ROUND", "");
     if (c.key.rich) {
         define("RICH", "");
+        if (c.key.rich == 2) define("SKIN", "");
         // The relief comes from the first texture that is not a reflection.
         for (std::uint32_t i = 0; i < c.stage_count; ++i) {
             const std::uint32_t order = c.stages[i].order, map = bits(order, 0, 3), coordinate = bits(order, 3, 3);

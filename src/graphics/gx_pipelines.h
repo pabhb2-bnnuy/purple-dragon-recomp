@@ -31,7 +31,8 @@ struct PipelineKey {
     bool each_sample = false;  // whether to work out the colour of each one
     // For particles: what of them fades near what is behind, which has a bit for the alpha and one for the colour.
     std::uint8_t soft = 0;
-    // 1 for light in each pixel, if the shader is a special one. Of this size so that there are no gaps.
+    // 1 for light in each pixel, if the shader is a special one, and 2 if it is also the skin of Spyro. Of this size
+    // so that there are no gaps.
     std::uint16_t rich = 0;
     // Also only in the special ones: 1 if it bends out of the way, and 1 if it is made rounder.
     std::uint8_t grass = 0, round = 0;

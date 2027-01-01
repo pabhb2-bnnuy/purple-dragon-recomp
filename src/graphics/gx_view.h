@@ -28,7 +28,7 @@ struct GxView {
     bool soft_particles = false, contact_shadows = false, soft_shadows = false, smooth_glow = false;
     bool rich_light = false, sun_rays = false, bounced_light = false, reflections = false, film_focus = false;
     bool hot_air = false, rich_colours = false, sun_shadows = false, live_air = false, living_ground = false;
-    bool round_models = false, deep_light = false;
+    bool round_models = false, deep_light = false, fine_spyro = false;
 
     [[nodiscard]] bool has_effects() const {
         return soft_particles || contact_shadows || soft_shadows || smooth_glow || sun_rays ||

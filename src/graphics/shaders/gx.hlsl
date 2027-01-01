@@ -578,6 +578,103 @@ float3 enrich(float3 colour, PixelInput input, Surface surface, bool lit) {
 }
 #endif
 
+#ifdef SKIN
+// Spyro has a single texture for all of him, and its drawing says what each part is made of. All of it is small in the
+// picture, so that what makes it look alive is how the light goes around him, and not its details.
+
+// Rows of round scales, each over the next one, as those of a fish. Gives how the surface leans, how near the edge of
+// its scale it is, and a number for each scale.
+static const float kScales = 50;  // of them, in the width of the texture
+float4 scales_at(float2 uv) {
+    static const float kRadius = 0.57;
+    float2 at = uv * kScales;
+    float first = floor(at.y * 2);
+    [unroll] for (int i = -1; i < 2; ++i) {
+        float row = first + i, shift = frac(row * 0.5), column = round(at.x - shift);
+        float2 from = at - float2(column + shift, row * 0.5);
+        float away = length(from);
+        if (away > kRadius) continue;
+        float which = frac(sin(dot(float2(column, row), float2(12.9898, 78.233))) * 43758.5453);
+        return float4(from / kRadius, smoothstep(0.65, 1, away / kRadius), which);
+    }
+    return 0;
+}
+
+float3 dress(float3 colour, PixelInput input, Surface surface, Mixer mixer) {
+    float2 uv = mixer.uvs[RELIEF_COORDINATE], dx = mixer.dx[RELIEF_COORDINATE], dy = mixer.dy[RELIEF_COORDINATE];
+    float3 drawing = sample_texture(RELIEF_MAP, uv * scales[RELIEF_MAP].xy, dx * scales[RELIEF_MAP].xy,
+                                    dy * scales[RELIEF_MAP].xy).rgb;
+    float2 on = frac(uv);
+    bool mouth = on.x > 0.62 && on.y < 0.14 || on.x > 0.88 && on.y < 0.64 && on.y > 0.45;
+    bool eye = on.x < 0.115 && on.y < 0.245 || on.x > 0.46 && on.x < 0.62 && on.y > 0.24 && on.y < 0.375;
+    float most = max(drawing.r, max(drawing.g, drawing.b)) + 0.001;
+    float violet = smoothstep(1.3, 1.9, drawing.b / (drawing.g + 0.02)) * (drawing.b > drawing.r * 0.95);
+    float membrane = smoothstep(0.3, 0.42, drawing.b / most) * smoothstep(0.72, 0.62, drawing.g / most) *
+                     smoothstep(0.18, 0.1, abs(drawing.g - drawing.b) / most) * (drawing.r >= most - 0.001) *
+                     (on.y < 0.35) * !mouth * !(on.x < 0.25 && on.y > 0.19);
+    float gold = smoothstep(0.55, 0.65, drawing.g / most) * smoothstep(0.6, 0.45, drawing.b / most) * !eye;
+    if (eye) violet = membrane = 0;
+
+    float3 normal = surface.rough, up = surface.to_eye;
+    float tint = 0;
+    float3 across = ddx(input.place), down = ddy(input.place);
+    if (violet > 0) {
+        float4 scale = scales_at(uv);
+        // From the directions of the texture to those of the surface.
+        float3 a = cross(down, surface.smooth), b = cross(surface.smooth, across);
+        float3 along_u = a * dx.x + b * dy.x, along_v = a * dx.y + b * dy.y;
+        float longest = max(dot(along_u, along_u), dot(along_v, along_v));
+        float seen = saturate(1.4 - max(length(dx), length(dy)) * kScales * 2.2) * violet;  // not if they are too small
+        float3 lean = scale.x * along_u + scale.y * along_v;
+        if (longest > 0) normal = normalize(normal + lean / sqrt(longest) * 0.5 * seen);
+        tint = (scale.w - 0.5) * seen;
+        colour *= 1 - scale.z * 0.3 * seen;
+    }
+    float3 painted = mixer.vertex_colours[0].rgb / 255;
+    float bright = saturate(grey(painted) * 1.6);
+    float facing = saturate(dot(normal, up)), edge = pow(1 - facing, 4);
+
+    uint packed = uint(scales[6].w);
+    float3 sun = float3(packed >> 16 & 255, packed >> 8 & 255, packed & 255) / 255, towards_sun = scales[6].xyz;
+    float3 towards[3] = {towards_far(1), towards_far(2), normalize(towards_sun + float3(0, 1e-6, 0))};
+    float3 arrives[3] = {painted, painted * 0.3, sun * 0.9};
+
+    float3 added = 0, through = 0;
+    float3 flat = normalize(cross(across, down));
+    if (dot(flat, up) < 0) flat = -flat;
+    float sharp = eye ? 220 : violet > 0.5 ? 46 : 24, strong = eye ? 1.2 : violet * 0.75 + gold * 0.6 + membrane * 0.2;
+    // Scales change their colour a little with the side from which they are seen, like those of a beetle.
+    float3 sheen = lerp(float3(0.75, 0.45, 1), float3(0.35, 0.7, 1), saturate(facing * 1.3 - 0.2 + tint * 0.8));
+    float3 metal = eye ? 1 : violet * sheen + gold * float3(1, 0.78, 0.35) + membrane * float3(1, 0.6, 0.5);
+    uint near = fog_settings >> 24;
+    [unroll] for (uint n = 0; n < 8; ++n) {
+        float3 way, light;
+        if (n < 3) {
+            way = towards[n];
+            light = arrives[n];
+        } else {
+            if (!(near >> n & 1)) continue;
+            way = lights[n].position.xyz - input.place;
+            float squared = max(dot(way, way), 1e-6);
+            way /= sqrt(squared);
+            float3 fades = lights[n].distance.xyz * float3(1, sqrt(squared), squared);
+            light = lights[n].colour.rgb * min(1 / max(fades.x + fades.y + fades.z, 1e-3), 2);
+        }
+        float shines = pow(saturate(dot(normal, normalize(way + up))), sharp) * saturate(dot(surface.smooth, way) * 4);
+        added += light * metal * shines * strong;
+        // What comes from behind the wings goes through them, more if it is right behind.
+        float behind = saturate(-dot(flat, way)), straight = pow(saturate(-dot(way, up)), 6);
+        through += light * (behind * 0.55 + straight * 1.3);
+    }
+    colour *= 1 + tint * 0.16;
+    // The light of the sky, on the edges of the body.
+    float3 rim = violet * float3(0.5, 0.42, 1) * 0.55 + gold * 0.25;
+    added += edge * bright * saturate(surface.smooth.y * 0.5 + 0.6) * rim;
+    added += through * membrane * drawing * drawing * float3(1.5, 0.75, 0.45);
+    return colour + added * (1 - saturate(colour));
+}
+#endif
+
 // The colour of a pixel, before it is mixed with what is behind. Ends here if it is invisible.
 float4 shade(PixelInput input) {
     Mixer mixer;
@@ -626,6 +723,9 @@ float4 shade(PixelInput input) {
     float3 colour = result.rgb / 255.0;
 #ifdef RICH
     colour = enrich(colour, input, surface, lit);
+#ifdef SKIN
+    colour = dress(colour, input, surface, mixer);
+#endif
 #endif
     uint fog = FOG >> 1 & 7;
     if (fog != 0) {

@@ -858,9 +858,17 @@ struct GxRenderer::Impl {
         }
         // Not the sky, and not leaves and grass: they are thin, and each of their samples would need its own light.
         const bool covers = (key.blend & 8) && (!(key.blend & 1) || (key.blend & 0xFE1) == 0x4A1);
-        if (sender->view().rich_light && item.solid && item.from_camera && covers && !key.logic && !each_sample &&
+        constexpr std::size_t kSunMap = kTextureCount - 2;
+        const bool skin = sender->view().fine_spyro && (state.bp[kPolishMark] & 512) && maps <= kSunMap;
+        if ((sender->view().rich_light || skin) && item.solid && item.from_camera && covers && !key.logic && !each_sample &&
             !state.bp[kSkyMark] && prepared.copies.empty() && is_on(false, item.area) && !is_on(true, item.area)) {
-            key.rich = 1;
+            key.rich = skin ? 2 : 1;
+            if (skin) {  // where the sun is, and its colour in one number
+                const auto light = [&](std::uint8_t i) { return bits(state.bp[kSunMark + i], 16, 8); };
+                look_at_sun(state);
+                p.scales[kSunMap] = {about.sun[0], about.sun[1], -about.sun[2],
+                                     static_cast<float>(light(0) << 16 | light(1) << 8 | light(2))};
+            }
             item.rich = true;
             p.fog_settings |= state.bp[kLightsMark] << 24;
         }
@@ -1005,7 +1013,7 @@ struct GxRenderer::Impl {
         notice_marks(state);
         if (transform_version != state.transform_version) {
             transform_version = state.transform_version;
-            transform = read_transform(state, sender->view().rich_light);
+            transform = read_transform(state, sender->view().rich_light || sender->view().fine_spyro);
         }
         const bool round = can_be_round(state, draw);
         if (prepared.pixels_version != state.pixels_version ||
@@ -1029,7 +1037,7 @@ struct GxRenderer::Impl {
         same &= give_matrices(state, draw.rows);
         const std::size_t transform_size =
             !prepared.all_special       ? sizeof transform
-            : sender->view().rich_light ? offsetof(Transform, channels)
+            : sender->view().rich_light || sender->view().fine_spyro ? offsetof(Transform, channels)
                                         : offsetof(Transform, lights) + light_count(transform) * sizeof(Light);
         same &= give(transform_given, state.transform_version, transform_size / 4,
                      [&](std::uint32_t* to) { std::memcpy(to, &transform, transform_size); });

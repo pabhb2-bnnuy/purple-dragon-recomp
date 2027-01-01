@@ -14,6 +14,7 @@ constexpr std::uint8_t kOverMark = 0x72;
 // Not 0 while it draws grass, and then another number each time.
 constexpr std::uint8_t kGrassMark = 0x73;
 // How much what it draws reflects, from 0 to 100, and 128 more if it has waves. Or how hot it is, and 256 more.
+// 512 more if it is the skin of Spyro.
 constexpr std::uint8_t kPolishMark = 0x74;
 constexpr std::uint8_t kLevelMark = 0x75;     // it changes when the level is whole, with its particles
 constexpr std::uint8_t kTimeMark = 0x76;      // hundredths of a second since the game started

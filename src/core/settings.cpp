@@ -114,6 +114,8 @@ void read_setting(Settings& s, std::string_view name, std::string_view value) {
         read_into(s.custom.round_models, value);
     } else if (name == "deep_light") {
         read_into(s.custom.deep_light, value);
+    } else if (name == "fine_spyro") {
+        read_into(s.custom.fine_spyro, value);
     } else if (name == "vsync") {
         read_into(s.vsync, value);
     } else if (name == "frame_limit") {
@@ -181,6 +183,7 @@ std::string write_settings(const Settings& s) {
     add("living_ground", yes_or_no(s.custom.living_ground), "Grass, snow and water notice who walks on them");
     add("round_models", yes_or_no(s.custom.round_models), "Characters have no corners where they should be round");
     add("deep_light", yes_or_no(s.custom.deep_light), "All things light up and darken those around them. Instead of contact_shadows and bounced_light");
+    add("fine_spyro", yes_or_no(s.custom.fine_spyro), "The wings of Spyro let the light through, and his scales shine");
     add("vsync", yes_or_no(s.vsync), "yes waits for the screen, so that the picture does not tear");
     add("frame_limit", std::to_string(s.frame_limit), "The most frames in a second. 0 is no limit");
     add("show_fps", yes_or_no(s.show_fps), "yes shows the frames of each second on the screen");

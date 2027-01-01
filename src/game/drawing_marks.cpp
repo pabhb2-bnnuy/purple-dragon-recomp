@@ -166,7 +166,8 @@ std::uint32_t polish_of(Cpu* c, std::uint32_t material) {
             letters += static_cast<char>(letter);
         }
         const Polish polish = find_polish(letters);
-        known.polish = static_cast<std::uint32_t>(polish.amount) | (polish.wavy ? 128 : 0) | (polish.hot ? 256 : 0);
+        known.polish = static_cast<std::uint32_t>(polish.amount) | (polish.wavy ? 128 : 0) |
+                       (polish.hot ? 256 : 0) | (letters == "A001_Spyro" ? 512 : 0);
     }
     return known.polish;
 }
