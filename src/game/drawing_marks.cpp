@@ -4,11 +4,14 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <span>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "core/drawing_marks.h"
 #include "game/film_camera.h"
+#include "game/lights.h"
 #include "game/polish.h"
 #include "game/shade_casters.h"
 #include "game/sun.h"
@@ -57,18 +60,33 @@ std::array<float, 3> shade_direction(const Sun& sun) {
     return {x * longer, kLowest, z * longer};
 }
 
-void mark_world(Cpu* c, const Sun& sun) {
+// Writes in the part of the chip that has the matrices.
+void mark_numbers(Cpu* c, std::uint16_t place, std::span<const float> numbers) {
     constexpr std::uint32_t kQueue = 0xCC008000;
     constexpr std::uint8_t kLoadMatrices = 0x10;
-    constexpr std::uint32_t kCount = 15;
+    store8(c, kQueue, kLoadMatrices);
+    store32(c, kQueue, static_cast<std::uint32_t>(numbers.size() - 1) << 16 | place);
+    for (const float number : numbers) store32(c, kQueue, std::bit_cast<std::uint32_t>(number));
+}
+
+void mark_world(Cpu* c, const Sun& sun) {
     const std::array<float, 3> shade = shade_direction(sun);
     set_shade_direction(shade);
     const std::uint32_t camera =
         Machine::call(*c, Machine::current().symbol("MKView_GetCameraMatrix__Fv"), {});
-    store8(c, kQueue, kLoadMatrices);
-    store32(c, kQueue, (kCount - 1) << 16 | kWorldMark);
-    for (std::uint32_t i = 0; i < 12; ++i) store32(c, kQueue, load32(c, camera + i / 3 * 16 + i % 3 * 4));
-    for (const float number : shade) store32(c, kQueue, std::bit_cast<std::uint32_t>(number));
+    std::array<float, 15> world{};
+    for (std::uint32_t i = 0; i < 12; ++i) world[i] = static_cast<float>(loadf(c, camera + i / 3 * 16 + i % 3 * 4));
+    std::ranges::copy(shade, world.begin() + 12);
+    mark_numbers(c, kWorldMark, world);
+
+    const std::vector<NearLight> lights = find_near_lights(c, kMostNearLights);
+    std::vector<float> numbers{static_cast<float>(lights.size())};
+    for (const NearLight& light : lights) {
+        numbers.insert(numbers.end(), light.place.begin(), light.place.end());
+        numbers.push_back(light.reach);
+        numbers.insert(numbers.end(), light.colour.begin(), light.colour.end());
+    }
+    mark_numbers(c, kNearLightsMark, numbers);
 }
 
 // The game draws the level, then what the cutscene adds, if there is one, and then the particles.

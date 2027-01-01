@@ -479,6 +479,14 @@ void GxSender::add_effect(SDL_GPUCommandBuffer* commands, const Item& item) {
         draw_sun_maps(commands, static_cast<std::size_t>(&item - frame_.items.data()), maps);
         effects_.sunlight(commands, frame_.canvas, flat, about, maps);
         flat_ = nullptr;
+    } else if (item.kind == Item::Mist) {
+        SunMaps maps;
+        AirLights lights;
+        std::memcpy(&maps, frame_.numbers.data() + item.transform.first, sizeof maps);
+        std::memcpy(&lights, frame_.numbers.data() + item.normals.first, sizeof lights);
+        if (item.casts) draw_sun_maps(commands, static_cast<std::size_t>(&item - frame_.items.data()), maps);
+        effects_.air(commands, frame_.canvas, about, maps, lights);
+        flat_ = nullptr;
     } else if (item.kind == Item::Reflect) {
         SDL_GPUTexture* const flat = make_flat(commands, nullptr);
         draw_mirrors(commands, static_cast<std::size_t>(&item - frame_.items.data()), false, about);

@@ -42,10 +42,11 @@ struct Enhancements {
     bool hot_air = false;          // air that trembles over lava
     bool rich_colours = false;     // more contrast, and more vivid colours
     bool sun_shadows = false;      // trees, rocks and ruins give shade where the sun is
+    bool live_air = false;         // mist that takes the light of the sun, fire and crystals
 
     bool operator==(const Enhancements&) const = default;
 };
-constexpr Enhancements kAllEnhancements{true, true, true, true, true, true, true, true, true, true, true, true, true};
+constexpr Enhancements kAllEnhancements{true, true, true, true, true, true, true, true, true, true, true, true, true, true};
 
 enum class Graphics {
     Original,

@@ -14,6 +14,7 @@
 #include "shaders/cast_cast_pixel.h"
 #include "shaders/cast_cast_vertex.h"
 #include "shaders/copy_vertex_main.h"
+#include "shaders/effects_air_main.h"
 #include "shaders/effects_blend_main.h"
 #include "shaders/effects_blur_main.h"
 #include "shaders/effects_bounce_main.h"
@@ -30,6 +31,7 @@
 #include "shaders/effects_lit_main.h"
 #include "shaders/effects_many_distance_main.h"
 #include "shaders/effects_mirror_main.h"
+#include "shaders/effects_mist_main.h"
 #include "shaders/effects_near_rays_main.h"
 #include "shaders/effects_rays_main.h"
 #include "shaders/effects_reflect_main.h"
@@ -39,6 +41,7 @@
 #include "shaders/effects_sky_main.h"
 #include "shaders/effects_smooth_heat_main.h"
 #include "shaders/effects_smooth_main.h"
+#include "shaders/effects_smooth_mist_main.h"
 #include "shaders/effects_smooth_sunlight_main.h"
 #include "shaders/effects_soften_across_main.h"
 #include "shaders/effects_soften_down_main.h"
@@ -128,7 +131,7 @@ GxEffects::~GxEffects() {
     for (SDL_GPUGraphicsPipeline* pipeline : {distance_, many_distance_, shadow_, smooth_, soften_across_,
                                               soften_down_, glow_across_, glow_down_, sky_, far_rays_, near_rays_,
                                               lit_, shrink_, gather_, spread_, mirror_, reflect_, blend_,
-                                              lens_, blur_, heat_, smooth_heat_, cast_, sunlight_, smooth_sunlight_}) {
+                                              lens_, blur_, heat_, smooth_heat_, cast_, sunlight_, smooth_sunlight_, mist_, smooth_mist_}) {
         SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     }
     for (const auto& [samples, pipeline] : shades_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
@@ -140,7 +143,8 @@ GxEffects::~GxEffects() {
     for (const auto& [samples, pipeline] : trembles_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     for (const auto& [samples, pipeline] : colours_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     for (const auto& [samples, pipeline] : tints_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
-    for (SDL_GPUShader* shader : {tint_, vertex_, shade_, glow_, ray_, bounce_, reflection_, focus_, tremble_, colour_}) {
+    for (const auto& [samples, pipeline] : airs_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
+    for (SDL_GPUShader* shader : {air_, tint_, vertex_, shade_, glow_, ray_, bounce_, reflection_, focus_, tremble_, colour_}) {
         SDL_ReleaseGPUShader(device_, shader);
     }
     SDL_ReleaseGPUSampler(device_, sampler_);
@@ -166,6 +170,9 @@ void GxEffects::get_ready(Uint32 width, Uint32 height) {
         shadow_ = create(k_effects_shadow_main, "shadow_main", kShadowFormat);
         smooth_ = create(k_effects_smooth_main, "smooth_main", kShadowFormat);
         tint_ = load_shader(device_, k_effects_tint_main, "tint_main", true, kTextureCount, 1);
+        air_ = load_shader(device_, k_effects_air_main, "air_main", true, kTextureCount, 1);
+        mist_ = create(k_effects_mist_main, "mist_main", kGlowFormat, 3);
+        smooth_mist_ = create(k_effects_smooth_mist_main, "smooth_mist_main", kGlowFormat);
         cast_ = create_cast_pipeline(device_);
         sunlight_ = create(k_effects_sunlight_main, "sunlight_main", kShadowFormat, 2);
         smooth_sunlight_ = create(k_effects_smooth_sunlight_main, "smooth_sunlight_main", kShadowFormat);
@@ -276,6 +283,7 @@ void GxEffects::rehearse(SDL_GPUCommandBuffer* commands, std::uint32_t samples) 
     shine(commands, tiny, nothing_, about);
     SDL_EndGPURenderPass(start_sun_maps(commands));
     sunlight(commands, tiny, nothing_, about, {});
+    air(commands, tiny, about, {}, {});
     SDL_EndGPURenderPass(start_mirrors(commands));
     reflect(commands, tiny, nothing_, about);
     warm(commands, tiny, nothing_, about);
@@ -385,6 +393,22 @@ void GxEffects::sunlight(SDL_GPUCommandBuffer* commands, const Canvas& canvas, S
     }
     SDL_GPUTexture* const seen = still(commands, canvas, flat);
     draw_to(commands, canvas.picture.colour, pipeline, {nothing_, shadows_, seen}, about, SDL_GPU_LOADOP_LOAD);
+}
+
+void GxEffects::air(SDL_GPUCommandBuffer* commands, const Canvas& canvas, const About& about, const SunMaps& maps,
+                    const AirLights& lights) {
+    measure(commands, canvas, about);
+    SDL_PushGPUFragmentUniformData(commands, 1, &maps, sizeof maps);
+    SDL_PushGPUFragmentUniformData(commands, 2, &lights, sizeof lights);
+    draw_to(commands, bright_, mist_, {distances_, nothing_, nothing_, nothing_, nothing_, sun_map_}, about);
+    draw_to(commands, half_rays_, smooth_mist_, {distances_, nothing_, nothing_, bright_}, about);
+    SDL_GPUGraphicsPipeline*& pipeline = airs_[canvas.samples];
+    if (!pipeline) {
+        pipeline = create_simple_pipeline(device_, vertex_, air_, kColourFormat, kColours, false, false, canvas.samples,
+                                          SDL_GPU_COMPAREOP_ALWAYS, Mix::Lighten);
+    }
+    draw_to(commands, canvas.picture.colour, pipeline, {distances_, nothing_, nothing_, half_rays_}, about,
+            SDL_GPU_LOADOP_LOAD);
 }
 
 SDL_GPURenderPass* GxEffects::start_mirrors(SDL_GPUCommandBuffer* commands) {

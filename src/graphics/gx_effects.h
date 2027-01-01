@@ -47,6 +47,9 @@ public:
     SDL_GPURenderPass* start_sun_maps(SDL_GPUCommandBuffer* commands);
     void sunlight(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about,
                   const SunMaps& maps);
+    // Adds the light of the air.
+    void air(SDL_GPUCommandBuffer* commands, const Canvas& canvas, const About& about, const SunMaps& maps,
+             const AirLights& lights);
     // To draw what reflects, with the numbers that mirror.hlsl needs, after measuring. Then adds what is seen in it.
     SDL_GPURenderPass* start_mirrors(SDL_GPUCommandBuffer* commands);
     void reflect(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
@@ -77,7 +80,8 @@ private:
     SDL_GPUDevice* device_;
     SDL_GPUShader *vertex_ = nullptr, *shade_ = nullptr, *glow_ = nullptr, *ray_ = nullptr, *bounce_ = nullptr;
     SDL_GPUShader *reflection_ = nullptr, *focus_ = nullptr, *tremble_ = nullptr, *colour_ = nullptr;
-    SDL_GPUShader* tint_ = nullptr;
+    SDL_GPUShader *tint_ = nullptr, *air_ = nullptr;
+    SDL_GPUGraphicsPipeline *mist_ = nullptr, *smooth_mist_ = nullptr;
     SDL_GPUGraphicsPipeline *distance_ = nullptr, *many_distance_ = nullptr;
     SDL_GPUGraphicsPipeline *shadow_ = nullptr, *smooth_ = nullptr;
     SDL_GPUGraphicsPipeline *cast_ = nullptr, *sunlight_ = nullptr, *smooth_sunlight_ = nullptr;
@@ -89,7 +93,7 @@ private:
     SDL_GPUGraphicsPipeline *lens_ = nullptr, *blur_ = nullptr, *heat_ = nullptr, *smooth_heat_ = nullptr;
     // By samples of the picture.
     std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> shades_, glows_, rays_, bounces_, reflections_, focuses_, trembles_, colours_;
-    std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> tints_;
+    std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> tints_, airs_;
     SDL_GPUSampler* sampler_ = nullptr;
     SDL_GPUTexture* nothing_ = nullptr;  // for the places that a shader does not use
     Uint32 width_ = 0, height_ = 0;  // of the next ones

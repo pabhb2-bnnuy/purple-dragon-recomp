@@ -106,6 +106,8 @@ void read_setting(Settings& s, std::string_view name, std::string_view value) {
         read_into(s.custom.rich_colours, value);
     } else if (name == "sun_shadows") {
         read_into(s.custom.sun_shadows, value);
+    } else if (name == "live_air") {
+        read_into(s.custom.live_air, value);
     } else if (name == "vsync") {
         read_into(s.vsync, value);
     } else if (name == "frame_limit") {
@@ -169,6 +171,7 @@ std::string write_settings(const Settings& s) {
     add("hot_air", yes_or_no(s.custom.hot_air), "Air trembles over lava");
     add("rich_colours", yes_or_no(s.custom.rich_colours), "Colours are more vivid and have more contrast");
     add("sun_shadows", yes_or_no(s.custom.sun_shadows), "Trees, rocks and ruins cast the shadow of the sun");
+    add("live_air", yes_or_no(s.custom.live_air), "There is mist, and the sun, fire and crystals light it up");
     add("vsync", yes_or_no(s.vsync), "yes waits for the screen, so that the picture does not tear");
     add("frame_limit", std::to_string(s.frame_limit), "The most frames in a second. 0 is no limit");
     add("show_fps", yes_or_no(s.show_fps), "yes shows the frames of each second on the screen");

@@ -416,6 +416,133 @@ float4 rays_main(PixelInput input) : SV_Target0 {
     return float4(saturate(light + noise / 255), 1);
 }
 
+// ---- The air ----
+// There is a little mist, more near the ground, that moves slowly. The sun lights it up where nothing covers it,
+// and so the shade of things is seen in the air: it follows the way from the camera to each pixel and asks the
+// maps of the sun. What the other lights give on that way has an exact answer, with no steps. It is done with
+// half as many pixels across and down.
+
+cbuffer AirLights : register(b2, space3) {
+    float4 world[4];  // the camera's right, up and ahead, and where it is
+    struct { float4 place, colour; } lamps[16];
+    uint lamp_count;
+    float has_sun;
+    float4 own_light;
+};
+
+static const float kAirEnd = 7000;     // there is no more air than this
+static const int kAirSteps = 20;
+static const float kSunInAir = 2.6;
+static const float kOwnLight = 0.9;    // of the mist, with the colour of the far fog of the level
+static const float kLampsInAir = 0.2;
+static const float kMostInAir = 0.5;   // and what is behind can always be seen
+
+float cell(float3 at) { return frac(sin(dot(at, float3(127.1, 311.7, 74.7))) * 43758.5453); }
+
+float cloud(float3 at) {
+    float3 low = floor(at), part = smoothstep(0, 1, at - low);
+    float2 o = float2(0, 1);
+    float4 near_four = lerp(float4(cell(low), cell(low + o.xyx), cell(low + o.xxy), cell(low + o.xyy)),
+                            float4(cell(low + o.yxx), cell(low + o.yyx), cell(low + o.yxy), cell(low + o.yyy)), part.x);
+    float2 two = lerp(near_four.xz, near_four.yw, part.y);
+    return lerp(two.x, two.y, part.z);
+}
+
+// How much mist there is in a place, around 1.
+float mist_at(float3 here) {
+    float3 spot = world[0].xyz * here.x + world[1].xyz * here.y + world[2].xyz * here.z;
+    float low = 0.25 + exp(-max(spot.y + 250, 0) / 350);  // thick near the ground, and a little above
+    spot = (spot + world[3].xyz) / 420 + float3(1, 0.15, 0.6) * sunlight.w * 0.05;
+    return low * (0.1 + 1.8 * smoothstep(0.3, 0.72, cloud(spot) * 0.7 + cloud(spot * 2.7) * 0.3));
+}
+
+float4 mist_main(PixelInput input) : SV_Target0 {
+    int2 pixel = int2(input.position.xy);
+    float3 to = place(pixel * 2);
+    float length_of_one = length(float3(to.xy / to.z, 1)), end = min(to.z, kAirEnd) * length_of_one;
+    float3 way = to / to.z / length_of_one;
+    static const float kTurns[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+    float turn = (kTurns[(pixel.x & 3) + (pixel.y & 3) * 4] + 0.5) / 16;
+
+    float3 light = 0;
+    {
+        float sum = 0, all_mist = 0, before = 0;
+        for (int i = 0; i < kAirSteps; ++i) {
+            float part = (i + 1.0) / kAirSteps, next = end * part * part;  // shorter steps near the camera
+            float3 here = way * lerp(before, next, turn);
+            float mist = (next - before) * mist_at(here), sun = has_sun;
+            for (int map = 0; map < 4 && sun > 0; ++map) {
+                float3 on_map = float3(dot(to_map[map * 3], float4(here, 1)), dot(to_map[map * 3 + 1], float4(here, 1)),
+                                       dot(to_map[map * 3 + 2], float4(here, 1)));
+                if (max(abs(on_map.x), abs(on_map.y)) > 0.98) continue;
+                sun = on_map.z < map_at(map, on_map.xy * float2(0.5, -0.5) + 0.5) + 2 / sunward.w;
+                break;
+            }
+            all_mist += mist;
+            sum += mist * sun;
+            before = next;
+        }
+        // More light comes from near the sun.
+        float facing = dot(way, sun.xyz), narrow = 0.55;
+        float shine = 0.25 + 0.75 * (1 - narrow * narrow) / pow(1 + narrow * narrow - 2 * narrow * facing, 1.5) / 3;
+        float3 vivid = saturate(lerp(dot(own_light.rgb, 1 / 3.0), own_light.rgb, 1.8));
+        light = sunlight.rgb * (1 - exp(-sum / kAirEnd * kSunInAir * shine)) +
+                vivid * (1 - exp(-all_mist / kAirEnd * kOwnLight)) * 0.5;
+    }
+    for (uint n = 0; n < lamp_count; ++n) {
+        float3 lamp = lamps[n].place.xyz;
+        float reach = lamps[n].place.w, along = clamp(dot(lamp, way), 0, end);
+        float aside = length(lamp - way * along);
+        if (aside >= reach) continue;
+        // All the light from one end to the other, if it fades with the square of the distance.
+        float middle = dot(lamp, way), core = max(aside, reach * 0.14);
+        float all = (atan((end - middle) / core) + atan(middle / core)) / core * reach * 0.1;
+        float fade = 1 - aside / reach;
+        light += lamps[n].colour.rgb * all * fade * fade * kLampsInAir * (0.4 + 0.6 * mist_at(way * along));
+    }
+    return float4(light, 1);
+}
+
+// Joins what 4x4 pixels have found, if they are as far.
+float4 smooth_mist_main(PixelInput input) : SV_Target0 {
+    int2 pixel = int2(input.position.xy);
+    float here = min(distances.Load(int3(pixel * 2, 0)), kAirEnd), all = 0;
+    float3 sum = 0;
+    for (int y = -2; y < 2; ++y) {
+        for (int x = -2; x < 2; ++x) {
+            int2 other = pixel + int2(x, y);
+            float away = min(distances.Load(int3(other * 2, 0)), kAirEnd);
+            float weight = saturate(1 - abs(away - here) / (40 + here * 0.15)) + 0.0001;
+            sum += rays_so_far.Load(int3(other, 0)).rgb * weight;
+            all += weight;
+        }
+    }
+    return float4(sum / all, 1);
+}
+
+// Of the four nearest ones, it takes more from those that are as far as the pixel.
+float4 air_main(PixelInput input) : SV_Target0 {
+    float2 whole;
+    distances.GetDimensions(whole.x, whole.y);
+    float here = min(distances.Load(int3(input.uv * whole, 0)), kAirEnd), all = 0;
+    float2 spot = input.uv * whole / 2 - 0.5;
+    int2 corner = int2(floor(spot));
+    float2 part = spot - corner;
+    float3 sum = 0;
+    for (int i = 0; i < 4; ++i) {
+        int2 other = corner + int2(i & 1, i >> 1);
+        float away = min(distances.Load(int3(other * 2, 0)), kAirEnd);
+        float2 near = lerp(1 - part, part, float2(i & 1, i >> 1));
+        float weight = (near.x * near.y + 0.001) * (saturate(1 - abs(away - here) / (40 + here * 0.15)) + 0.001);
+        sum += rays_so_far.Load(int3(max(other, 0), 0)).rgb * weight;
+        all += weight;
+    }
+    float noise = frac(52.9829189 * frac(dot(input.position.xy, float2(0.06711056, 0.00583715)))) - 0.5;
+    float3 light = sum / all;
+    float most = max(light.r, max(light.g, light.b));
+    return float4(saturate(light / (1 + most / kMostInAir) + noise / 255), 1);
+}
+
 // ---- Light that bounces ----
 // What shines in the picture lights up what is near it with its colour. Each pixel looks at some places
 // around, at any distance, and adds the light that comes to its surface from them. It is done with half as

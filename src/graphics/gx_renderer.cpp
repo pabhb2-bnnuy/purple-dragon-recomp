@@ -183,6 +183,7 @@ struct GxRenderer::Impl {
     } prepared;
     // For the enhancements.
     GxEffects::About about;  // the last solid things of the scene
+    Float4 fog_colour{};
     std::uint32_t scene_mark = 0, level_mark = 0, over_mark = 0;  // the last ones
     bool gives_shade = true;  // whether what comes next does, as the ground and the trees, and not Spyro
     bool polished = false;  // whether something in the picture reflects
@@ -251,6 +252,7 @@ struct GxRenderer::Impl {
     [[nodiscard]] bool has_hot_air() const { return frame.canvas.reads_depth && sender->view().hot_air; }
     [[nodiscard]] bool has_bounced_light() const { return frame.canvas.reads_depth && sender->view().bounced_light; }
     [[nodiscard]] bool has_sun_shadows() const { return frame.canvas.reads_depth && sender->view().sun_shadows; }
+    [[nodiscard]] bool has_live_air() const { return frame.canvas.reads_depth && sender->view().live_air; }
     [[nodiscard]] bool has_sun_rays() const { return frame.canvas.reads_depth && sender->view().sun_rays; }
 
     // The canvas for these rows of picture: the same one, or another if something has changed.
@@ -266,7 +268,7 @@ struct GxRenderer::Impl {
         const GxView& view = sender->view();
         canvas.reads_depth = finished_scale || view.soft_particles || view.contact_shadows || view.soft_shadows ||
                              view.sun_rays || view.bounced_light || view.reflections || view.film_focus ||
-                             view.hot_air || view.sun_shadows;
+                             view.hot_air || view.sun_shadows || view.live_air;
         canvas.enlarged = finished_scale ? 1 : sender->view().enlarged;
         const auto sized = [](Scale size, float all_rows) {
             return Surface{nullptr, nullptr, size, static_cast<Uint32>(std::lround(kCanvasWidth * size.x)),
@@ -619,6 +621,7 @@ struct GxRenderer::Impl {
                       (lens[1][2] + 1 + 2 * seen.y / seen.h) / lens[1][1]};
         if (const std::uint32_t fog = bits(p.fog_settings, 21, 3)) {  // some things have none
             about.fog = fog;
+            fog_colour = p.fog_colour;
             about.fog_a = p.fog_a;
             about.fog_b = p.fog_b;
             about.fog_c = p.fog_c;
@@ -656,16 +659,32 @@ struct GxRenderer::Impl {
         joinable = false;
     }
 
-    void add_sun_shadows(const GxState& state) {
+    Block add_numbers(const void* from, std::size_t size) {
+        const Block block{static_cast<std::uint32_t>(frame.numbers.size()), static_cast<std::uint32_t>(size / 4)};
+        std::memcpy(frame.numbers.add(block.size), from, size);
+        return block;
+    }
+
+    // The shade of the sun, and the light of the air.
+    void add_sunlight(const GxState& state) {
         std::array<float, 15> world{};
         for (std::size_t i = 0; i < world.size(); ++i) world[i] = state.xf_float(kWorldMark + i);
-        if (world[12] == 0 && world[13] == 0 && world[14] == 0) return;  // no sun
+        const bool has_sun = world[12] != 0 || world[13] != 0 || world[14] != 0;
         const auto& lens = transform.projection;
-        const SunMaps maps = find_sun_maps(world, {1 / lens[0][0], 1 / lens[1][1]});
+        const SunMaps maps = has_sun ? find_sun_maps(world, {1 / lens[0][0], 1 / lens[1][1]}) : SunMaps{};
         Item item;
-        item.transform = {static_cast<std::uint32_t>(frame.numbers.size()), sizeof maps / 4};
-        std::memcpy(frame.numbers.add(item.transform.size), &maps, sizeof maps);
-        add_effect(Item::Sunlight, item);
+        item.transform = add_numbers(&maps, sizeof maps);
+        const bool shades = has_sun && has_sun_shadows();
+        if (shades) add_effect(Item::Sunlight, item);
+        if (!has_live_air()) return;
+        std::array<float, 1 + kMostNearLights * 7> numbers{};
+        for (std::size_t i = 0; i < numbers.size(); ++i) numbers[i] = state.xf_float(kNearLightsMark + i);
+        AirLights lights = find_air_lights(world, numbers);
+        lights.own_light = fog_colour;
+        item.normals = add_numbers(&lights, sizeof lights);
+        item.casts = !shades;  // the maps are not there yet
+        look_at_sun(state);
+        add_effect(Item::Mist, item);
     }
 
     // Works out everything about how to draw with the current settings.
@@ -819,7 +838,7 @@ struct GxRenderer::Impl {
             item.faint = (key.blend & 1) != 0;
         }
         // The characters have a shadow of their own in the game.
-        if (has_sun_shadows() && item.solid && item.from_camera && gives_shade && !state.bp[kSkyMark] &&
+        if ((has_sun_shadows() || has_live_air()) && item.solid && item.from_camera && gives_shade && !state.bp[kSkyMark] &&
             draw.vertices != GxVertices::Wide && draw.shape == GxShape::Triangles) {
             item.casts = true;
             if (each_sample && prepared.copies.empty()) item.cut = 128;
@@ -914,11 +933,11 @@ struct GxRenderer::Impl {
         if (state.bp[kCastMark]) gives_shade = false;  // the characters come after this
         if (about.slope == 0) return;
         if (is_scene) {
-            if (has_sun_shadows()) add_sun_shadows(state);
             if (has_shadows()) add_effect(Item::Shade);
+            if (has_sun_shadows() || has_live_air()) add_sunlight(state);
             const bool has_rays = has_sun_rays() && look_at_sun(state);
             if (has_rays) add_effect(Item::Shine);
-            if (has_shadows() || has_rays || has_sun_shadows()) measured = true;  // for that
+            if (has_shadows() || has_rays || has_sun_shadows() || has_live_air()) measured = true;  // for that
         }
         if (is_level) {
             const bool reflects = polished && has_reflections();

@@ -20,7 +20,24 @@ struct SunMaps {
     Float4 sun{};         // where it is, for the camera, and how deep the maps are
 };
 
+// What the air needs to know: see effects.hlsl.
+struct AirLights {
+    std::array<Float4, 4> world{};  // the camera's right, up and ahead, and where it is
+    struct Light {
+        Float4 place{};   // for the camera: to the right, up and ahead, and how far it reaches
+        Float4 colour{};
+    };
+    std::array<Light, 16> lights{};
+    std::uint32_t count = 0;
+    float sun = 0;  // 1 if there is one
+    std::array<float, 2> padding{};
+    Float4 own_light{};  // the colour of the far fog
+};
+
 // `world` has what kWorldMark says, and `lens` is how far to the side and up the camera sees, one unit ahead.
 SunMaps find_sun_maps(std::span<const float, 15> world, std::array<float, 2> lens);
+
+// `numbers` has what kNearLightsMark says.
+AirLights find_air_lights(std::span<const float, 15> world, std::span<const float> numbers);
 
 }  // namespace purple

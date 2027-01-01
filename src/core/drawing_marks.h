@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 namespace purple {
@@ -28,5 +29,9 @@ constexpr std::uint8_t kParticleMark = 0x7F;  // not 0 while fire, smoke and the
 // decimals. From this one on, five threes: what is right, up and ahead for the camera, where it is, and where
 // the light that gives shade comes from. All of the world. The last three are 0 if there is none.
 constexpr std::uint16_t kWorldMark = 0x700;
+// How many lights there are near the camera, and seven numbers for each: where it is in the world, how far it
+// reaches, and its colour.
+constexpr std::uint16_t kNearLightsMark = 0x710;
+constexpr std::size_t kMostNearLights = 16;
 
 }  // namespace purple

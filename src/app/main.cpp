@@ -403,7 +403,7 @@ void run(const Options& options) {
         port->loop.set_limit(renderer.makes_up_frames() && limit > 0 ? std::max((limit + 1) / 2, 30u) : limit);
         send_drawing_marks(enhancements(settings()) != Enhancements{});
         see_farther(enhancements(settings()).far_view);
-        keep_shade_casters(enhancements(settings()).sun_shadows);
+        keep_shade_casters(enhancements(settings()).sun_shadows || enhancements(settings()).live_air);
         port->picture.set_shape(display.shape(settings()));
         port->picture.set_extra_view(settings().field_of_view);
         port->camera.set_stick_speed(settings().camera_speed / 100.0);

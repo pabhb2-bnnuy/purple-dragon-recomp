@@ -1,5 +1,6 @@
 #include "graphics/sun_maps.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace purple {
@@ -53,6 +54,25 @@ SunMaps find_sun_maps(std::span<const float, 15> world, std::array<float, 2> len
     for (std::size_t i = 0; i < 3; ++i) maps.sun[i] = static_cast<float>(dot(sun, camera[i]));
     maps.sun[3] = static_cast<float>(2 * kDepth);
     return maps;
+}
+
+AirLights find_air_lights(std::span<const float, 15> world, std::span<const float> numbers) {
+    AirLights air;
+    for (std::size_t i = 0; i < 12; ++i) air.world[i / 3][i % 3] = world[i];
+    air.sun = world[12] != 0 || world[13] != 0 || world[14] != 0 ? 1.0f : 0.0f;
+    const std::size_t room = std::min((numbers.size() - 1) / 7, air.lights.size());
+    air.count = std::min(static_cast<std::uint32_t>(numbers[0]), static_cast<std::uint32_t>(room));
+    for (std::size_t i = 0; i < air.count; ++i) {
+        const auto light = numbers.subspan(1 + i * 7, 7);
+        for (std::size_t way = 0; way < 3; ++way) {
+            for (std::size_t n = 0; n < 3; ++n) {
+                air.lights[i].place[way] += air.world[way][n] * (light[n] - air.world[3][n]);
+            }
+        }
+        air.lights[i].place[3] = light[3];
+        air.lights[i].colour = {light[4], light[5], light[6], 0};
+    }
+    return air;
 }
 
 }  // namespace purple
