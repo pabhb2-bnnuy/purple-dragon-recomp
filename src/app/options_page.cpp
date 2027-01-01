@@ -52,6 +52,10 @@ constexpr Text kSoftParticles{"Soft Particles", "Partículas suaves", "Particule
                               "Particelle morbide", "Zachte deeltjes"};
 constexpr Text kContactShadows{"Contact Shadows", "Sombras de contacto", "Ombres de contact", "Kontaktschatten",
                                "Ombre di contatto", "Contactschaduw"};
+constexpr Text kSoftShadows{"Soft Shadows", "Sombras suaves", "Ombres douces", "Weiche Schatten",
+                            "Ombre morbide", "Zachte schaduw"};
+constexpr Text kSmoothGlow{"Smooth Glow", "Brillo suave", "Lueur douce", "Sanftes Leuchten", "Bagliore morbido",
+                           "Zachte gloed"};
 constexpr Text kOn{"On", "Sí", "Oui", "Ein", "Sì", "Aan"};
 constexpr Text kOff{"Off", "No", "Non", "Aus", "No", "Uit"};
 
@@ -253,6 +257,8 @@ std::vector<MenuPage> make_options_pages(const OptionsPage& page, std::string_vi
     };
     looks.options.push_back(enhancement(kSoftParticles, &Enhancements::soft_particles));
     looks.options.push_back(enhancement(kContactShadows, &Enhancements::contact_shadows));
+    looks.options.push_back(enhancement(kSoftShadows, &Enhancements::soft_shadows));
+    looks.options.push_back(enhancement(kSmoothGlow, &Enhancements::smooth_glow));
     return {std::move(out), std::move(looks)};
 }
 

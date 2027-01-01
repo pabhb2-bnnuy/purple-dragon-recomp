@@ -93,6 +93,8 @@ FPS* counts them apart. It is AMD's FSR 3.1, and works with cards of any brand.
 | Graphics | **Original**, as it comes. **Enhanced**, with everything below. Or Custom, with what you choose |
 | Soft Particles | Fire and smoke fade where they touch something, and do not end in a straight line |
 | Contact Shadows | A little darker where things meet: under rocks, between leaves, around Spyro's feet |
+| Soft Shadows | The shadows of Spyro, his enemies and things do not have edges cut with scissors |
+| Smooth Glow | What shines around crystals, lava and lights has no steps or stripes. It is a small change |
 
 They are kept in `settings.ini`, next to your saved games: `Saved Games\Purple Dragon Recomp`, in your user
 folder. Those are ordinary `.gci` files, one kind that GameCube tools use for copies of a memory card.

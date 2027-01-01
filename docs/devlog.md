@@ -411,3 +411,33 @@ antialiasing, both kinds of FSR, 4:3, 21:9 and 32:9, and changing it from the pa
 
 **Not checked:** NVIDIA and Intel cards. 4K. The six languages were written, but seen on screen only in English. One
 frame of 362 ms in one measurement, which did not happen again in four more, and we do not know why.
+
+## 1 January 2027: shadows with soft edges, and a smoother glow
+
+**Asked for:** the second part of the enhancements, with the same rules.
+
+**What worked**
+- Reading how the game does it before adding anything. It already has real shadows, with the shape of each
+  character: it counts in the alpha of the picture how many shadows cover each pixel, and then darkens it all at once.
+  Only that last step had to be ours, so the shadows are as dark and fall in the same places as always.
+- Spreading the shadow over the ground instead of over the screen. Far away it is spread less, and it does not
+  climb onto what is in front.
+- Removing things to look at them. With the glow taken out of one picture and not of the other, the difference is the
+  glow alone. Made eight times brighter, it had stripes and steps.
+
+**What didn't**
+- The first shadows were too soft: Spyro's tail had none left. They are less than half as soft now.
+- The first comparison showed differences all over the picture. The test was wrong: the settings of an older test
+  had turned on the contact shadows too.
+
+**To be honest about the glow:** it is a small change. It was less bad than we thought, and making it stronger or wider
+would not have been the same game. The stripes are gone, and most people will not notice.
+
+**Checked by script:** with the original look, 45 pictures in 15 parts of the levels are the same as before, byte by
+byte. One was different the first time that the new program ran, as the last time. The same 45 places enhanced, every kind
+of antialiasing, both kinds of FSR, 4:3 and 32:9, and changing it from the pause. The slowest place measured runs at
+265 fps. [All the numbers](timing.md#the-enhancements).
+
+**Not checked:** NVIDIA and Intel cards. 4K. The new texts, on screen in other languages than English. The heaviest
+fights of the later levels. And there was again one long frame, of 240 ms, waiting for the card. It did not
+come back in two more measurements nor in two long ones, and we still do not know why.

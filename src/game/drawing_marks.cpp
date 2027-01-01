@@ -5,7 +5,7 @@
 namespace purple {
 namespace {
 
-Function g_draw_cutscene = nullptr, g_draw_particles = nullptr;
+Function g_draw_cutscene = nullptr;
 bool g_wanted = false;
 std::uint32_t g_levels = 0;  // how many times a level has been drawn
 
@@ -22,22 +22,33 @@ void draw_cutscene(Cpu* c) {
     g_draw_cutscene(c);
 }
 
-void draw_particles(Cpu* c) {
-    const bool wanted = g_wanted;
-    if (wanted) mark(c, kParticleMark, 1);
-    g_draw_particles(c);
-    if (wanted) mark(c, kParticleMark, 0);
-}
+// Makes a function of the game say when it starts and when it ends.
+template <std::uint8_t kMark>
+struct Marked {
+    static inline Function original = nullptr;
+
+    static void run(Cpu* c) {
+        const bool wanted = g_wanted;
+        if (wanted) mark(c, kMark, 1);
+        original(c);
+        if (wanted) mark(c, kMark, 0);
+    }
+
+    static void install(Machine& machine, const char* name) {
+        original = machine.original(name);
+        machine.replace(name, run);
+    }
+};
 
 }  // namespace
 
 void install_drawing_marks(Machine& machine) {
     constexpr const char* kCutscene = "Draw__14CutsceneSystemFv";
-    constexpr const char* kParticles = "Draw__20MKBaseParticleSystemFP6MatrixP9MKVector4";
     g_draw_cutscene = machine.original(kCutscene);
-    g_draw_particles = machine.original(kParticles);
     machine.replace(kCutscene, draw_cutscene);
-    machine.replace(kParticles, draw_particles);
+    Marked<kParticleMark>::install(machine, "Draw__20MKBaseParticleSystemFP6MatrixP9MKVector4");
+    Marked<kCastMark>::install(machine, "MKShadow_EndScene__FbbP9MKVector4");
+    Marked<kGlowMark>::install(machine, "MKMat_MK2_ApplyGlow__Ff19MKMat_Glow_Viewport");
 }
 
 void send_drawing_marks(bool wanted) { g_wanted = wanted; }

@@ -31,10 +31,12 @@ enum class FsrQuality { Native, Quality, Balanced, Performance };
 struct Enhancements {
     bool soft_particles = false;   // fire and smoke fade where they touch something, instead of being cut
     bool contact_shadows = false;  // a little shadow in corners, and where things touch
+    bool soft_shadows = false;     // the shadows of characters and things have soft edges
+    bool smooth_glow = false;      // what shines around lights and lava has no steps
 
     bool operator==(const Enhancements&) const = default;
 };
-constexpr Enhancements kAllEnhancements{true, true};
+constexpr Enhancements kAllEnhancements{true, true, true, true};
 
 enum class Graphics {
     Original,

@@ -55,8 +55,8 @@ that take a while to make. `SlowNote` notes what may have held up a frame, for `
 The game's own functions, written again. `MainLoop` drives it at any frame rate, `trails.cpp` and
 `spyro_speed.cpp` do what cannot be corrected with a simple rule. [Timing](timing.md) explains why.
 `ground_marks.cpp` corrects a mistake of the original: footprints, and the earth of each step, covered the fire.
-`drawing_marks.cpp` tells the renderer when the level is complete and which shapes are particles, with two settings
-that the graphics chip did not have. It writes them only if an enhancement needs them.
+`drawing_marks.cpp` tells the renderer when the level is complete and which shapes are particles, shadows or glow, with
+settings that the graphics chip did not have. It writes them only if an enhancement needs them.
 
 The rest is for the options:
 
@@ -148,6 +148,9 @@ frame it waits until the one before has been sent.
   pixel is, and from that the contact shadows, before the particles are drawn. Particles use the same distances
   to fade near what is behind them. That needs a shader made for them, so until it is ready they are drawn as in
   the original. With the original look nothing of this runs.
+  The game leaves in the alpha of the picture where the shadows of things fall, and then darkens it with one large
+  shape. With soft shadows we draw that step instead: the same darkness, spread over the surface where it falls. The
+  glow is the game's own too, and only the last step, where it is added to the picture, is ours.
 
 Shaders are HLSL, compiled during the build with the Windows SDK's `dxc`.
 

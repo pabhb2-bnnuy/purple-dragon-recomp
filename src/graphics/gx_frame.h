@@ -66,7 +66,7 @@ enum class Layer { Picture, Below, Finished };
 // Something to do for a frame. They are collected first, so that all the vertices can be sent to
 // the graphics card at once, and then done in order.
 struct Item {
-    enum Kind { Draw, Copy, Fill, Join, Enlarge, Measure, Shade, Nothing } kind = Draw;
+    enum Kind { Draw, Copy, Fill, Join, Enlarge, Measure, Shade, Soften, Glow, Nothing } kind = Draw;
     // Draw
     SDL_GPUGraphicsPipeline* pipeline = nullptr;
     bool logic = false;  // needs to know what is behind
@@ -77,7 +77,7 @@ struct Item {
     bool solid = false;  // writes its depth
     bool soft = false;   // needs to know how far what is behind is
     Uint32 first_index = 0, index_count = 0;
-    Block positions, normals, finals, transform, pixels;  // in Measure and Shade, the last one is GxEffects::About
+    Block positions, normals, finals, transform, pixels;  // in the effects, the last one is GxEffects::About
     std::array<SDL_GPUTextureSamplerBinding, kTextureCount> textures{};
     SDL_GPUViewport viewport{};
     std::array<float, 4> area{};  // corner and size, in the game's pixels

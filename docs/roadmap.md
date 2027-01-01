@@ -72,7 +72,7 @@ the mood of 2006 stay. It has to work with any antialiasing, FSR, picture shape 
 - [x] The page, with Original, Enhanced, and Custom to choose each one
 - [x] Soft particles: fire and smoke do not end in a straight line where they touch something
 - [x] Contact shadows: a little darker where things meet, like under a rock
-- [ ] Shadows with soft edges, and a glow of better quality
+- [x] Shadows with soft edges, and a glow without steps or stripes
 - [ ] See further, and light worked out for each pixel. First, find out if it can be done
 
 ## Phase 7: Texture packs

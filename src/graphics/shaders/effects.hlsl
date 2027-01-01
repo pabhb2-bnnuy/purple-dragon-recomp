@@ -43,6 +43,7 @@ float many_distance_main(PixelInput input) : SV_Target0 { FARTHEST(many_depths.L
 Texture2D<float> distances : register(t0, space2);
 Texture2D<float> shadows : register(t1, space2);
 Texture2D picture : register(t2, space2);
+SamplerState shadow_sampler : register(s1, space2);
 SamplerState smooth_sampler : register(s2, space2);
 
 static const float kRadius = 80;         // in the game's units
@@ -68,6 +69,17 @@ float fogginess(float away) {
     return amount;
 }
 
+// The direction of the surface, and what a pixel more across and down is on it. Of the neighbours, it looks
+// at those that are more likely to be on the same one.
+float3 surface(int2 pixel, float3 here, out float3 across, out float3 down) {
+    float3 left = here - place(pixel - int2(1, 0)), right = place(pixel + int2(1, 0)) - here;
+    float3 above = here - place(pixel - int2(0, 1)), under = place(pixel + int2(0, 1)) - here;
+    across = abs(left.z) < abs(right.z) ? left : right;
+    down = abs(above.z) < abs(under.z) ? above : under;
+    float3 normal = cross(across, down);
+    return normalize(dot(normal, here) > 0 ? -normal : normal);
+}
+
 float shadow_main(PixelInput input) : SV_Target0 {
     int2 pixel = int2(input.position.xy);
     float3 here = place(pixel);
@@ -75,11 +87,7 @@ float shadow_main(PixelInput input) : SV_Target0 {
     distances.GetDimensions(whole.x, whole.y);
     float size = min(kRadius * reach / here.z, kLargestRadius * whole.y);
     if (size < 2) return 1;
-    // The direction of the surface, from the neighbours that are more likely to be on it.
-    float3 left = here - place(pixel - int2(1, 0)), right = place(pixel + int2(1, 0)) - here;
-    float3 above = here - place(pixel - int2(0, 1)), under = place(pixel + int2(0, 1)) - here;
-    float3 normal = cross(abs(left.z) < abs(right.z) ? left : right, abs(above.z) < abs(under.z) ? above : under);
-    normal = normalize(dot(normal, here) > 0 ? -normal : normal);
+    float3 across, down, normal = surface(pixel, here, across, down);
 
     // Each of 4x4 pixels looks in other directions, and the next step puts them together.
     static const float kTurns[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
@@ -119,4 +127,63 @@ SamplerState between : register(s0, space2);
 
 float4 shade_main(PixelInput input) : SV_Target0 {
     return float4(finished.SampleLevel(between, input.uv, 0).xxx, 1);
+}
+
+// ---- Soft edges for the shadows of things ----
+// The game marks in the alpha of the picture how much darker each pixel has to be. We spread it over the
+// surface where it falls, first across and then down.
+
+static const float kSoftness = 2.5;  // in the game's units; a shadow goes from nothing to all in some 3 of these
+static const float kLargestSoftness = 0.02;  // of the height of the picture
+static const float kSameSurface = 15;  // what is higher over the surface than this is another one
+static const int kSteps = 6;  // to each side
+
+float soften(PixelInput input, bool is_across) {
+    int2 pixel = int2(input.position.xy);
+    float2 whole;
+    distances.GetDimensions(whole.x, whole.y);
+    float3 here = place(pixel), across, down, normal = surface(pixel, here, across, down);
+    float spread = min(kSoftness / max(length(is_across ? across : down), 0.0001), kLargestSoftness * whole.y);
+    float sum = 0, all = 0;
+    for (int i = -kSteps; i <= kSteps; ++i) {
+        float part = i * 2.5 / kSteps;
+        float2 away = (is_across ? float2(1, 0) : float2(0, 1)) * part * spread;
+        float height = abs(dot(place(pixel + int2(round(away))) - here, normal));
+        float weight = i == 0 ? 1 : exp(-part * part / 2) * saturate(2 - 2 * height / kSameSurface);
+        float2 uv = input.uv + away / whole;
+        sum += weight * (is_across ? picture.SampleLevel(smooth_sampler, uv, 0).a
+                                   : shadows.SampleLevel(shadow_sampler, uv, 0));
+        all += weight;
+    }
+    return sum / all;
+}
+
+float soften_across_main(PixelInput input) : SV_Target0 { return soften(input, true); }
+float soften_down_main(PixelInput input) : SV_Target0 { return 1 - soften(input, false); }
+
+// ---- The glow ----
+// The game blurs what shines with a few copies some pixels apart, in a tiny picture that it then makes as
+// large as the screen: it has stripes and steps. Another blur, as wide as those pixels, takes them away.
+
+Texture2D glow : register(t0, space2);
+static const float kGlowSide = 128;  // of that picture, in pixels
+
+float4 blur(PixelInput input, float2 direction) {
+    float4 sum = 0;
+    float all = 0;
+    for (int i = -6; i <= 6; ++i) {
+        float weight = exp(-i * i / 8.0);
+        sum += weight * glow.SampleLevel(between, input.uv + direction * i / 2 / kGlowSide, 0);
+        all += weight;
+    }
+    return sum / all;
+}
+
+float4 glow_across_main(PixelInput input) : SV_Target0 { return blur(input, float2(1, 0)); }
+float4 glow_down_main(PixelInput input) : SV_Target0 { return blur(input, float2(0, 1)); }
+
+// The game adds it twice. The picture has steps too, and a little noise hides them.
+float4 glow_main(PixelInput input) : SV_Target0 {
+    float noise = frac(52.9829189 * frac(dot(input.position.xy, float2(0.06711056, 0.00583715)))) - 0.5;
+    return float4(max(glow.SampleLevel(between, input.uv, 0).rgb * 2 + noise / 255, 0), 1);
 }

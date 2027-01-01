@@ -177,6 +177,7 @@ struct GxRenderer::Impl {
         bool opaque_colours = false;
         bool all_joinable = false;  // see add_draw
         bool all_special = false;   // see GxPipelines::Found
+        Item::Kind kind = Item::Draw;  // or what we do instead
         std::vector<CopiedTexture*> copies;  // that it reads
         std::vector<Item> items;  // with everything but the shape itself; empty if it is not seen
     } prepared;
@@ -241,6 +242,7 @@ struct GxRenderer::Impl {
         return frame.canvas.reads_depth && sender->view().soft_particles;
     }
     [[nodiscard]] bool has_shadows() const { return frame.canvas.reads_depth && sender->view().contact_shadows; }
+    [[nodiscard]] bool has_soft_shadows() const { return frame.canvas.reads_depth && sender->view().soft_shadows; }
 
     // The canvas for these rows of picture: the same one, or another if something has changed.
     // With FSR there is also a scale for the finished picture.
@@ -252,7 +254,8 @@ struct GxRenderer::Impl {
             while (samples > 1 && !SDL_GPUTextureSupportsSampleCount(device, format, sample_count(samples))) samples /= 2;
         }
         canvas.samples = samples;
-        canvas.reads_depth = finished_scale || sender->view().soft_particles || sender->view().contact_shadows;
+        const GxView& view = sender->view();
+        canvas.reads_depth = finished_scale || view.soft_particles || view.contact_shadows || view.soft_shadows;
         canvas.enlarged = finished_scale ? 1 : sender->view().enlarged;
         const auto sized = [](Scale size, float all_rows) {
             return Surface{nullptr, nullptr, size, static_cast<Uint32>(std::lround(kCanvasWidth * size.x)),
@@ -611,8 +614,18 @@ struct GxRenderer::Impl {
         }
     }
 
-    void add_effect(Item::Kind kind) {
-        Item item;
+    // Whether we do it in another way.
+    [[nodiscard]] Item::Kind kind_of(const GxState& state, const Item& item, const PipelineKey& key) const {
+        constexpr std::uint32_t kAdds = 0x129, kDarkens = 0x0E9;  // by the alpha of what is there
+        const std::uint32_t mix = key.blend & 0xFE9;
+        if (item.from_camera || !is_on(false, item.area)) return Item::Draw;
+        if (state.bp[kCastMark] && mix == kDarkens && has_soft_shadows() && about.slope != 0) return Item::Soften;
+        const bool twice = bits(state.bp[0xC0], 20, 2) == 1;
+        const bool is_glow = state.bp[kGlowMark] && mix == kAdds && twice && !prepared.copies.empty();
+        return is_glow && sender->view().smooth_glow ? Item::Glow : Item::Draw;
+    }
+
+    void add_effect(Item::Kind kind, Item item = {}) {
         item.kind = kind;
         item.pixels = {static_cast<std::uint32_t>(frame.numbers.size()), sizeof about / 4};
         std::memcpy(frame.numbers.add(item.pixels.size), &about, sizeof about);
@@ -630,6 +643,7 @@ struct GxRenderer::Impl {
         prepared.items.clear();
         prepared.copies.clear();
         prepared.all_special = true;
+        prepared.kind = Item::Draw;
 
         const std::uint32_t cull = bits(state.bp[0], 14, 2);
         if (cull == 3) return;
@@ -736,6 +750,7 @@ struct GxRenderer::Impl {
             }
         }
 
+        prepared.kind = kind_of(state, item, key);
         std::size_t maps = 0;  // up to the last one that it uses
         for (std::uint32_t i = 0; i < p.stage_count; ++i) {
             if (p.stages[i].order & 64) maps = std::max<std::size_t>(maps, (p.stages[i].order & 7) + 1);
@@ -863,6 +878,7 @@ struct GxRenderer::Impl {
             return;
         }
         for (CopiedTexture* copied : prepared.copies) copied->used = true;
+        if (prepared.kind != Item::Draw) return add_effect(prepared.kind, prepared.items.front());
         same &= give_matrices(state, draw.rows);
         const std::size_t transform_size =
             prepared.all_special ? offsetof(Transform, lights) + light_count(transform) * sizeof(Light) : sizeof transform;

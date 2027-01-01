@@ -88,6 +88,8 @@ Entra en **Options → PC Options**, en el menú principal o en la pausa:
 | Graphics | **Original**, como viene. **Enhanced** (mejorado), con todo lo de abajo. O Custom, con lo que elijas |
 | Soft Particles | El fuego y el humo se desvanecen donde tocan algo, en vez de acabar en línea recta |
 | Contact Shadows | Un poco más oscuro donde las cosas se juntan: bajo las rocas, entre las hojas, a los pies de Spyro |
+| Soft Shadows | Las sombras de Spyro, los enemigos y las cosas ya no tienen el borde cortado a tijera |
+| Smooth Glow | El brillo de cristales, lava y luces no tiene escalones ni rayas. Es un cambio pequeño |
 
 Se guardan en `settings.ini`, junto a tus partidas: `Juegos guardados\Purple Dragon Recomp` (`Saved
 Games`), en tu carpeta de usuario. Las partidas son archivos `.gci` normales, un formato que usan las herramientas de

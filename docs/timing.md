@@ -167,16 +167,18 @@ answer later and gives nothing back.
 Frames per second at 1920x1080, without limit, with a Radeon RX 6800 XT. The fights are in six places of the
 first level, and the others are the heaviest starts of a level:
 
-| | Original | Soft particles | Contact shadows | Enhanced |
-|---|---:|---:|---:|---:|
-| Fights, 16x, average of six | 649 | 581 | 477 | 477 |
-| The heaviest fight, 16x | 325 | 300 | 274 | 273 |
-| Earth level, 16x | 358 | | | 290 |
-| Convexity, 16x | 443 | | | 359 |
-| The heaviest fight, FSR native | 462 | | | 404 |
+| | Original | Soft particles | Contact shadows | Soft shadows | Enhanced |
+|---|---:|---:|---:|---:|---:|
+| Fights, 16x, average of six | 649 to 699 | 581 | 477 | 554 | 441 |
+| The heaviest fight, 16x | 325 to 342 | 300 | 274 | 309 | 265 |
+| Earth level, 16x | 358 | | | | 262 |
+| Convexity, 16x | 443 | | | | 312 |
+| The heaviest fight, FSR native | 462 | | | | 370 |
 
-Contact shadows take the card 0.3 to 0.7 ms in each picture, and soft particles up to 0.3 ms. Together they cost the same as
-the shadows alone, because both need to know how far everything is, and that is worked out once.
+The same fight varies some 5% from one day to another. Contact shadows take the card 0.3 to 0.7 ms in each picture,
+and soft particles up to 0.3 ms. Together they cost the same as the contact shadows alone, because both need to know
+how far everything is, and that is worked out once. Soft shadows take 0.3 to 0.4 ms. The smooth glow takes less than
+0.1 ms: in the arena of the fire boss, 510 fps instead of 535.
 
 ### The slowest frames
 

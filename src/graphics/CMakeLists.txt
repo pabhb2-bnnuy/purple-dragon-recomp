@@ -23,6 +23,11 @@ if(PURPLE_BUILD_APP)
   purple_add_shader(purple_graphics shaders/effects.hlsl shadow_main pixel)
   purple_add_shader(purple_graphics shaders/effects.hlsl smooth_main pixel)
   purple_add_shader(purple_graphics shaders/effects.hlsl shade_main pixel)
+  purple_add_shader(purple_graphics shaders/effects.hlsl soften_across_main pixel)
+  purple_add_shader(purple_graphics shaders/effects.hlsl soften_down_main pixel)
+  purple_add_shader(purple_graphics shaders/effects.hlsl glow_across_main pixel)
+  purple_add_shader(purple_graphics shaders/effects.hlsl glow_down_main pixel)
+  purple_add_shader(purple_graphics shaders/effects.hlsl glow_main pixel)
   target_link_libraries(purple_graphics
     PUBLIC purple_core purple_gx purple_formats SDL3::SDL3-static
     PRIVATE purple_warnings fidelityfx

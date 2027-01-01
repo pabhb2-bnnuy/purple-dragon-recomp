@@ -37,24 +37,35 @@ public:
     [[nodiscard]] SDL_GPUTextureSamplerBinding distances() const { return {distances_, sampler_}; }
     // Draws the contact shadows over the picture. `flat` is the same one, with a single colour for each pixel.
     void shade(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
+    // The alpha of the picture says how much darker the shadow of something makes each pixel. Darkens them,
+    // with soft edges.
+    void soften(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
+    // Adds the game's glow to the picture, smoother.
+    void add_glow(SDL_GPUCommandBuffer* commands, const Canvas& canvas, Layer layer, SDL_GPUTexture* glow);
 
 private:
     void get_ready(Uint32 width, Uint32 height);
     [[nodiscard]] SDL_GPUGraphicsPipeline* shade_pipeline(std::uint32_t samples);
+    void multiply(SDL_GPUCommandBuffer* commands, const Canvas& canvas, const About& about);
     void draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, SDL_GPUGraphicsPipeline* pipeline,
               std::initializer_list<SDL_GPUTexture*> textures, const About& about) const;
     void draw_to(SDL_GPUCommandBuffer* commands, SDL_GPUTexture* target, SDL_GPUGraphicsPipeline* pipeline,
-                 std::initializer_list<SDL_GPUTexture*> textures, const About& about) const;
+                 std::initializer_list<SDL_GPUTexture*> textures, const About& about,
+                 SDL_GPULoadOp before = SDL_GPU_LOADOP_DONT_CARE) const;
 
     SDL_GPUDevice* device_;
-    SDL_GPUShader *vertex_ = nullptr, *shade_ = nullptr;
+    SDL_GPUShader *vertex_ = nullptr, *shade_ = nullptr, *glow_ = nullptr;
     SDL_GPUGraphicsPipeline *distance_ = nullptr, *many_distance_ = nullptr;
     SDL_GPUGraphicsPipeline *shadow_ = nullptr, *smooth_ = nullptr;
-    std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> shades_;  // by samples of the picture
+    SDL_GPUGraphicsPipeline *soften_across_ = nullptr, *soften_down_ = nullptr;
+    SDL_GPUGraphicsPipeline *glow_across_ = nullptr, *glow_down_ = nullptr;
+    std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> shades_, glows_;  // by samples of the picture
     SDL_GPUSampler* sampler_ = nullptr;
     SDL_GPUTexture* nothing_ = nullptr;  // for the places that a shader does not use
     Uint32 width_ = 0, height_ = 0;  // of the next ones
     SDL_GPUTexture *distances_ = nullptr, *rough_ = nullptr, *shadows_ = nullptr;
+    Uint32 glow_width_ = 0, glow_height_ = 0;
+    SDL_GPUTexture *half_glow_ = nullptr, *smooth_glow_ = nullptr;  // only across, and whole
 };
 
 }  // namespace purple

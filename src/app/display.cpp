@@ -44,6 +44,8 @@ GxView Display::view_for(const Settings& settings) const {
     const Enhancements added = enhancements(settings);
     view.soft_particles = added.soft_particles;
     view.contact_shadows = added.contact_shadows;
+    view.soft_shadows = added.soft_shadows;
+    view.smooth_glow = added.smooth_glow;
     if (settings.mode != WindowMode::Window && place_.mode == settings.mode) {
         view.width = static_cast<std::uint32_t>(settings.screen.width);
         view.height = static_cast<std::uint32_t>(settings.screen.height);

@@ -462,10 +462,16 @@ void GxSender::copy(SDL_GPUCommandBuffer* commands, const Item& item) {
 void GxSender::add_effect(SDL_GPUCommandBuffer* commands, const Item& item) {
     GxEffects::About about;
     std::memcpy(&about, frame_.numbers.data() + item.pixels.first, sizeof about);
-    if (item.layer != Layer::Picture) {  // there is no scene
+    if (item.kind == Item::Glow) {
+        effects_.add_glow(commands, frame_.canvas, item.layer, item.textures[0].texture);
+        if (item.layer == Layer::Picture) flat_ = nullptr;
+    } else if (item.layer != Layer::Picture) {  // there is no scene
         effects_.forget(commands);
     } else if (item.kind == Item::Measure) {
         effects_.measure(commands, frame_.canvas, about);
+    } else if (item.kind == Item::Soften) {
+        effects_.soften(commands, frame_.canvas, make_flat(commands, nullptr), about);
+        flat_ = nullptr;
     } else {
         effects_.shade(commands, frame_.canvas, make_flat(commands, nullptr), about);
         flat_ = nullptr;
@@ -608,7 +614,7 @@ void GxSender::draw_items(SDL_GPUCommandBuffer*& commands) {
             if (frame_.canvas.surface(layer).colour) draw_on(commands, layer, 0, 0, nullptr, black);
         }
     }
-    if (view().soft_particles || view().contact_shadows) effects_.rehearse(commands, frame_.canvas.samples);
+    if (view().has_effects()) effects_.rehearse(commands, frame_.canvas.samples);
     for (std::size_t i = 0; i < items.size();) {
         const Item& item = items[i];
         if (item.kind == Item::Join) {
@@ -624,7 +630,7 @@ void GxSender::draw_items(SDL_GPUCommandBuffer*& commands) {
             ++i;
             continue;
         }
-        if (item.kind == Item::Measure || item.kind == Item::Shade) {
+        if (item.kind >= Item::Measure && item.kind <= Item::Glow) {
             add_effect(commands, item);
             ++i;
             continue;
