@@ -77,6 +77,7 @@ struct Item {
     bool solid = false;  // writes its depth
     bool soft = false;   // needs to know how far what is behind is
     bool grass = false;  // it bends, and `finals` says how
+    bool round = false;  // see RoundModels. Then `finals` has where its corners are
     bool rich = false;   // needs the lights for each pixel
     std::uint32_t polish = 0;  // how much it reflects: see kPolishMark
     bool faint = false;        // and less where its colour is transparent

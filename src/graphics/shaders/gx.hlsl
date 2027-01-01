@@ -160,7 +160,8 @@ float3 bend_grass(float3 position, float3 raw, uint m) {
 }
 #endif
 
-PixelInput vertex_main(VertexInput input) {
+// All but where it is and where it faces, as the camera sees them.
+PixelInput work_out(VertexInput input, float3 position, float3 normal) {
     // AMD's driver stops working if the shader chooses among its inputs with a number that it has
     // worked out, so it chooses from a copy.
     float2 uvs[8] = {input.uv[0], input.uv[1], input.uv[2], input.uv[3],
@@ -169,18 +170,6 @@ PixelInput vertex_main(VertexInput input) {
                         input.matrices[0].w, input.matrices[1].x, input.matrices[1].y,
                         input.matrices[1].z, input.matrices[1].w, input.matrices[2].x};
     float4 raw = input.position;
-    uint m = matrices[0];
-    float3 position = float3(dot(POSITION_ROW(m), raw), dot(POSITION_ROW(m + 1), raw),
-                             dot(POSITION_ROW(m + 2), raw));
-#ifdef GRASS
-    position = bend_grass(position, raw.xyz, m);
-#endif
-    uint n = m & 31;
-    float3 normal = float3(dot(normals[n].xyz, input.normal.xyz),
-                           dot(normals[(n + 1) & 31].xyz, input.normal.xyz),
-                           dot(normals[(n + 2) & 31].xyz, input.normal.xyz));
-    normal = dot(normal, normal) > 0 ? normalize(normal) : float3(0, 0, 0);
-
     PixelInput output;
     float4 seen = float4(position, 1);
     output.position = float4(dot(projection[0], seen), dot(projection[1], seen),
@@ -231,6 +220,86 @@ PixelInput vertex_main(VertexInput input) {
     for (uint o = 0; o < 8; ++o) output.uv[o] = made[o];
     return output;
 }
+
+float3 turn(float3 direction, uint m) {
+    return float3(dot(POSITION_ROW(m).xyz, direction), dot(POSITION_ROW(m + 1).xyz, direction),
+                  dot(POSITION_ROW(m + 2).xyz, direction));
+}
+
+float3 unit(float3 a) { return dot(a, a) > 0 ? normalize(a) : 0; }
+
+float3 find_position(VertexInput input) {
+    uint m = input.matrices[0].x;
+    return float3(dot(POSITION_ROW(m), input.position), dot(POSITION_ROW(m + 1), input.position),
+                  dot(POSITION_ROW(m + 2), input.position));
+}
+
+float3 find_normal(VertexInput input) {
+    uint n = input.matrices[0].x & 31;
+    return unit(float3(dot(normals[n].xyz, input.normal.xyz), dot(normals[(n + 1) & 31].xyz, input.normal.xyz),
+                       dot(normals[(n + 2) & 31].xyz, input.normal.xyz)));
+}
+
+#ifndef ROUND
+
+PixelInput vertex_main(VertexInput input) {
+    float3 position = find_position(input);
+#ifdef GRASS
+    position = bend_grass(position, input.position.xyz, input.matrices[0].x);
+#endif
+    return work_out(input, position, find_normal(input));
+}
+
+#else
+
+#include "round.hlsli"
+
+float4 unpack_bytes(uint four) { return float4(four & 255, four >> 8 & 255, four >> 16 & 255, four >> 24) / 255; }
+
+VertexInput load_corner(uint i) {
+    uint at = i * kCornerSize;
+    VertexInput input;
+    input.position = float4(load3(at), 1);
+    input.normal = float4(load3(at + 12), 1);
+    uint2 colours = round_corners.Load2(at + 24);
+    input.colour0 = unpack_bytes(colours.x);
+    input.colour1 = unpack_bytes(colours.y);
+    uint3 four = round_corners.Load3(at + 32);
+    UNROLL for (uint n = 0; n < 3; ++n) {
+        input.matrices[n] = uint4(four[n] & 255, four[n] >> 8 & 255, four[n] >> 16 & 255, four[n] >> 24);
+    }
+    UNROLL for (uint u = 0; u < 8; ++u) input.uv[u] = 0;
+    input.uv[0] = asfloat(round_corners.Load2(at + 44));
+    return input;
+}
+
+// The rows of `finals` have something else here: the first corner of the shape, and in how many parts each side is.
+PixelInput vertex_main(uint id : SV_VertexID) {
+    RoundPlace place = round_place(id, asuint(finals[0].x), asuint(finals[0].y));
+    VertexInput corners[3];
+    PixelInput outputs[3];
+    float3 positions_seen[3], up[3], normal = 0;
+    VertexInput input = (VertexInput)0;
+    UNROLL for (uint i = 0; i < 3; ++i) {
+        corners[i] = load_corner(place.corner + i);
+        positions_seen[i] = find_position(corners[i]);
+        up[i] = unit(turn(load3((place.corner + i) * kCornerSize + 52), corners[i].matrices[0].x));
+        float3 faces = find_normal(corners[i]);
+        normal += faces * place.parts[i];
+        outputs[i] = work_out(corners[i], positions_seen[i], faces);
+        input.colour0 += corners[i].colour0 * place.parts[i];
+        input.colour1 += corners[i].colour1 * place.parts[i];
+    }
+    PixelInput output = work_out(input, round_off(positions_seen, up, place.parts), unit(normal));
+    UNROLL for (uint t = 0; t < TEXGEN_COUNT; ++t) {
+        if ((TEXGENS[t].x >> 4 & 7) >= 2) continue;  // it comes from the light
+        output.uv[t] = outputs[0].uv[t] * place.parts.x + outputs[1].uv[t] * place.parts.y +
+                       outputs[2].uv[t] * place.parts.z;
+    }
+    return output;
+}
+
+#endif
 
 // ---- Pixels ----
 

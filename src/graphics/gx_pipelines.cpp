@@ -45,6 +45,8 @@ GxPipelines::GxPipelines(SDL_GPUDevice* device) : device_(device) {
     logic_ = load_shader(device, k_gx_logic_main, "logic_main", true, kTextureCount, 1);
     const SDL_GPUBufferCreateInfo buffer{SDL_GPU_BUFFERUSAGE_VERTEX | SDL_GPU_BUFFERUSAGE_INDEX, 1024, 0};
     buffer_ = check(SDL_CreateGPUBuffer(device, &buffer), "Out of graphics memory");
+    const SDL_GPUBufferCreateInfo corners{SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, 1024, 0};
+    corners_ = check(SDL_CreateGPUBuffer(device, &corners), "Out of graphics memory");
     texture_ = create_texture(device, kColourFormat, SDL_GPU_TEXTUREUSAGE_SAMPLER, 4, 4);
     const SDL_GPUSamplerCreateInfo sampler{};
     sampler_ = check(SDL_CreateGPUSampler(device, &sampler), "Could not set up textures");
@@ -61,6 +63,7 @@ GxPipelines::~GxPipelines() {
         SDL_ReleaseGPUTexture(device_, targets.depth);
     }
     SDL_ReleaseGPUBuffer(device_, buffer_);
+    SDL_ReleaseGPUBuffer(device_, corners_);
     SDL_ReleaseGPUTexture(device_, texture_);
     SDL_ReleaseGPUSampler(device_, sampler_);
 }
@@ -75,7 +78,7 @@ GxPipelines::Found GxPipelines::find(const PipelineKey& key, const Transform& tr
     PipelineKey general = key;
     general.each_sample = false;
     general.soft = 0;
-    general.rich = general.grass = 0;
+    general.rich = general.grass = general.round = 0;
     return {make_general(general, general_[general]), false};
 }
 
@@ -172,6 +175,7 @@ std::string GxPipelines::describe(const Combination& c) {
     if (!(c.key.blend & 8)) define("ONLY_ALPHA", "");
     if (c.key.soft) define("SOFT", std::to_string(c.key.soft));
     if (c.key.grass) define("GRASS", "");
+    if (c.key.round) define("ROUND", "");
     if (c.key.rich) {
         define("RICH", "");
         // The relief comes from the first texture that is not a reflection.
@@ -243,12 +247,13 @@ void GxPipelines::make_special(const Combination& combination, Special& special)
     try {
         const SlowNote note("making special shaders");
         const std::string settings = describe(combination);
-        SDL_GPUShader* const vertex = special_shader(settings, "vertex_main", false, kVertexBlocks);
+        SDL_GPUShader* const vertex = special_shader(settings, "vertex_main", false, kVertexBlocks,
+                                                             combination.key.round ? kTextureCount : 0);
         SDL_GPUShader* const pixel =
             special_shader(settings, combination.key.logic ? "logic_main" : "pixel_main", true,
                            combination.key.rich ? 2 : 1);
         SDL_GPUGraphicsPipeline* const pipeline = make(combination.key, vertex, pixel);
-        rehearse(pipeline, combination.key.samples);
+        rehearse(pipeline, combination.key.samples, combination.key.round != 0);
         special.pipeline = pipeline;
         remember(combination);
     } catch (const std::exception& error) {
@@ -257,7 +262,7 @@ void GxPipelines::make_special(const Combination& combination, Special& special)
 }
 
 SDL_GPUShader* GxPipelines::special_shader(const std::string& settings, const char* entry, bool pixel,
-                                           Uint32 blocks) {
+                                           Uint32 blocks, Uint32 buffers) {
     const std::string name = entry + settings;
     const std::uint64_t key = hash_bytes({reinterpret_cast<const std::uint8_t*>(name.data()), name.size()});
     SpecialShader* special = nullptr;
@@ -277,14 +282,14 @@ SDL_GPUShader* GxPipelines::special_shader(const std::string& settings, const ch
             if (file_) file_->add(kCode, record);
         }
         special->shader = load_shader(device_, code, entry, pixel, pixel ? kTextureCount : 0,
-                                      blocks, SDL_GPU_SHADERFORMAT_DXBC);
+                                      blocks, SDL_GPU_SHADERFORMAT_DXBC, buffers);
     });
     return special->shader;
 }
 
 // The driver leaves some milliseconds of work for the first time that something is drawn with each
 // pipeline. So that it does not hold up the game, this draws with it, and then does not send it.
-void GxPipelines::rehearse(SDL_GPUGraphicsPipeline* pipeline, std::uint32_t samples) {
+void GxPipelines::rehearse(SDL_GPUGraphicsPipeline* pipeline, std::uint32_t samples, bool round) {
     Targets targets;
     {
         const std::scoped_lock lock(targets_mutex_);
@@ -314,6 +319,11 @@ void GxPipelines::rehearse(SDL_GPUGraphicsPipeline* pipeline, std::uint32_t samp
     const SDL_GPUBufferBinding buffer{buffer_, 0};
     SDL_BindGPUVertexBuffers(pass, 0, &buffer, 1);
     SDL_BindGPUIndexBuffer(pass, &buffer, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+    if (round) {
+        std::array<SDL_GPUBuffer*, kTextureCount> buffers;
+        buffers.fill(corners_);
+        SDL_BindGPUVertexStorageBuffers(pass, 0, buffers.data(), kTextureCount);
+    }
     std::array<SDL_GPUTextureSamplerBinding, kTextureCount> bindings;
     bindings.fill({texture_, sampler_});
     SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), kTextureCount);
@@ -407,6 +417,7 @@ SDL_GPUGraphicsPipeline* GxPipelines::make(const PipelineKey& key, SDL_GPUShader
     info.vertex_input_state.num_vertex_buffers = 1;
     info.vertex_input_state.vertex_attributes = attributes.data();
     info.vertex_input_state.num_vertex_attributes = static_cast<Uint32>(attributes.size());
+    if (key.round) info.vertex_input_state = {};  // it reads them itself
     info.primitive_type =
         key.lines ? SDL_GPU_PRIMITIVETYPE_LINELIST : SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_CLOCKWISE;

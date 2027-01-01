@@ -6,7 +6,7 @@ if(PURPLE_BUILD_APP)
   include(${PROJECT_SOURCE_DIR}/cmake/Shaders.cmake)
   add_library(purple_graphics STATIC
     fsr.cpp gpu_tools.cpp gx_effects.cpp gx_pipelines.cpp gx_renderer.cpp gx_scene.cpp gx_sender.cpp
-    ground_map.cpp shader_compiler.cpp sun_maps.cpp texture_stock.cpp)
+    ground_map.cpp round_models.cpp shader_compiler.cpp sun_maps.cpp texture_stock.cpp)
   purple_add_shader_source(purple_graphics shaders/gx.hlsl)
   purple_add_shader(purple_graphics shaders/gx.hlsl vertex_main vertex)
   purple_add_shader(purple_graphics shaders/gx.hlsl pixel_main pixel)

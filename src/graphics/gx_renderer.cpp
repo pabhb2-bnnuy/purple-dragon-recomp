@@ -180,6 +180,7 @@ struct GxRenderer::Impl {
         Item::Kind kind = Item::Draw;  // or what we do instead
         std::vector<CopiedTexture*> copies;  // that it reads
         std::vector<Item> items;  // with everything but the shape itself; empty if it is not seen
+        bool round = false;
     } prepared;
     // For the enhancements.
     GxEffects::About about;  // the last solid things of the scene
@@ -700,13 +701,26 @@ struct GxRenderer::Impl {
         add_effect(Item::Mist, item);
     }
 
+    // The characters come after the shadows, and the game moves their skin itself. They are the only ones that are made
+    // rounder: what is walked on has to be where the game believes that it is.
+    [[nodiscard]] bool can_be_round(const GxState& state, const GxDraw& draw) const {
+        if (!sender->view().round_models || gives_shade || draw.vertices != GxVertices::Plain ||
+            draw.shape != GxShape::Triangles || state.xf[0x1026] != 0 || transform.use_finals || state.bp[kSkyMark] ||
+            state.bp[kParticleMark] || state.bp[kGrassMark] || draw.index_count == 0) {
+            return false;
+        }
+        const auto& normal = shapes.vertices.data()[draw.first_vertex].normal;
+        return normal[0] != 0 || normal[1] != 0 || normal[2] != 0;
+    }
+
     // Works out everything about how to draw with the current settings.
-    void prepare(const GxState& state, const GxDraw& draw) {
+    void prepare(const GxState& state, const GxDraw& draw, bool round) {
         prepared.pixels_version = state.pixels_version;
         prepared.transform_version = state.transform_version;
         prepared.shape = draw.shape;
         prepared.vertices = draw.vertices;
         prepared.opaque_colours = draw.opaque_colours;
+        prepared.round = round;
         prepared.items.clear();
         prepared.copies.clear();
         prepared.all_special = true;
@@ -849,6 +863,7 @@ struct GxRenderer::Impl {
             key.grass = 1;
             item.grass = true;
         }
+        if (round) key.round = 1;
         if ((has_reflections() || has_hot_air()) && item.solid && item.from_camera && (key.blend & 8) && !key.logic &&
             draw.vertices != GxVertices::Wide && !state.bp[kSkyMark]) {
             item.polish = state.bp[kPolishMark] & 511;
@@ -871,6 +886,7 @@ struct GxRenderer::Impl {
                 const GxPipelines::Found found = pipelines->find(key, transform, p);
                 item.pipeline = found.pipeline;
                 all_special &= found.special;
+                item.round = key.round && found.special;
                 prepared.items.push_back(item);
             }
             prepared.all_special &= all_special;
@@ -986,10 +1002,12 @@ struct GxRenderer::Impl {
             transform_version = state.transform_version;
             transform = read_transform(state, sender->view().rich_light);
         }
+        const bool round = can_be_round(state, draw);
         if (prepared.pixels_version != state.pixels_version ||
             prepared.transform_version != state.transform_version || prepared.shape != draw.shape ||
-            prepared.vertices != draw.vertices || prepared.opaque_colours != draw.opaque_colours) {
-            prepare(state, draw);
+            prepared.vertices != draw.vertices || prepared.opaque_colours != draw.opaque_colours ||
+            prepared.round != round) {
+            prepare(state, draw, round);
             same = false;
         }
         // The game draws some effects that read the picture even when they are behind the camera. If
@@ -1041,6 +1059,10 @@ struct GxRenderer::Impl {
                     std::copy_n(state.xf.begin() + kGrassRowsMark, 256, to);
                 });
                 item.finals = grass.block;
+            }
+            if (item.round) {
+                const std::array<std::uint32_t, 4> numbers{0, RoundModels::kSides, 0, 0};
+                item.finals = add_numbers(&numbers, sizeof numbers);
             }
             item.transform = transform_given.block;
             item.first_index = static_cast<Uint32>(draw.first_index);

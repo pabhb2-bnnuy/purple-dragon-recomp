@@ -11,6 +11,7 @@
 #include "graphics/fsr.h"
 #include "graphics/gx_effects.h"
 #include "graphics/gx_frame.h"
+#include "graphics/round_models.h"
 
 namespace purple {
 
@@ -109,6 +110,8 @@ private:
         std::size_t room = 0;
     };
     Buffer vertices_, indices_, kept_vertices_, kept_indices_;  // GxShapes says what the kept ones are
+    Buffer round_corners_;
+    RoundModels round_models_;
     // Memory that the graphics card can copy from. It is used again in every frame.
     struct Staging {
         SDL_GPUTransferBuffer* buffer = nullptr;

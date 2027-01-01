@@ -5,7 +5,8 @@
 namespace purple {
 
 SDL_GPUShader* load_shader(SDL_GPUDevice* device, std::span<const std::uint8_t> code, const char* entry, bool pixel,
-                           Uint32 texture_count, Uint32 uniform_count, SDL_GPUShaderFormat format) {
+                           Uint32 texture_count, Uint32 uniform_count, SDL_GPUShaderFormat format,
+                           Uint32 buffer_count) {
     SDL_GPUShaderCreateInfo info{};
     info.code = code.data();
     info.code_size = code.size();
@@ -14,6 +15,7 @@ SDL_GPUShader* load_shader(SDL_GPUDevice* device, std::span<const std::uint8_t> 
     info.stage = pixel ? SDL_GPU_SHADERSTAGE_FRAGMENT : SDL_GPU_SHADERSTAGE_VERTEX;
     info.num_samplers = texture_count;
     info.num_uniform_buffers = uniform_count;
+    info.num_storage_buffers = buffer_count;
     return check(SDL_CreateGPUShader(device, &info), "Could not load a shader");
 }
 

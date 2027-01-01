@@ -33,7 +33,8 @@ struct PipelineKey {
     std::uint8_t soft = 0;
     // 1 for light in each pixel, if the shader is a special one. Of this size so that there are no gaps.
     std::uint16_t rich = 0;
-    std::uint16_t grass = 0;  // 1 if it bends out of the way, also only in the special ones
+    // Also only in the special ones: 1 if it bends out of the way, and 1 if it is made rounder.
+    std::uint8_t grass = 0, round = 0;
     auto operator<=>(const PipelineKey&) const = default;
 };
 
@@ -94,10 +95,11 @@ private:
     SDL_GPUGraphicsPipeline* make_general(const PipelineKey& key, General& general);
     // In the other threads.
     void make_special(const Combination& combination, Special& special);
-    SDL_GPUShader* special_shader(const std::string& settings, const char* entry, bool pixel, Uint32 blocks);
+    SDL_GPUShader* special_shader(const std::string& settings, const char* entry, bool pixel, Uint32 blocks,
+                                  Uint32 buffers = 0);
     void remember(const Combination& combination);
     SDL_GPUGraphicsPipeline* make(const PipelineKey& key, SDL_GPUShader* vertex, SDL_GPUShader* pixel);
-    void rehearse(SDL_GPUGraphicsPipeline* pipeline, std::uint32_t samples);
+    void rehearse(SDL_GPUGraphicsPipeline* pipeline, std::uint32_t samples, bool round = false);
 
     SDL_GPUDevice* device_;
     SDL_GPUShader *vertex_ = nullptr, *pixel_ = nullptr, *logic_ = nullptr;  // the general ones
@@ -120,6 +122,7 @@ private:
     std::mutex targets_mutex_;
     std::map<std::uint32_t, Targets> targets_;  // by how many samples they have
     SDL_GPUBuffer* buffer_ = nullptr;  // vertices and indices
+    SDL_GPUBuffer* corners_ = nullptr;
     SDL_GPUTexture* texture_ = nullptr;
     SDL_GPUSampler* sampler_ = nullptr;
     std::size_t next_worker_ = 0;

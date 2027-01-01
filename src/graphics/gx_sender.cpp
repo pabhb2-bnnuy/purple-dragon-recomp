@@ -118,7 +118,7 @@ GxSender::~GxSender() {
     SDL_ReleaseGPUSampler(device_, sampler_);
     SDL_ReleaseGPUGraphicsPipeline(device_, copy_pipeline_);
     SDL_ReleaseGPUGraphicsPipeline(device_, show_pipeline_);
-    for (const Buffer& used : {vertices_, indices_, kept_vertices_, kept_indices_}) {
+    for (const Buffer& used : {vertices_, indices_, kept_vertices_, kept_indices_, round_corners_}) {
         SDL_ReleaseGPUBuffer(device_, used.buffer);
     }
     SDL_ReleaseGPUTransferBuffer(device_, shape_staging_.buffer);
@@ -371,7 +371,9 @@ void GxSender::upload_shapes(SDL_GPUCommandBuffer* commands) {
     const std::size_t plain_bytes = shapes.vertices.bytes(), wide_bytes = shapes.wide_vertices.bytes();
     const std::size_t index_bytes = shapes.indices.bytes();
     const std::size_t kept_bytes = shapes.kept.bytes(), kept_index_bytes = shapes.kept_indices.bytes();
-    const std::size_t all = plain_bytes + wide_bytes + index_bytes + kept_bytes + kept_index_bytes;
+    round_models_.write(frame_);
+    const std::size_t round_bytes = round_models_.corners().bytes();
+    const std::size_t all = plain_bytes + wide_bytes + index_bytes + kept_bytes + kept_index_bytes + round_bytes;
     if (all == 0) return;
     const SlowNote note("sending shapes");
     std::uint8_t* const to = open(shape_staging_, all);
@@ -385,6 +387,7 @@ void GxSender::upload_shapes(SDL_GPUCommandBuffer* commands) {
     write(shapes.indices);
     write(shapes.kept);
     write(shapes.kept_indices);
+    write(round_models_.corners());
     SDL_UnmapGPUTransferBuffer(device_, shape_staging_.buffer);
 
     SDL_GPUCopyPass* const pass = SDL_BeginGPUCopyPass(commands);
@@ -418,7 +421,10 @@ void GxSender::upload_shapes(SDL_GPUCommandBuffer* commands) {
         upload(buffer, old_bytes, new_bytes, old_bytes == 0);
     };
     keep(kept_vertices_, shapes.kept_before * sizeof(GxVertex), kept_bytes, SDL_GPU_BUFFERUSAGE_VERTEX);
-    keep(kept_indices_, shapes.kept_indices_before * sizeof(std::uint32_t), kept_index_bytes, SDL_GPU_BUFFERUSAGE_INDEX);
+    keep(kept_indices_, shapes.kept_indices_before * sizeof(std::uint32_t), kept_index_bytes,
+         SDL_GPU_BUFFERUSAGE_INDEX);
+    make_room(round_corners_, round_bytes, SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
+    upload(round_corners_, 0, round_bytes, true);
     SDL_EndGPUCopyPass(pass);
 }
 
@@ -887,6 +893,12 @@ void GxSender::draw_on(SDL_GPUCommandBuffer* commands, Layer layer, std::size_t 
     depth.store_op = SDL_GPU_STOREOP_STORE;
     SDL_GPURenderPass* const pass = SDL_BeginGPURenderPass(commands, &colour, 1, &depth);
 
+    if (round_corners_.buffer) {
+        std::array<SDL_GPUBuffer*, kTextureCount> buffers;
+        buffers.fill(round_corners_.buffer);
+        SDL_BindGPUVertexStorageBuffers(pass, 0, buffers.data(), kTextureCount);
+    }
+
     // What the pass is using. SDL does not notice when it is given the same again.
     SDL_GPUGraphicsPipeline* bound_pipeline = nullptr;
     SDL_Rect bound_area{};
@@ -947,7 +959,11 @@ void GxSender::draw_on(SDL_GPUCommandBuffer* commands, Layer layer, std::size_t 
         give(given_[2], item.normals, SDL_PushGPUVertexUniformData, 2);
         give(given_[3], item.finals, SDL_PushGPUVertexUniformData, 3);
         give(given_pixels_, item.pixels, SDL_PushGPUFragmentUniformData, 0);
-        SDL_DrawGPUIndexedPrimitives(pass, item.index_count, 1, item.first_index, 0, 0);
+        if (item.round) {
+            SDL_DrawGPUPrimitives(pass, item.index_count * RoundModels::kSides * RoundModels::kSides, 1, 0, 0);
+        } else {
+            SDL_DrawGPUIndexedPrimitives(pass, item.index_count, 1, item.first_index, 0, 0);
+        }
     }
     SDL_EndGPURenderPass(pass);
 }
