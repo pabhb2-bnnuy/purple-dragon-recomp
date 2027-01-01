@@ -11,6 +11,8 @@
 #define NOMINMAX
 #include <windows.h>  // for BYTE, in the generated headers
 
+#include "shaders/cast_cast_pixel.h"
+#include "shaders/cast_cast_vertex.h"
 #include "shaders/copy_vertex_main.h"
 #include "shaders/effects_blend_main.h"
 #include "shaders/effects_blur_main.h"
@@ -37,9 +39,12 @@
 #include "shaders/effects_sky_main.h"
 #include "shaders/effects_smooth_heat_main.h"
 #include "shaders/effects_smooth_main.h"
+#include "shaders/effects_smooth_sunlight_main.h"
 #include "shaders/effects_soften_across_main.h"
 #include "shaders/effects_soften_down_main.h"
 #include "shaders/effects_spread_main.h"
+#include "shaders/effects_sunlight_main.h"
+#include "shaders/effects_tint_main.h"
 #include "shaders/effects_tremble_main.h"
 #include "shaders/mirror_mirror_pixel.h"
 #include "shaders/mirror_mirror_vertex.h"
@@ -82,19 +87,48 @@ SDL_GPUGraphicsPipeline* create_mirror_pipeline(SDL_GPUDevice* device) {
     return pipeline;
 }
 
+// Only the distance from the sun, with no colours.
+SDL_GPUGraphicsPipeline* create_cast_pipeline(SDL_GPUDevice* device) {
+    SDL_GPUShader* const vertex = load_shader(device, k_cast_cast_vertex, "cast_vertex", false, 0, 2);
+    SDL_GPUShader* const pixel = load_shader(device, k_cast_cast_pixel, "cast_pixel", true, kTextureCount, 1);
+    const SDL_GPUVertexBufferDescription buffer{0, sizeof(GxVertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0};
+    constexpr std::array<SDL_GPUVertexAttribute, 3> kAttributes{{
+        {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(GxVertex, position)},
+        {4, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, offsetof(GxVertex, uv)},
+        {12, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4, offsetof(GxVertex, matrices)},
+    }};
+    SDL_GPUGraphicsPipelineCreateInfo info{};
+    info.vertex_shader = vertex;
+    info.fragment_shader = pixel;
+    info.vertex_input_state = {&buffer, 1, kAttributes.data(), static_cast<Uint32>(kAttributes.size())};
+    info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    info.rasterizer_state.enable_depth_bias = true;  // and what is nearer than the map is still in it
+    info.rasterizer_state.depth_bias_slope_factor = 1.5f;
+    info.target_info.has_depth_stencil_target = true;
+    info.target_info.depth_stencil_format = kDepthFormat;
+    info.depth_stencil_state.enable_depth_test = true;
+    info.depth_stencil_state.enable_depth_write = true;
+    info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
+    SDL_GPUGraphicsPipeline* const pipeline =
+        check(SDL_CreateGPUGraphicsPipeline(device, &info), "Could not set up drawing");
+    SDL_ReleaseGPUShader(device, vertex);
+    SDL_ReleaseGPUShader(device, pixel);
+    return pipeline;
+}
+
 }  // namespace
 
 GxEffects::~GxEffects() {
     for (SDL_GPUTexture* texture : {distances_, rough_, shadows_, nothing_, half_glow_, smooth_glow_, bright_,
                                     half_rays_, lights_, far_lights_, rough_light_, smooth_light_, still_,
                                     mirrors_, rough_mirror_, smooth_mirror_,
-                                    lens_picture_, blurred_}) {
+                                    lens_picture_, blurred_, sun_map_}) {
         SDL_ReleaseGPUTexture(device_, texture);
     }
     for (SDL_GPUGraphicsPipeline* pipeline : {distance_, many_distance_, shadow_, smooth_, soften_across_,
                                               soften_down_, glow_across_, glow_down_, sky_, far_rays_, near_rays_,
                                               lit_, shrink_, gather_, spread_, mirror_, reflect_, blend_,
-                                              lens_, blur_, heat_, smooth_heat_}) {
+                                              lens_, blur_, heat_, smooth_heat_, cast_, sunlight_, smooth_sunlight_}) {
         SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     }
     for (const auto& [samples, pipeline] : shades_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
@@ -105,7 +139,8 @@ GxEffects::~GxEffects() {
     for (const auto& [samples, pipeline] : focuses_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     for (const auto& [samples, pipeline] : trembles_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     for (const auto& [samples, pipeline] : colours_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
-    for (SDL_GPUShader* shader : {vertex_, shade_, glow_, ray_, bounce_, reflection_, focus_, tremble_, colour_}) {
+    for (const auto& [samples, pipeline] : tints_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
+    for (SDL_GPUShader* shader : {tint_, vertex_, shade_, glow_, ray_, bounce_, reflection_, focus_, tremble_, colour_}) {
         SDL_ReleaseGPUShader(device_, shader);
     }
     SDL_ReleaseGPUSampler(device_, sampler_);
@@ -119,8 +154,8 @@ void GxEffects::get_ready(Uint32 width, Uint32 height) {
         ray_ = load_shader(device_, k_effects_rays_main, "rays_main", true, kTextureCount, 1);
         bounce_ = load_shader(device_, k_effects_bounce_main, "bounce_main", true, kTextureCount, 1);
         const auto create = [&](std::span<const std::uint8_t> code, const char* entry,
-                                SDL_GPUTextureFormat format) {
-            SDL_GPUShader* const shader = load_shader(device_, code, entry, true, kTextureCount, 1);
+                                SDL_GPUTextureFormat format, Uint32 uniforms = 1) {
+            SDL_GPUShader* const shader = load_shader(device_, code, entry, true, kTextureCount, uniforms);
             SDL_GPUGraphicsPipeline* const pipeline =
                 create_simple_pipeline(device_, vertex_, shader, format, kColours | SDL_GPU_COLORCOMPONENT_A, false, false);
             SDL_ReleaseGPUShader(device_, shader);
@@ -130,6 +165,10 @@ void GxEffects::get_ready(Uint32 width, Uint32 height) {
         many_distance_ = create(k_effects_many_distance_main, "many_distance_main", kDistanceFormat);
         shadow_ = create(k_effects_shadow_main, "shadow_main", kShadowFormat);
         smooth_ = create(k_effects_smooth_main, "smooth_main", kShadowFormat);
+        tint_ = load_shader(device_, k_effects_tint_main, "tint_main", true, kTextureCount, 1);
+        cast_ = create_cast_pipeline(device_);
+        sunlight_ = create(k_effects_sunlight_main, "sunlight_main", kShadowFormat, 2);
+        smooth_sunlight_ = create(k_effects_smooth_sunlight_main, "smooth_sunlight_main", kShadowFormat);
         soften_across_ = create(k_effects_soften_across_main, "soften_across_main", kShadowFormat);
         soften_down_ = create(k_effects_soften_down_main, "soften_down_main", kShadowFormat);
         glow_across_ = create(k_effects_glow_across_main, "glow_across_main", kGlowFormat);
@@ -235,6 +274,8 @@ void GxEffects::rehearse(SDL_GPUCommandBuffer* commands, std::uint32_t samples) 
     shade(commands, tiny, nothing_, about);
     soften(commands, tiny, nothing_, about);
     shine(commands, tiny, nothing_, about);
+    SDL_EndGPURenderPass(start_sun_maps(commands));
+    sunlight(commands, tiny, nothing_, about, {});
     SDL_EndGPURenderPass(start_mirrors(commands));
     reflect(commands, tiny, nothing_, about);
     warm(commands, tiny, nothing_, about);
@@ -308,6 +349,42 @@ SDL_GPUTexture* GxEffects::still(SDL_GPUCommandBuffer* commands, const Canvas& c
     SDL_CopyGPUTextureToTexture(pass, &from, &to, picture.width, picture.height, 1, true);
     SDL_EndGPUCopyPass(pass);
     return still_;
+}
+
+SDL_GPURenderPass* GxEffects::start_sun_maps(SDL_GPUCommandBuffer* commands) {
+    get_ready(std::max(width_, 1u), std::max(height_, 1u));
+    if (!sun_map_) {
+        sun_map_ = create_texture(device_, kDepthFormat,
+                                  SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
+                                  SunMaps::kSide * 2, SunMaps::kSide * 2);
+    }
+    SDL_GPUDepthStencilTargetInfo depth{};
+    depth.texture = sun_map_;
+    depth.clear_depth = 1;
+    depth.load_op = SDL_GPU_LOADOP_CLEAR;
+    depth.store_op = SDL_GPU_STOREOP_STORE;
+    depth.cycle = true;
+    SDL_GPURenderPass* const pass = SDL_BeginGPURenderPass(commands, nullptr, 0, &depth);
+    SDL_BindGPUGraphicsPipeline(pass, cast_);
+    std::array<SDL_GPUTextureSamplerBinding, kTextureCount> bindings;
+    bindings.fill({nothing_, sampler_});
+    SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), kTextureCount);
+    return pass;
+}
+
+void GxEffects::sunlight(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat,
+                         const About& about, const SunMaps& maps) {
+    measure(commands, canvas, about);
+    SDL_PushGPUFragmentUniformData(commands, 1, &maps, sizeof maps);
+    draw_to(commands, rough_, sunlight_, {distances_, nothing_, nothing_, nothing_, nothing_, sun_map_}, about);
+    draw_to(commands, shadows_, smooth_sunlight_, {distances_, rough_}, about);
+    SDL_GPUGraphicsPipeline*& pipeline = tints_[canvas.samples];
+    if (!pipeline) {
+        pipeline = create_simple_pipeline(device_, vertex_, tint_, kColourFormat, kColours, false, false,
+                                          canvas.samples, SDL_GPU_COMPAREOP_ALWAYS, Mix::Multiply);
+    }
+    SDL_GPUTexture* const seen = still(commands, canvas, flat);
+    draw_to(commands, canvas.picture.colour, pipeline, {nothing_, shadows_, seen}, about, SDL_GPU_LOADOP_LOAD);
 }
 
 SDL_GPURenderPass* GxEffects::start_mirrors(SDL_GPUCommandBuffer* commands) {

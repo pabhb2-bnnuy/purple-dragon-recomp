@@ -530,6 +530,8 @@ bool GxCommands::draw_kept(std::uint32_t address, std::span<const std::uint8_t> 
     draw_.first_index = kept.first_index;
     draw_.index_count = kept.index_count;
     draw_.reach = kept.reach;
+    draw_.lowest = kept.lowest;
+    draw_.highest = kept.highest;
     draw(kept.about);
     return true;
 }
@@ -567,9 +569,15 @@ bool GxCommands::keep(std::span<const std::uint8_t> list, const GxLayout& l, Kep
         at += size;
     }
     kept.reach = 0;
+    kept.lowest.fill(1e9f);
+    kept.highest.fill(-1e9f);
     for (std::size_t i = before; i < shapes.kept.size(); ++i) {
-        const auto& [x, y, z] = shapes.kept.data()[i].position;
-        kept.reach = std::max(kept.reach, std::hypot(x, y, z));
+        const std::array<float, 3>& place = shapes.kept.data()[i].position;
+        kept.reach = std::max(kept.reach, std::hypot(place[0], place[1], place[2]));
+        for (std::size_t n = 0; n < 3; ++n) {
+            kept.lowest[n] = std::min(kept.lowest[n], place[n]);
+            kept.highest[n] = std::max(kept.highest[n], place[n]);
+        }
     }
     kept.first_index = shapes.kept_indices_before + indices_before;
     kept.index_count = shapes.kept_indices.size() - indices_before;

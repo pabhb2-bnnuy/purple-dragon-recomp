@@ -24,4 +24,9 @@ constexpr std::uint8_t kGlowMark = 0x7D;      // not 0 while it works out the gl
 constexpr std::uint8_t kSceneMark = 0x7E;     // it changes when only particles and the like are left to draw
 constexpr std::uint8_t kParticleMark = 0x7F;  // not 0 while fire, smoke and the like are drawn
 
+// The part of the chip that has the matrices also has places that nothing uses, for whole numbers with
+// decimals. From this one on, five threes: what is right, up and ahead for the camera, where it is, and where
+// the light that gives shade comes from. All of the world. The last three are 0 if there is none.
+constexpr std::uint16_t kWorldMark = 0x700;
+
 }  // namespace purple

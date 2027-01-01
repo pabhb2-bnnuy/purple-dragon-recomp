@@ -74,6 +74,7 @@ Sun find_sun(Cpu* c, std::uint32_t level) {
     const float length = std::sqrt(dot(place, place));
     if (!(length > 0)) return {};
     const std::uint32_t camera = call(c, "MKView_GetCameraMatrix__Fv");
+    sun.place = {place[0] / length, place[1] / length, place[2] / length};
     for (std::uint32_t row = 0; row < 3; ++row) {
         sun.direction[row] = dot(place, read_row(c, camera, row)) / length;
     }

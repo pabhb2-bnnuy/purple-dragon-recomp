@@ -132,6 +132,126 @@ float4 shade_main(PixelInput input) : SV_Target0 {
     return float4(finished.SampleLevel(between, input.uv, 0).xxx, 1);
 }
 
+// ---- The shade of the sun ----
+// What gives shade has been drawn as the sun sees it, in four maps: see SunMaps. The farther it is from where its
+// shade falls, the softer the edges, as in "Percentage-Closer Soft Shadows", by Fernando (2005). The
+// smallest things are missing in the maps, so it also looks for them in the picture, on the way to the sun.
+
+cbuffer SunMaps : register(b1, space3) {
+    float4 to_map[12];  // three rows for each
+    float4 widths;      // how much of the world each takes
+    float4 sunward;      // where it is, from the camera, and how deep the maps are
+};
+Texture2D<float> sun_map : register(t5, space2);
+
+static const float kSunSize = 0.05;    // how much wider the edge is for each unit between both things
+static const float kWidestEdge = 110;  // in the game's units
+static const int kMapSide = 2048, kTaps = 12;
+
+// Places inside a circle, the same distance from each other, turned by `turn`.
+float2 in_circle(int i, int count, float turn) {
+    float angle = 6.2831853 * (i * 0.381966 + turn);
+    return float2(cos(angle), sin(angle)) * sqrt((i + 0.5) / count);
+}
+
+float map_at(int map, float2 spot) {
+    int2 corner = int2(map & 1, map >> 1) * kMapSide;
+    return sun_map.Load(int3(corner + clamp(int2(spot * kMapSide), 0, kMapSide - 1), 0));
+}
+
+// How much sun gets to a place, from 0 to 1.
+float sun_at(float3 here, float3 normal, float turn) {
+    float facing = saturate(dot(normal, sunward.xyz));
+    for (int map = 0; map < 4; ++map) {
+        float pixel = widths[map] / kMapSide;
+        float4 from = float4(here + normal * pixel * (1.5 + 2 * (1 - facing)), 1);  // or it would shade itself
+        float3 on_map = float3(dot(to_map[map * 3], from), dot(to_map[map * 3 + 1], from),
+                               dot(to_map[map * 3 + 2], from));
+        float margin = 2 * kWidestEdge / widths[map];
+        if (max(abs(on_map.x), abs(on_map.y)) > 1 - min(margin, 0.2)) continue;
+        float2 spot = on_map.xy * float2(0.5, -0.5) + 0.5;
+        float bias = pixel * 1.5 / sunward.w;
+
+        // First, how far over it what covers the sun is.
+        float widest = max(kWidestEdge, pixel * 2) / widths[map], over = 0, found = 0;
+        for (int i = 0; i < kTaps; ++i) {
+            float2 away = in_circle(i, kTaps, turn) * widest;
+            float gap = on_map.z - map_at(map, spot + away);
+            if (gap < bias + length(away) * widths[map] / sunward.w * 0.8) continue;
+            over += gap;
+            ++found;
+        }
+        if (found == 0) return 1;
+        float edge = clamp(over / found * sunward.w * kSunSize, pixel * 1.5, kWidestEdge) / widths[map];
+        float sun = 0;
+        for (int n = 0; n < kTaps; ++n) {
+            float2 away = in_circle(n, kTaps, turn + 0.5) * edge;
+            float gap = on_map.z - map_at(map, spot + away);
+            sun += gap < bias + length(away) * widths[map] / sunward.w * 0.8;
+        }
+        // What is under something very high, as a roof or a cliff, was already painted dark.
+        float weaker = 0.5 * smoothstep(800, 3500, over / found * sunward.w);
+        return lerp(sun / kTaps, 1, max(weaker, map == 3 ? smoothstep(0.7, 1, here.z / 15000) : 0));
+    }
+    return 1;
+}
+
+// Whether something small that is in the picture covers the sun.
+float small_shade(float3 here, float3 normal, float turn) {
+    static const int kSteps = 10;
+    float longest = 12 + here.z * 0.03;
+    float3 from = here + normal * (0.5 + here.z * 0.002);
+    float2 size;
+    distances.GetDimensions(size.x, size.y);
+    for (int i = 0; i < kSteps; ++i) {
+        float3 to = from + sunward.xyz * longest * (i + turn + 0.2) / kSteps;
+        int2 pixel = int2((to.xy / to.z - rays.zw) / rays.xy);
+        if (any(pixel < 0) || any(pixel >= int2(size))) break;
+        float gap = to.z - distances.Load(int3(pixel, 0));
+        if (gap > 1 + here.z * 0.002 && gap < longest) return 0.4 + 0.6 * saturate((i + turn) / kSteps * 2 - 1);
+    }
+    return 1;
+}
+
+float sunlight_main(PixelInput input) : SV_Target0 {
+    int2 pixel = int2(input.position.xy);
+    float3 here = place(pixel);
+    if (here.z > 15000) return 1;
+    static const float kTurns[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+    float turn = kTurns[(pixel.x & 3) + (pixel.y & 3) * 4] / 16;
+    float3 across, down, normal = surface(pixel, here, across, down);
+    float sun = min(sun_at(here, normal, turn), small_shade(here, normal, turn));
+    // What looks away from the sun was already painted dark.
+    sun = lerp(1, sun, smoothstep(-0.1, 0.25, dot(normal, sunward.xyz)));
+    return lerp(sun, 1, fogginess(here.z));
+}
+
+// Joins what 4x4 pixels have found, if they are on the same surface.
+float smooth_sunlight_main(PixelInput input) : SV_Target0 {
+    int2 pixel = int2(input.position.xy);
+    float here = distances.Load(int3(pixel, 0)), sum = 0, all = 0;
+    for (int y = -2; y < 2; ++y) {
+        for (int x = -2; x < 2; ++x) {
+            int3 other = int3(pixel + int2(x, y), 0);
+            float weight = saturate(1 - abs(distances.Load(other) - here) / (4 + here * 0.02)) + 0.0001;
+            sum += shadows.Load(other) * weight;
+            all += weight;
+        }
+    }
+    return sum / all;
+}
+
+// The picture is multiplied by this. The sky still lights the shade, so it is a little blue. What was painted
+// dark, which may be the same shade, gets less of it, and what shines gets none.
+float4 tint_main(PixelInput input) : SV_Target0 {
+    static const float3 kShade = float3(0.52, 0.56, 0.68);
+    float3 colour = picture.SampleLevel(smooth_sampler, input.uv, 0).rgb;
+    float brightest = max(colour.r, max(colour.g, colour.b));
+    float sun = shadows.SampleLevel(smooth_sampler, input.uv, 0);
+    float amount = (1 - sun) * smoothstep(0.02, 0.35, brightest) * (1 - smoothstep(0.8, 1, brightest));
+    return float4(lerp(1, kShade, amount), 1);
+}
+
 // ---- Soft edges for the shadows of things ----
 // The game marks in the alpha of the picture how much darker each pixel has to be. We spread it over the
 // surface where it falls, first across and then down.

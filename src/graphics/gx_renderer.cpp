@@ -184,6 +184,7 @@ struct GxRenderer::Impl {
     // For the enhancements.
     GxEffects::About about;  // the last solid things of the scene
     std::uint32_t scene_mark = 0, level_mark = 0, over_mark = 0;  // the last ones
+    bool gives_shade = true;  // whether what comes next does, as the ground and the trees, and not Spyro
     bool polished = false;  // whether something in the picture reflects
     bool hot = false;       // or is hot
     bool measured = false;  // whether the particles know how far everything is
@@ -249,6 +250,7 @@ struct GxRenderer::Impl {
     [[nodiscard]] bool has_reflections() const { return frame.canvas.reads_depth && sender->view().reflections; }
     [[nodiscard]] bool has_hot_air() const { return frame.canvas.reads_depth && sender->view().hot_air; }
     [[nodiscard]] bool has_bounced_light() const { return frame.canvas.reads_depth && sender->view().bounced_light; }
+    [[nodiscard]] bool has_sun_shadows() const { return frame.canvas.reads_depth && sender->view().sun_shadows; }
     [[nodiscard]] bool has_sun_rays() const { return frame.canvas.reads_depth && sender->view().sun_rays; }
 
     // The canvas for these rows of picture: the same one, or another if something has changed.
@@ -264,7 +266,7 @@ struct GxRenderer::Impl {
         const GxView& view = sender->view();
         canvas.reads_depth = finished_scale || view.soft_particles || view.contact_shadows || view.soft_shadows ||
                              view.sun_rays || view.bounced_light || view.reflections || view.film_focus ||
-                             view.hot_air;
+                             view.hot_air || view.sun_shadows;
         canvas.enlarged = finished_scale ? 1 : sender->view().enlarged;
         const auto sized = [](Scale size, float all_rows) {
             return Surface{nullptr, nullptr, size, static_cast<Uint32>(std::lround(kCanvasWidth * size.x)),
@@ -654,6 +656,18 @@ struct GxRenderer::Impl {
         joinable = false;
     }
 
+    void add_sun_shadows(const GxState& state) {
+        std::array<float, 15> world{};
+        for (std::size_t i = 0; i < world.size(); ++i) world[i] = state.xf_float(kWorldMark + i);
+        if (world[12] == 0 && world[13] == 0 && world[14] == 0) return;  // no sun
+        const auto& lens = transform.projection;
+        const SunMaps maps = find_sun_maps(world, {1 / lens[0][0], 1 / lens[1][1]});
+        Item item;
+        item.transform = {static_cast<std::uint32_t>(frame.numbers.size()), sizeof maps / 4};
+        std::memcpy(frame.numbers.add(item.transform.size), &maps, sizeof maps);
+        add_effect(Item::Sunlight, item);
+    }
+
     // Works out everything about how to draw with the current settings.
     void prepare(const GxState& state, const GxDraw& draw) {
         prepared.pixels_version = state.pixels_version;
@@ -804,6 +818,12 @@ struct GxRenderer::Impl {
             item.polish = state.bp[kPolishMark] & 511;
             item.faint = (key.blend & 1) != 0;
         }
+        // The characters have a shadow of their own in the game.
+        if (has_sun_shadows() && item.solid && item.from_camera && gives_shade && !state.bp[kSkyMark] &&
+            draw.vertices != GxVertices::Wide && draw.shape == GxShape::Triangles) {
+            item.casts = true;
+            if (each_sample && prepared.copies.empty()) item.cut = 128;
+        }
         const auto add = [&] {
             const std::size_t first = prepared.items.size();
             bool all_special = true;
@@ -829,7 +849,7 @@ struct GxRenderer::Impl {
             key.soft = 0;
             key.rich = 0;
             item.polish = 0;
-            item.solid = item.soft = item.rich = false;
+            item.solid = item.soft = item.rich = item.casts = false;
             if ((key.depth & 17) == 17) key.depth = 1 | 2 << 1;  // where the first one was drawn
             p.fixed_alpha = fixed_alpha;
             add();
@@ -891,12 +911,14 @@ struct GxRenderer::Impl {
         const bool is_scene = std::exchange(scene_mark, state.bp[kSceneMark]) != state.bp[kSceneMark];
         const bool is_level = std::exchange(level_mark, state.bp[kLevelMark]) != state.bp[kLevelMark];
         const bool is_over = std::exchange(over_mark, state.bp[kOverMark]) != state.bp[kOverMark];
+        if (state.bp[kCastMark]) gives_shade = false;  // the characters come after this
         if (about.slope == 0) return;
         if (is_scene) {
+            if (has_sun_shadows()) add_sun_shadows(state);
             if (has_shadows()) add_effect(Item::Shade);
             const bool has_rays = has_sun_rays() && look_at_sun(state);
             if (has_rays) add_effect(Item::Shine);
-            if (has_shadows() || has_rays) measured = true;  // for that
+            if (has_shadows() || has_rays || has_sun_shadows()) measured = true;  // for that
         }
         if (is_level) {
             const bool reflects = polished && has_reflections();
@@ -962,7 +984,12 @@ struct GxRenderer::Impl {
         };
         if (same && joinable && prepared.all_joinable && follows()) {
             for (std::size_t i = 0; i < prepared.items.size(); ++i) {
-                frame.items[frame.items.size() - 1 - i].index_count += count;
+                Item& item = frame.items[frame.items.size() - 1 - i];
+                item.index_count += count;
+                for (std::size_t n = 0; n < 3; ++n) {
+                    item.lowest[n] = std::min(item.lowest[n], draw.lowest[n]);
+                    item.highest[n] = std::max(item.highest[n], draw.highest[n]);
+                }
             }
             return;
         }
@@ -974,6 +1001,8 @@ struct GxRenderer::Impl {
             item.transform = transform_given.block;
             item.first_index = static_cast<Uint32>(draw.first_index);
             item.index_count = count;
+            item.lowest = draw.lowest;
+            item.highest = draw.highest;
             frame.items.push_back(item);
             if (item.layer == Layer::Picture && item.polish != 0) (item.polish & 256 ? hot : polished) = true;
             ++current.draws;
@@ -1157,6 +1186,7 @@ struct GxRenderer::Impl {
         sender->finish();
         about = {};
         measured = polished = hot = false;
+        gives_shade = true;
         frame.scene = {};
         const Canvas& now = frame.canvas;
         if (now.finished.colour) scene.finish(frame, now.finished.scale.x / now.picture.scale.x);

@@ -7,6 +7,7 @@
 #include "game/far_view.h"
 #include "game/film_camera.h"
 #include "game/ground_marks.h"
+#include "game/shade_casters.h"
 #include "game/spyro_speed.h"
 #include "game/trails.h"
 #include "runtime/frame_steps.h"
@@ -38,6 +39,7 @@ MainLoop::MainLoop(Console& console) : console_(console) {
     m.replace("GPDoneRender__Fv", finish_frame);
     install_drawing_marks(m);
     install_far_view(m);
+    install_shade_casters(m);
     install_film_camera(m);
     install_ground_marks(m);
     install_trails(m);

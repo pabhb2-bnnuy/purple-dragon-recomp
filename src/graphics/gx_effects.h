@@ -7,6 +7,7 @@
 #include <map>
 
 #include "graphics/gx_frame.h"
+#include "graphics/sun_maps.h"
 
 namespace purple {
 
@@ -42,6 +43,10 @@ public:
     // The alpha of the picture says how much darker the shadow of something makes each pixel. Darkens them,
     // with soft edges.
     void soften(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
+    // To draw what gives shade, as the sun sees it. Then darkens where it falls.
+    SDL_GPURenderPass* start_sun_maps(SDL_GPUCommandBuffer* commands);
+    void sunlight(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about,
+                  const SunMaps& maps);
     // To draw what reflects, with the numbers that mirror.hlsl needs, after measuring. Then adds what is seen in it.
     SDL_GPURenderPass* start_mirrors(SDL_GPUCommandBuffer* commands);
     void reflect(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
@@ -72,8 +77,10 @@ private:
     SDL_GPUDevice* device_;
     SDL_GPUShader *vertex_ = nullptr, *shade_ = nullptr, *glow_ = nullptr, *ray_ = nullptr, *bounce_ = nullptr;
     SDL_GPUShader *reflection_ = nullptr, *focus_ = nullptr, *tremble_ = nullptr, *colour_ = nullptr;
+    SDL_GPUShader* tint_ = nullptr;
     SDL_GPUGraphicsPipeline *distance_ = nullptr, *many_distance_ = nullptr;
     SDL_GPUGraphicsPipeline *shadow_ = nullptr, *smooth_ = nullptr;
+    SDL_GPUGraphicsPipeline *cast_ = nullptr, *sunlight_ = nullptr, *smooth_sunlight_ = nullptr;
     SDL_GPUGraphicsPipeline *soften_across_ = nullptr, *soften_down_ = nullptr;
     SDL_GPUGraphicsPipeline *glow_across_ = nullptr, *glow_down_ = nullptr;
     SDL_GPUGraphicsPipeline *sky_ = nullptr, *far_rays_ = nullptr, *near_rays_ = nullptr;
@@ -82,12 +89,14 @@ private:
     SDL_GPUGraphicsPipeline *lens_ = nullptr, *blur_ = nullptr, *heat_ = nullptr, *smooth_heat_ = nullptr;
     // By samples of the picture.
     std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> shades_, glows_, rays_, bounces_, reflections_, focuses_, trembles_, colours_;
+    std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> tints_;
     SDL_GPUSampler* sampler_ = nullptr;
     SDL_GPUTexture* nothing_ = nullptr;  // for the places that a shader does not use
     Uint32 width_ = 0, height_ = 0;  // of the next ones
     SDL_GPUTexture *distances_ = nullptr, *rough_ = nullptr, *shadows_ = nullptr;
     SDL_GPUTexture *mirrors_ = nullptr, *rough_mirror_ = nullptr, *smooth_mirror_ = nullptr;
     SDL_GPUTexture *lens_picture_ = nullptr, *blurred_ = nullptr;  // and for the heat
+    SDL_GPUTexture* sun_map_ = nullptr;
     Uint32 glow_width_ = 0, glow_height_ = 0;
     SDL_GPUTexture *half_glow_ = nullptr, *smooth_glow_ = nullptr;  // only across, and whole
     SDL_GPUTexture *bright_ = nullptr, *half_rays_ = nullptr;  // half as wide and tall as the distances

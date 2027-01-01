@@ -472,6 +472,13 @@ void GxSender::add_effect(SDL_GPUCommandBuffer* commands, const Item& item) {
     } else if (item.kind == Item::Shine) {
         effects_.shine(commands, frame_.canvas, make_flat(commands, nullptr), about);
         flat_ = nullptr;
+    } else if (item.kind == Item::Sunlight) {
+        SunMaps maps;
+        std::memcpy(&maps, frame_.numbers.data() + item.transform.first, sizeof maps);
+        SDL_GPUTexture* const flat = make_flat(commands, nullptr);
+        draw_sun_maps(commands, static_cast<std::size_t>(&item - frame_.items.data()), maps);
+        effects_.sunlight(commands, frame_.canvas, flat, about, maps);
+        flat_ = nullptr;
     } else if (item.kind == Item::Reflect) {
         SDL_GPUTexture* const flat = make_flat(commands, nullptr);
         draw_mirrors(commands, static_cast<std::size_t>(&item - frame_.items.data()), false, about);
@@ -540,6 +547,86 @@ void GxSender::draw_mirrors(SDL_GPUCommandBuffer* commands, std::size_t last, bo
             item.polish & 128 ? about.sunlight[3] : -1, item.faint ? 1.0f : 0.0f};
         SDL_PushGPUFragmentUniformData(commands, 0, &mirror, sizeof mirror);
         SDL_DrawGPUIndexedPrimitives(pass, item.index_count, 1, item.first_index, 0, 0);
+    }
+    SDL_EndGPURenderPass(pass);
+    given_ = {};
+    given_pixels_ = {};
+}
+
+// What gives shade, of all that has been drawn before this item.
+void GxSender::draw_sun_maps(SDL_GPUCommandBuffer* commands, std::size_t last, const SunMaps& maps) {
+    struct Caster {
+        std::size_t item = 0;
+        std::array<float, 3> middle{};  // for the camera: to the right, up and ahead
+        float reach = -1;               // or less than 0 if we do not know where it is
+    };
+    std::vector<Caster> casters;
+    for (std::size_t i = 0; i < last; ++i) {
+        const Item& item = frame_.items[i];
+        if (item.layer == Layer::Picture && item.clears == Item::Everything) casters.clear();
+        if (item.kind != Item::Draw || !item.casts || item.layer != Layer::Picture) continue;
+        Caster& caster = casters.emplace_back(i);
+        constexpr std::uint32_t kOneMatrix = (GxRows::kMoved + 3) * 4;
+        if (item.vertices != GxVertices::Kept || item.positions.size != kOneMatrix) continue;
+        const float* const rows = reinterpret_cast<const float*>(frame_.numbers.data() + item.positions.first) + 16;
+        std::array<float, 3> middle{}, half{};
+        for (std::size_t n = 0; n < 3; ++n) {
+            middle[n] = (item.lowest[n] + item.highest[n]) / 2;
+            half[n] = (item.highest[n] - item.lowest[n]) / 2;
+        }
+        caster.reach = 0;
+        for (std::size_t row = 0; row < 3; ++row) {
+            const float* const r = rows + row * 4;
+            caster.middle[row] = r[0] * middle[0] + r[1] * middle[1] + r[2] * middle[2] + r[3];
+            const float most = std::abs(r[0]) * half[0] + std::abs(r[1]) * half[1] + std::abs(r[2]) * half[2];
+            caster.reach += most * most;
+        }
+        caster.reach = std::sqrt(caster.reach);
+        caster.middle[2] = -caster.middle[2];
+    }
+    SDL_GPURenderPass* const pass = effects_.start_sun_maps(commands);
+    const auto give = [&](Uint32 number, const Block& block) {
+        SDL_PushGPUVertexUniformData(commands, number, frame_.numbers.data() + block.first, block.size * 4);
+    };
+    std::optional<GxVertices> bound;
+    for (std::size_t map = 0; map < SunMaps::kCount; ++map) {
+        constexpr int kSide = SunMaps::kSide;
+        const SDL_Rect area{static_cast<int>(map & 1) * kSide, static_cast<int>(map >> 1) * kSide, kSide, kSide};
+        const SDL_GPUViewport viewport{static_cast<float>(area.x), static_cast<float>(area.y), kSide, kSide, 0, 1};
+        SDL_SetGPUScissor(pass, &area);
+        SDL_SetGPUViewport(pass, &viewport);
+        const auto& to_map = maps.to_map[map];
+        SDL_PushGPUVertexUniformData(commands, 1, &to_map, sizeof to_map);
+        Block given;
+        std::optional<std::uint8_t> cut;
+        for (const Caster& caster : casters) {
+            if (caster.reach >= 0) {
+                const float reach = 1 + caster.reach * 2 / maps.widths[map];
+                const auto outside = [&](const Float4& row) {
+                    const auto& [x, y, z] = caster.middle;
+                    return std::abs(row[0] * x + row[1] * y + row[2] * z + row[3]) > reach;
+                };
+                if (outside(to_map[0]) || outside(to_map[1])) continue;
+                if (caster.reach * 2 < maps.widths[map] / kSide * 2) continue;  // smaller than two pixels
+            }
+            const Item& item = frame_.items[caster.item];
+            if (bound != item.vertices) {
+                const bool kept = item.vertices == GxVertices::Kept;
+                const SDL_GPUBufferBinding vertex{kept ? kept_vertices_.buffer : vertices_.buffer, 0};
+                const SDL_GPUBufferBinding index{kept ? kept_indices_.buffer : indices_.buffer, 0};
+                SDL_BindGPUVertexBuffers(pass, 0, &vertex, 1);
+                SDL_BindGPUIndexBuffer(pass, &index, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+                bound = item.vertices;
+            }
+            if (given != item.positions) give(0, given = item.positions);
+            if (item.cut) SDL_BindGPUFragmentSamplers(pass, 0, item.textures.data(), kTextureCount);
+            if (cut != item.cut) {
+                cut = item.cut;
+                const float from = static_cast<float>(item.cut) / 255;
+                SDL_PushGPUFragmentUniformData(commands, 0, &from, sizeof from);
+            }
+            SDL_DrawGPUIndexedPrimitives(pass, item.index_count, 1, item.first_index, 0, 0);
+        }
     }
     SDL_EndGPURenderPass(pass);
     given_ = {};

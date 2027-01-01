@@ -66,7 +66,7 @@ enum class Layer { Picture, Below, Finished };
 // Something to do for a frame. They are collected first, so that all the vertices can be sent to
 // the graphics card at once, and then done in order.
 struct Item {
-    enum Kind { Draw, Copy, Fill, Join, Enlarge, Measure, Shade, Reflect, Bounce, Warm, Focus, Colour, Soften, Glow, Shine, Nothing } kind = Draw;
+    enum Kind { Draw, Copy, Fill, Join, Enlarge, Measure, Sunlight, Shade, Reflect, Bounce, Warm, Focus, Colour, Soften, Glow, Shine, Nothing } kind = Draw;
     // Draw
     SDL_GPUGraphicsPipeline* pipeline = nullptr;
     bool logic = false;  // needs to know what is behind
@@ -79,6 +79,9 @@ struct Item {
     bool rich = false;   // needs the lights for each pixel
     std::uint32_t polish = 0;  // how much it reflects: see kPolishMark
     bool faint = false;        // and less where its colour is transparent
+    bool casts = false;        // gives shade: see SunMaps
+    std::uint8_t cut = 0;      // and has holes where the alpha of its first texture is less than this
+    std::array<float, 3> lowest{}, highest{};  // the box where it is, if it is Kept
     Uint32 first_index = 0, index_count = 0;
     Block positions, normals, finals, transform, pixels;  // in the effects, the last one is GxEffects::About
     std::array<SDL_GPUTextureSamplerBinding, kTextureCount> textures{};

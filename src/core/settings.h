@@ -41,10 +41,11 @@ struct Enhancements {
     bool film_focus = false;       // in cutscenes, what the camera does not look at is out of focus
     bool hot_air = false;          // air that trembles over lava
     bool rich_colours = false;     // more contrast, and more vivid colours
+    bool sun_shadows = false;      // trees, rocks and ruins give shade where the sun is
 
     bool operator==(const Enhancements&) const = default;
 };
-constexpr Enhancements kAllEnhancements{true, true, true, true, true, true, true, true, true, true, true, true};
+constexpr Enhancements kAllEnhancements{true, true, true, true, true, true, true, true, true, true, true, true, true};
 
 enum class Graphics {
     Original,

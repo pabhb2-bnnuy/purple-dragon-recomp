@@ -1,6 +1,8 @@
 #include "game/drawing_marks.h"
 
+#include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <unordered_map>
 #include <utility>
@@ -8,6 +10,7 @@
 #include "core/drawing_marks.h"
 #include "game/film_camera.h"
 #include "game/polish.h"
+#include "game/shade_casters.h"
 #include "game/sun.h"
 #include "runtime/console.h"
 
@@ -42,12 +45,42 @@ void mark_sun(Cpu* c, const Sun& sun) {
     }
 }
 
+// The shade of a sun that is very low would be too long, and take all of the level. One that is under the ground
+// gives none.
+std::array<float, 3> shade_direction(const Sun& sun) {
+    constexpr float kLowest = 0.6f;  // how much of it goes up
+    const auto [x, y, z] = sun.place;
+    const float across = std::sqrt(x * x + z * z);
+    if (y < 0) return {};
+    if (y >= kLowest || across == 0) return sun.place;
+    const float longer = std::sqrt(1 - kLowest * kLowest) / across;
+    return {x * longer, kLowest, z * longer};
+}
+
+void mark_world(Cpu* c, const Sun& sun) {
+    constexpr std::uint32_t kQueue = 0xCC008000;
+    constexpr std::uint8_t kLoadMatrices = 0x10;
+    constexpr std::uint32_t kCount = 15;
+    const std::array<float, 3> shade = shade_direction(sun);
+    set_shade_direction(shade);
+    const std::uint32_t camera =
+        Machine::call(*c, Machine::current().symbol("MKView_GetCameraMatrix__Fv"), {});
+    store8(c, kQueue, kLoadMatrices);
+    store32(c, kQueue, (kCount - 1) << 16 | kWorldMark);
+    for (std::uint32_t i = 0; i < 12; ++i) store32(c, kQueue, load32(c, camera + i / 3 * 16 + i % 3 * 4));
+    for (const float number : shade) store32(c, kQueue, std::bit_cast<std::uint32_t>(number));
+}
+
 // The game draws the level, then what the cutscene adds, if there is one, and then the particles.
 void draw_cutscene(Cpu* c) {
+    const std::uint32_t cutscene = c->r[3];
     if (g_wanted) {
-        mark_sun(c, std::exchange(g_sun, {}));
+        const Sun sun = std::exchange(g_sun, {});
+        mark_sun(c, sun);
+        mark_world(c, sun);
         mark(c, kSceneMark, ++g_levels);
     }
+    c->r[3] = cutscene;
     g_draw_cutscene(c);
 }
 
