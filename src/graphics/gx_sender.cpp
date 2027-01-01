@@ -19,6 +19,9 @@
 #include "shaders/copy_pixel_main.h"
 #include "shaders/copy_show_main.h"
 #include "shaders/copy_vertex_main.h"
+#include "shaders/motion_moving_pixel.h"
+#include "shaders/motion_moving_vertex.h"
+#include "shaders/motion_still_main.h"
 
 namespace purple {
 namespace {
@@ -33,6 +36,39 @@ SDL_GPUViewport place_in_window(Uint32 width, Uint32 height, float shape) {
     return {(w - fit * shape) / 2, (h - fit) / 2, fit * shape, fit, 0, 1};
 }
 
+// Draws again what moves, where it is what can be seen. It is not exactly the same calculation as the
+// first time, so it is taken to be a little nearer.
+SDL_GPUGraphicsPipeline* create_moving_pipeline(SDL_GPUDevice* device) {
+    SDL_GPUShader* const vertex = load_shader(device, k_motion_moving_vertex, "moving_vertex", false, 0, 4);
+    SDL_GPUShader* const pixel = load_shader(device, k_motion_moving_pixel, "moving_pixel", true, kTextureCount, 1);
+    const SDL_GPUVertexBufferDescription buffer{0, sizeof(GxVertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0};
+    constexpr std::array<SDL_GPUVertexAttribute, 2> kAttributes{{
+        {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(GxVertex, position)},
+        {12, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4, offsetof(GxVertex, matrices)},
+    }};
+    SDL_GPUColorTargetDescription target{};
+    target.format = kMotionFormat;
+    SDL_GPUGraphicsPipelineCreateInfo info{};
+    info.vertex_shader = vertex;
+    info.fragment_shader = pixel;
+    info.vertex_input_state = {&buffer, 1, kAttributes.data(), static_cast<Uint32>(kAttributes.size())};
+    info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    info.rasterizer_state.enable_depth_clip = true;
+    info.rasterizer_state.enable_depth_bias = true;
+    info.rasterizer_state.depth_bias_constant_factor = -40;
+    info.target_info.color_target_descriptions = &target;
+    info.target_info.num_color_targets = 1;
+    info.target_info.has_depth_stencil_target = true;
+    info.target_info.depth_stencil_format = kDepthFormat;
+    info.depth_stencil_state.enable_depth_test = true;
+    info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
+    SDL_GPUGraphicsPipeline* const pipeline =
+        check(SDL_CreateGPUGraphicsPipeline(device, &info), "Could not set up drawing");
+    SDL_ReleaseGPUShader(device, vertex);
+    SDL_ReleaseGPUShader(device, pixel);
+    return pipeline;
+}
+
 }  // namespace
 
 GxSender::GxSender(SDL_GPUDevice* device, SDL_Window* window) : device_(device), window_(window) {
@@ -43,6 +79,14 @@ GxSender::GxSender(SDL_GPUDevice* device, SDL_Window* window) : device_(device),
     SDL_GPUShader* const show = load_shader(device, k_copy_show_main, "show_main", true, kTextureCount, 1);
     show_pipeline_ = create_simple_pipeline(
         device, vertex, show, SDL_GetGPUSwapchainTextureFormat(device, window), kAll, false, false);
+    fsr_ = Fsr::load(device);
+    if (fsr_) {
+        SDL_GPUShader* const still =
+            load_shader(device, k_motion_still_main, "still_main", true, kTextureCount, 1);
+        still_pipeline_ = create_simple_pipeline(device, vertex, still, kMotionFormat, kAll, false, false);
+        SDL_ReleaseGPUShader(device, still);
+        moving_pipeline_ = create_moving_pipeline(device);
+    }
     SDL_ReleaseGPUShader(device, vertex);
     SDL_ReleaseGPUShader(device, pixel);
     SDL_ReleaseGPUShader(device, show);
@@ -65,7 +109,11 @@ GxSender::~GxSender() {
     } catch (const std::exception&) {
         // Someone else has already been told, or it does not matter any more.
     }
+    fsr_.reset();
     for (SDL_GPUTexture* texture : frame_.discarded) SDL_ReleaseGPUTexture(device_, texture);
+    SDL_ReleaseGPUTexture(device_, flatless_);
+    SDL_ReleaseGPUGraphicsPipeline(device_, still_pipeline_);
+    SDL_ReleaseGPUGraphicsPipeline(device_, moving_pipeline_);
     SDL_ReleaseGPUTexture(device_, white_);
     SDL_ReleaseGPUSampler(device_, sampler_);
     SDL_ReleaseGPUGraphicsPipeline(device_, copy_pipeline_);
@@ -89,6 +137,14 @@ Scale GxSender::wanted_scale(bool enlarged) const {
     const auto times = static_cast<float>(enlarged ? view_.enlarged : 1);
     return {std::clamp(place.w * times / kCanvasWidth, 0.25f, kLargestScale),
             std::clamp(place.h * times / kPictureHeight, 0.25f, kLargestScale)};
+}
+
+Scale GxSender::finished_scale(float rows) const {
+    const bool own_size = view_.width != 0 && view_.height != 0;
+    const SDL_GPUViewport place = place_in_window(own_size ? view_.width : window_width_,
+                                                  own_size ? view_.height : window_height_, view_.shape);
+    return {std::clamp(place.w / kCanvasWidth, 0.25f, kLargestScale),
+            std::clamp(place.h / rows, 0.25f, kLargestScale)};
 }
 
 void GxSender::send(GxFrame& frame) {
@@ -152,8 +208,13 @@ void GxSender::get_ready() {
 void GxSender::draw_and_show() {
     const std::uint64_t start = SDL_GetTicksNS();
     upload_textures();
+    if (const Surface& finished = frame_.canvas.finished; fsr_ && finished.colour) {
+        fsr_->get_ready({finished.width, finished.height}, {window_width_, window_height_});
+    }
     SDL_GPUCommandBuffer* commands =
         check(SDL_AcquireGPUCommandBuffer(device_), "The graphics card is not responding");
+    prepared_ = false;
+    if (fsr() > 0 && frame_.canvas.finished.colour && frame_.canvas_is_new) try_fsr(commands);
     {
         const SlowNote note("asking for what to draw");
         draw_items(commands);
@@ -180,7 +241,10 @@ void GxSender::draw_and_show() {
         window_width_ = w;
         window_height_ = h;
     }
+    if (fsr_ && !prepared_) fsr_->prepare_nothing();
     check(SDL_SubmitGPUCommandBuffer(commands), "The graphics card is not responding");
+    // SDL does not know that FSR uses them.
+    if (fsr_ && !frame_.discarded.empty()) SDL_WaitForGPUIdle(device_);
     for (SDL_GPUTexture* texture : frame_.discarded) SDL_ReleaseGPUTexture(device_, texture);
     frame_.discarded.clear();
     wait_time_ = wait_time_ + static_cast<double>(acquired - drawn) / 1e9;
@@ -197,6 +261,19 @@ SDL_Rect GxSender::in_pixels(const std::array<float, 4>& area, const Surface& su
     return {x, y, static_cast<int>(std::lround(right)) - x, static_cast<int>(std::lround(bottom)) - y};
 }
 
+SDL_GPUViewport GxSender::in_pixels(const Item& item, const Surface& surface) const {
+    SDL_GPUViewport viewport = item.viewport;
+    viewport.x *= surface.scale.x;
+    viewport.y *= surface.scale.y;
+    viewport.w *= surface.scale.x;
+    viewport.h *= surface.scale.y;
+    if (item.from_camera) {
+        viewport.x += frame_.scene.jitter[0];
+        viewport.y += frame_.scene.jitter[1];
+    }
+    return viewport;
+}
+
 void GxSender::copy_picture(SDL_GPUCommandBuffer* commands, SDL_GPUGraphicsPipeline* pipeline,
                   SDL_GPUTexture* from, const Float4& part, SDL_GPUTexture* to,
                   std::uint32_t channels, const SDL_GPUViewport* place, bool clear) {
@@ -209,10 +286,7 @@ void GxSender::copy_picture(SDL_GPUCommandBuffer* commands, SDL_GPUGraphicsPipel
     if (from) {
         SDL_BindGPUGraphicsPipeline(pass, pipeline);
         if (place) SDL_SetGPUViewport(pass, place);
-        std::array<SDL_GPUTextureSamplerBinding, kTextureCount> bindings;
-        bindings.fill({white_, sampler_});
-        bindings[0].texture = from;
-        SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), kTextureCount);
+        bind_one(pass, from);
         const struct { Float4 source; float depth; } vertex{part, 0};
         const struct { Float4 colour; std::uint32_t channels; } pixel{{}, channels};
         SDL_PushGPUVertexUniformData(commands, 0, &vertex, sizeof vertex);
@@ -221,6 +295,13 @@ void GxSender::copy_picture(SDL_GPUCommandBuffer* commands, SDL_GPUGraphicsPipel
         given_[0] = given_pixels_ = {};
     }
     SDL_EndGPURenderPass(pass);
+}
+
+void GxSender::bind_one(SDL_GPURenderPass* pass, SDL_GPUTexture* texture) const {
+    std::array<SDL_GPUTextureSamplerBinding, kTextureCount> bindings;
+    bindings.fill({white_, sampler_});
+    bindings[0].texture = texture;
+    SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), kTextureCount);
 }
 
 // Close it with SDL_UnmapGPUTransferBuffer.
@@ -349,7 +430,7 @@ SDL_GPUTexture* GxSender::make_flat(SDL_GPUCommandBuffer* commands, SDL_GPUTextu
     if (canvas.samples == 1 && !wanted) return canvas.picture.colour;
     flat_ = wanted ? wanted : canvas.flat;
     if (canvas.samples > 1) {
-        draw_on(commands, false, 0, 0, flat_, {});
+        draw_on(commands, Layer::Picture, 0, 0, flat_, {});
     } else {
         copy_picture(commands, copy_pipeline_, canvas.picture.colour, {0, 0, 1, 1}, flat_, 0, nullptr);
     }
@@ -358,12 +439,12 @@ SDL_GPUTexture* GxSender::make_flat(SDL_GPUCommandBuffer* commands, SDL_GPUTextu
 
 void GxSender::copy(SDL_GPUCommandBuffer* commands, const Item& item) {
     const Canvas& canvas = frame_.canvas;
-    const float rows = item.below ? kCanvasHeight : canvas.rows;
+    const float rows = item.layer == Layer::Below ? kCanvasHeight : canvas.rows;
     const Float4 part{item.area[0] / kCanvasWidth, item.area[1] / rows, item.area[2] / kCanvasWidth,
                       item.area[3] / rows};
-    if (item.below) {
+    if (item.layer != Layer::Picture) {
         if (flat_ == item.target) flat_ = nullptr;
-        copy_picture(commands, copy_pipeline_, canvas.below.colour, part, item.target, item.channels, nullptr);
+        copy_picture(commands, copy_pipeline_, canvas.surface(item.layer).colour, part, item.target, item.channels, nullptr);
         return;
     }
     // Nobody looks at the alpha of what goes to the screen.
@@ -378,7 +459,130 @@ void GxSender::copy(SDL_GPUCommandBuffer* commands, const Item& item) {
     copy_picture(commands, copy_pipeline_, from, part, item.target, item.channels, nullptr);
 }
 
-void GxSender::draw_items(SDL_GPUCommandBuffer* commands) {
+// What has been asked for so far goes to the graphics card.
+SDL_GPUCommandBuffer* GxSender::send_and_go_on(SDL_GPUCommandBuffer* commands) {
+    check(SDL_SubmitGPUCommandBuffer(commands), "The graphics card is not responding");
+    given_ = {};
+    given_pixels_ = {};
+    return check(SDL_AcquireGPUCommandBuffer(device_), "The graphics card is not responding");
+}
+
+void GxSender::write_motion(SDL_GPUCommandBuffer* commands) {
+    const Surface& picture = frame_.canvas.picture;
+    const Scene& scene = frame_.scene;
+    const auto width = static_cast<float>(picture.width), height = static_cast<float>(picture.height);
+    SDL_GPUColorTargetInfo target{};
+    target.texture = frame_.canvas.motion;
+    target.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    target.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(commands, &target, 1, nullptr);
+    SDL_BindGPUGraphicsPipeline(pass, still_pipeline_);
+    bind_one(pass, picture.depth);
+    const struct { Float4 source; float depth; } whole{{0, 0, 1, 1}, 0};
+    const struct { std::array<Float4, 4> to_previous; std::array<float, 2> jitter; } still{
+        scene.to_previous, {scene.jitter[0] / width, scene.jitter[1] / height}};
+    SDL_PushGPUVertexUniformData(commands, 0, &whole, sizeof whole);
+    SDL_PushGPUFragmentUniformData(commands, 0, &still, sizeof still);
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+    if (scene.moving.empty()) return;
+
+    target.load_op = SDL_GPU_LOADOP_LOAD;
+    SDL_GPUDepthStencilTargetInfo depth{};
+    depth.texture = picture.depth;
+    depth.load_op = SDL_GPU_LOADOP_LOAD;
+    depth.store_op = SDL_GPU_STOREOP_STORE;
+    pass = SDL_BeginGPURenderPass(commands, &target, 1, &depth);
+    SDL_BindGPUGraphicsPipeline(pass, moving_pipeline_);
+    bind_one(pass, white_);
+    const SDL_GPUBufferBinding vertex{kept_vertices_.buffer, 0}, index{kept_indices_.buffer, 0};
+    SDL_BindGPUVertexBuffers(pass, 0, &vertex, 1);
+    SDL_BindGPUIndexBuffer(pass, &index, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+    SDL_PushGPUFragmentUniformData(commands, 0, &whole, sizeof whole);
+    const auto give = [&](Uint32 number, const Block& block, std::uint32_t size) {
+        SDL_PushGPUVertexUniformData(commands, number, frame_.numbers.data() + block.first, size * 4);
+    };
+    for (const Scene::Moving& moving : scene.moving) {
+        const Item& item = frame_.items[moving.item];
+        const SDL_Rect area = in_pixels(item.area, picture);
+        if (area.w <= 0 || area.h <= 0) continue;
+        SDL_SetGPUScissor(pass, &area);
+        const SDL_GPUViewport viewport = in_pixels(item, picture);
+        SDL_SetGPUViewport(pass, &viewport);
+        give(0, item.positions, item.positions.size);
+        give(1, moving.before, moving.before.size);
+        give(2, item.transform, 16);
+        const struct { std::array<Float4, 4> projection; std::array<float, 2> stretch; } before{
+            scene.projection_before, {viewport.w / width, viewport.h / height}};
+        SDL_PushGPUVertexUniformData(commands, 3, &before, sizeof before);
+        SDL_DrawGPUIndexedPrimitives(pass, item.index_count, 1, item.first_index, 0, 0);
+    }
+    SDL_EndGPURenderPass(pass);
+}
+
+// The driver only compiles AMD's shaders when they are used, and the first time in a PC it takes it
+// almost two seconds. Nobody notices if it happens before the first picture.
+void GxSender::try_fsr(SDL_GPUCommandBuffer*& commands) {
+    if (std::exchange(tried_fsr_, true)) return;
+    const Canvas& canvas = frame_.canvas;
+    Fsr::Scene scene;
+    scene.colour = canvas.picture.colour;
+    scene.depth = canvas.picture.depth;
+    scene.motion = canvas.motion;
+    scene.size = {canvas.picture.width, canvas.picture.height};
+    scene.milliseconds = 10;
+    scene.restart = true;
+    fsr_->enlarge(commands, scene, canvas.finished.colour, {canvas.finished.width, canvas.finished.height});
+    commands = send_and_go_on(commands);
+}
+
+// The scene is complete: makes the finished picture out of it, so that the rest goes over that one.
+void GxSender::enlarge(SDL_GPUCommandBuffer*& commands) {
+    const Canvas& canvas = frame_.canvas;
+    const Scene& about = frame_.scene;
+    write_motion(commands);
+    commands = send_and_go_on(commands);
+    Fsr::Scene scene;
+    scene.colour = canvas.picture.colour;
+    scene.depth = canvas.picture.depth;
+    scene.motion = canvas.motion;
+    scene.size = {canvas.picture.width, canvas.picture.height};
+    scene.jitter = about.jitter;
+    scene.nearest = about.nearest;
+    scene.farthest = about.farthest;
+    scene.view_angle = about.view_angle;
+    scene.milliseconds = about.milliseconds;
+    scene.restart = about.restart;
+    scene.place = about.place;
+    scene.axes = about.axes;
+    const bool done =
+        fsr_->enlarge(commands, scene, canvas.finished.colour, {canvas.finished.width, canvas.finished.height});
+    const SDL_GPUViewport place = place_in_window(window_width_, window_height_, view_.shape);
+    if (fsr_->generates()) {
+        const Fsr::Size window{window_width_, window_height_};
+        if (flatless_size_ != window) {
+            SDL_WaitForGPUIdle(device_);
+            SDL_ReleaseGPUTexture(device_, flatless_);
+            flatless_ = create_texture(device_, SDL_GetGPUSwapchainTextureFormat(device_, window_),
+                                       SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
+                                       window.width, window.height);
+            flatless_size_ = window;
+        }
+        const auto whole = [](float number) { return static_cast<std::int32_t>(std::lround(number)); };
+        fsr_->prepare(commands, scene, flatless_, window,
+                      {whole(place.x), whole(place.y), whole(place.w), whole(place.h)});
+        prepared_ = true;
+    }
+    commands = send_and_go_on(commands);
+    if (!done) {
+        copy_picture(commands, copy_pipeline_, canvas.picture.colour, {0, 0, 1, 1}, canvas.finished.colour, 0, nullptr);
+    }
+    if (prepared_) {
+        copy_picture(commands, show_pipeline_, canvas.finished.colour, {0, 0, 1, 1}, flatless_, 1, &place);
+    }
+}
+
+void GxSender::draw_items(SDL_GPUCommandBuffer*& commands) {
     upload_shapes(commands);
     given_ = {};
     given_pixels_ = {};
@@ -386,8 +590,9 @@ void GxSender::draw_items(SDL_GPUCommandBuffer* commands) {
     const std::vector<Item>& items = frame_.items;
     if (std::exchange(frame_.canvas_is_new, false)) {
         const Clear black{Float4{0, 0, 0, 1}, 1.0f};
-        draw_on(commands, false, 0, 0, nullptr, black);
-        draw_on(commands, true, 0, 0, nullptr, black);
+        for (const Layer layer : {Layer::Picture, Layer::Below, Layer::Finished}) {
+            if (frame_.canvas.surface(layer).colour) draw_on(commands, layer, 0, 0, nullptr, black);
+        }
     }
     for (std::size_t i = 0; i < items.size();) {
         const Item& item = items[i];
@@ -404,15 +609,20 @@ void GxSender::draw_items(SDL_GPUCommandBuffer* commands) {
             ++i;
             continue;
         }
+        if (item.kind == Item::Enlarge) {
+            enlarge(commands);
+            ++i;
+            continue;
+        }
         if (item.logic) make_flat(commands, frame_.canvas.flat);
         // Everything that can be drawn without stopping. The surfaces have nothing to do with each
         // other, so first all that goes on one and then on the other.
         std::size_t last = i + 1;
         const auto stops = [](const Item& next) {
-            return next.kind == Item::Join || next.kind == Item::Copy || next.logic;
+            return next.kind == Item::Join || next.kind == Item::Copy || next.kind == Item::Enlarge || next.logic;
         };
         while (last < items.size() && !stops(items[last])) ++last;
-        for (const bool below : {false, true}) draw_part(commands, below, i, last);
+        for (const Layer layer : {Layer::Picture, Layer::Below, Layer::Finished}) draw_part(commands, layer, i, last);
         i = last;
     }
     frame_.items.clear();
@@ -424,19 +634,19 @@ void GxSender::draw_items(SDL_GPUCommandBuffer* commands) {
     frame_.numbers.shorten(0);
 }
 
-void GxSender::draw_part(SDL_GPUCommandBuffer* commands, bool below, std::size_t first, std::size_t last) {
+void GxSender::draw_part(SDL_GPUCommandBuffer* commands, Layer layer, std::size_t first, std::size_t last) {
     Clear clear;
     bool drawn = false;  // whether there is something to draw since the last time
     const auto draw = [&](std::size_t end) {
         if (!drawn && !clear.depth) return;
-        draw_on(commands, below, first, end, nullptr, clear);
-        if (!below && (drawn || clear.colour)) flat_ = nullptr;
+        draw_on(commands, layer, first, end, nullptr, clear);
+        if (layer == Layer::Picture && (drawn || clear.colour)) flat_ = nullptr;
         drawn = false;
         clear = {};
     };
     for (std::size_t i = first; i < last; ++i) {
         const Item& item = frame_.items[i];
-        if (item.below != below || item.kind == Item::Nothing) continue;
+        if (item.layer != layer || item.kind == Item::Nothing) continue;
         if (item.clears == Item::Some) {
             drawn = true;
             continue;
@@ -454,7 +664,7 @@ void GxSender::draw_part(SDL_GPUCommandBuffer* commands, bool below, std::size_t
 }
 
 void GxSender::fill(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, const Item& item) {
-    const Surface& surface = frame_.canvas.surface(item.below);
+    const Surface& surface = frame_.canvas.surface(item.layer);
     const SDL_GPUViewport all{0, 0, static_cast<float>(surface.width), static_cast<float>(surface.height), 0, 1};
     SDL_SetGPUViewport(pass, &all);
     SDL_BindGPUGraphicsPipeline(pass, item.pipeline);
@@ -466,9 +676,9 @@ void GxSender::fill(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, con
     given_[0] = given_pixels_ = {};
 }
 
-void GxSender::draw_on(SDL_GPUCommandBuffer* commands, bool below, std::size_t first, std::size_t last,
+void GxSender::draw_on(SDL_GPUCommandBuffer* commands, Layer layer, std::size_t first, std::size_t last,
                        SDL_GPUTexture* joined, const Clear& clear) {
-    const Surface& surface = frame_.canvas.surface(below);
+    const Surface& surface = frame_.canvas.surface(layer);
     SDL_GPUColorTargetInfo colour{};
     colour.texture = surface.colour;
     colour.load_op = clear.colour ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
@@ -491,7 +701,7 @@ void GxSender::draw_on(SDL_GPUCommandBuffer* commands, bool below, std::size_t f
     std::optional<GxVertices> bound_vertices;
     for (std::size_t i = first; i < last; ++i) {
         const Item& item = frame_.items[i];
-        if (item.below != below || item.kind == Item::Nothing) continue;
+        if (item.layer != layer || item.kind == Item::Nothing) continue;
         const SDL_Rect area = in_pixels(item.area, surface);
         if (area.w <= 0 || area.h <= 0) continue;
         if (!SDL_RectsEqual(&area, &bound_area)) SDL_SetGPUScissor(pass, &area);
@@ -503,11 +713,7 @@ void GxSender::draw_on(SDL_GPUCommandBuffer* commands, bool below, std::size_t f
             bound_vertices.reset();  // SDL sets them up for the pipeline that draws next
             continue;
         }
-        SDL_GPUViewport viewport = item.viewport;
-        viewport.x *= surface.scale.x;
-        viewport.y *= surface.scale.y;
-        viewport.w *= surface.scale.x;
-        viewport.h *= surface.scale.y;
+        const SDL_GPUViewport viewport = in_pixels(item, surface);
         if (std::memcmp(&viewport, &bound_viewport, sizeof viewport) != 0) SDL_SetGPUViewport(pass, &viewport);
         bound_viewport = viewport;
         if (bound_pipeline != item.pipeline) {

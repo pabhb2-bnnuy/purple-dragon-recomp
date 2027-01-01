@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 
@@ -528,6 +529,7 @@ bool GxCommands::draw_kept(std::uint32_t address, std::span<const std::uint8_t> 
     draw_.first_vertex = 0;
     draw_.first_index = kept.first_index;
     draw_.index_count = kept.index_count;
+    draw_.reach = kept.reach;
     draw(kept.about);
     return true;
 }
@@ -563,6 +565,11 @@ bool GxCommands::keep(std::span<const std::uint8_t> list, const GxLayout& l, Kep
         const auto* const end = join(command, first, static_cast<std::uint32_t>(count), start);
         shapes.kept_indices.shorten(joined + static_cast<std::size_t>(end - start));
         at += size;
+    }
+    kept.reach = 0;
+    for (std::size_t i = before; i < shapes.kept.size(); ++i) {
+        const auto& [x, y, z] = shapes.kept.data()[i].position;
+        kept.reach = std::max(kept.reach, std::hypot(x, y, z));
     }
     kept.first_index = shapes.kept_indices_before + indices_before;
     kept.index_count = shapes.kept_indices.size() - indices_before;

@@ -4,4 +4,5 @@ add_executable(purple-dragon-recomp
 target_link_libraries(purple-dragon-recomp PRIVATE purple_game purple_graphics purple_runtime purple_warnings)
 target_sources(purple-dragon-recomp PRIVATE ${PROJECT_SOURCE_DIR}/cmake/utf8.manifest)
 target_compile_options(purple-dragon-recomp PRIVATE /EHc-)
+purple_copy_fsr(purple-dragon-recomp)
 target_compile_definitions(purple-dragon-recomp PRIVATE _CRT_SECURE_NO_WARNINGS)

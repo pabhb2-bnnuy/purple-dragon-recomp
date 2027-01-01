@@ -134,6 +134,12 @@ frame it waits until the one before has been sent.
 - Copies of the picture, for glows and reflections, stay in the graphics card and are found by the
   address they would have in memory. When the game reads several consecutive ones as one, they are joined.
   Those that nobody reads before the next copy to the same place are not made.
+- With FSR there are two pictures. The scene is drawn smaller, each time moved by a part of a pixel. `GxScene`
+  finds where the scene ends and what goes over it starts, and that part is drawn at full size after FSR.
+  FSR also needs to know where each pixel was in the last picture, and the game does not say it. `GxMotion` works
+  it out from the matrices of the same model in both pictures: most of them agree, and that is the camera.
+- `Fsr` is the only file that talks to AMD's library. It needs Direct3D's own objects, which SDL keeps to itself,
+  so `cmake/PatchSDL.cmake` adds three functions to SDL that give them, and a way to let AMD make the window's pictures.
 - The rows below the picture, where the game prepares its glow, are a surface of their own.
 
 Shaders are HLSL, compiled during the build with the Windows SDK's `dxc`.

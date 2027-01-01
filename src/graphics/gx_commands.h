@@ -96,6 +96,7 @@ struct GxDraw {
     // In the lists. If they are kept, the first vertex does not matter, and the index is one of the kept.
     std::size_t first_vertex = 0, first_index = 0;
     std::size_t index_count = 0;
+    float reach = 0;  // if they are kept: none is farther than this from the origin of the model
 };
 
 // The settings, as the chip keeps them. The meaning of each number is in Dolphin's and YAGCD's
@@ -198,6 +199,7 @@ private:
         std::vector<Part> parts;
         std::size_t first_index = 0, index_count = 0;  // of those that are kept
         About about;
+        float reach = 0;
         unsigned changes = 0;  // times that the game wrote something else there
     };
     [[nodiscard]] ListKey key_of(std::uint32_t address, std::uint32_t size, const GxLayout& layout, unsigned format) const;

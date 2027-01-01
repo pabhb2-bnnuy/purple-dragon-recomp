@@ -30,6 +30,9 @@ because the engine already works with variable steps and the goal is frames that
 simulated. The cost is that code depending on the frame rate has to be found and fixed.
 See [timing](timing.md).
 
+FSR Generative does make up pictures. It is there because a person asked for it, it is never on by itself,
+and the number of frames on the screen says how many are made up.
+
 ## 5. GPL-3.0
 Improvements to the port stay open for everybody.
 
@@ -57,4 +60,12 @@ game builds its menus from files that say what is on each page, so we add a page
 loads. The game draws it, moves through it and plays its sounds, and we only answer two questions: which
 choice does this option have, and what happens with this other one.
 
-The price is that the page follows the game's rules: nine options fit, and each one is a list of choices.
+The price is that the page follows the game's rules: about a dozen options fit, and each one is a list of choices.
+
+## 10. FSR 3.1, and not FSR 4
+**January 2027.** FSR 4 is better, but it only works with some AMD cards, and its licence does not go well with
+the GPL. FSR 3.1 works with any brand and is under the MIT licence. AMD publishes it as a signed library, which
+is the one that its drivers know, so the build downloads that one and checks that it has not changed.
+
+The price is that we add some lines to SDL when we build it, because it has no public way to reach what AMD's
+library needs. If SDL changes there, the build says so and stops.

@@ -18,6 +18,11 @@ struct GxView {
     // And the graphics card looks at this many places of each pixel to know what covers it: 1, 2,
     // 4 or 8. It still works out one colour for each shape, so this costs much less.
     int samples = 1;
+    // Instead of those two: FSR draws the scene this many times smaller, and finds the rest in the
+    // pictures before. What goes over the scene keeps its size. 0 without it.
+    float fsr = 0;
+    // And it makes up one more picture between every two.
+    bool generates = false;
 
     bool operator==(const GxView&) const = default;
 };

@@ -33,6 +33,8 @@ public:
     // first `set_view`, and before drawing.
     void use_shader_file(const std::filesystem::path& path);
 
+    // Whether the view can ask for FSR.
+    [[nodiscard]] bool has_fsr() const;
     // False if the display cannot do it.
     bool set_vsync(bool enabled);
     // For the pictures from now on. Only while there is nothing left to draw.
@@ -40,6 +42,10 @@ public:
 
     // Pictures finished since the start.
     [[nodiscard]] std::uint64_t frames() const;
+    // Pictures that FSR has made up and put between those.
+    [[nodiscard]] std::uint64_t made_up_frames() const;
+    // Whether there is one after the last picture. In menus there is none.
+    [[nodiscard]] bool makes_up_frames() const;
     // What the last frame took to draw. Shapes drawn alike are joined in one draw.
     struct Stats {
         std::size_t shapes = 0, draws = 0, triangles = 0, textures = 0, copies = 0;

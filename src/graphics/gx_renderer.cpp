@@ -18,6 +18,7 @@
 #include "graphics/gpu_tools.h"
 #include "graphics/gx_frame.h"
 #include "graphics/gx_pipelines.h"
+#include "graphics/gx_scene.h"
 #include "graphics/gx_sender.h"
 #include "graphics/texture_stock.h"
 
@@ -100,6 +101,8 @@ struct GxRenderer::Impl {
     bool window_claimed = false;
 
     std::unique_ptr<GxPipelines> pipelines;
+    GxScene scene;
+    SDL_GPUPresentMode present_mode = SDL_GPU_PRESENTMODE_VSYNC;
     SDL_GPUShader *copy_vertex = nullptr, *copy_fill = nullptr;
     std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> fills;  // by which parts they write, and samples
     std::map<std::uint32_t, SDL_GPUSampler*> samplers;
@@ -179,6 +182,13 @@ struct GxRenderer::Impl {
 
     ~Impl() {
         if (!device) return;
+        try {
+            if (sender) sender->finish();
+        } catch (const std::exception&) {
+            // Someone has already been told.
+        }
+        SDL_WaitForGPUIdle(device);
+        if (window_claimed) SDL_ReleaseWindowFromGPUDevice(device, window);
         sender.reset();
         pipelines.reset();
         stock.reset();
@@ -200,16 +210,17 @@ struct GxRenderer::Impl {
         for (SDL_GPUShader* s : {copy_vertex, copy_fill}) {
             SDL_ReleaseGPUShader(device, s);
         }
-        if (window_claimed) SDL_ReleaseWindowFromGPUDevice(device, window);
         SDL_DestroyGPUDevice(device);
     }
 
-    static std::array<SDL_GPUTexture*, 5> textures_of(const Canvas& canvas) {
-        return {canvas.picture.colour, canvas.picture.depth, canvas.flat, canvas.below.colour, canvas.below.depth};
+    static std::array<SDL_GPUTexture*, 8> textures_of(const Canvas& canvas) {
+        return {canvas.picture.colour, canvas.picture.depth, canvas.flat, canvas.below.colour, canvas.below.depth,
+                canvas.finished.colour, canvas.finished.depth, canvas.motion};
     }
 
     // The canvas for these rows of picture: the same one, or another if something has changed.
-    Canvas canvas_for(Scale scale, Scale below_scale, std::uint32_t samples, float rows) {
+    // With FSR there is also a scale for the finished picture.
+    Canvas canvas_for(Scale scale, Scale below_scale, std::uint32_t samples, float rows, const Scale* finished_scale) {
         const Canvas& old = frame.canvas;
         Canvas canvas;
         canvas.rows = rows;
@@ -223,8 +234,10 @@ struct GxRenderer::Impl {
         };
         canvas.picture = sized(scale, rows);
         canvas.below = sized(below_scale, kCanvasHeight);
+        if (finished_scale) canvas.finished = sized(*finished_scale, rows);
         const auto same = [](const Surface& a, const Surface& b) { return a.width == b.width && a.height == b.height; };
-        if (old.flat && samples == old.samples && same(canvas.picture, old.picture) && same(canvas.below, old.below)) {
+        if (old.flat && samples == old.samples && same(canvas.picture, old.picture) && same(canvas.below, old.below) &&
+            same(canvas.finished, old.finished)) {
             return old;
         }
         for (SDL_GPUTexture* texture : textures_of(old)) frame.discarded.push_back(texture);
@@ -232,11 +245,23 @@ struct GxRenderer::Impl {
             const SDL_GPUTextureUsageFlags readable = count > 1 ? 0 : SDL_GPU_TEXTUREUSAGE_SAMPLER;
             surface.colour = create_texture(device, kColourFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | readable,
                                             surface.width, surface.height, 1, count);
-            surface.depth = create_texture(device, kDepthFormat, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,
+            // FSR reads that of the scene.
+            const SDL_GPUTextureUsageFlags read_later = finished_scale ? SDL_GPU_TEXTUREUSAGE_SAMPLER : 0;
+            surface.depth = create_texture(device, kDepthFormat, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | read_later,
                                            surface.width, surface.height, 1, count);
         };
         create(canvas.picture, samples);
         create(canvas.below, 1);
+        if (finished_scale) {
+            constexpr SDL_GPUTextureUsageFlags kColour = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+            canvas.finished.colour = create_texture(device, kColourFormat,
+                                                    kColour | SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE,
+                                                    canvas.finished.width, canvas.finished.height);
+            canvas.finished.depth = create_texture(device, kDepthFormat, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,
+                                                   canvas.finished.width, canvas.finished.height);
+            canvas.motion = create_texture(device, kMotionFormat, kColour, canvas.picture.width, canvas.picture.height);
+            scene.forget();
+        }
         canvas.flat = create_texture(device, kColourFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
                                      canvas.picture.width, canvas.picture.height);
         return canvas;
@@ -553,6 +578,7 @@ struct GxRenderer::Impl {
         if (cull == 3) return;
         Item item;
         item.vertices = draw.vertices;
+        item.from_camera = state.xf[0x1026] == 0;
         const bool has_alpha = bits(state.bp[0x43], 0, 3) == 1;
         PipelineKey key{state.bp[0x41] & 0xFF9, state.bp[0x40] & 0x1F, cull, draw.shape == GxShape::Lines,
                         has_alpha, false, draw.vertices == GxVertices::Wide};
@@ -564,6 +590,11 @@ struct GxRenderer::Impl {
             item.logic = (logic_operation & 1) != (logic_operation >> 1 & 1) ||
                          (logic_operation >> 2 & 1) != (logic_operation >> 3 & 1);
         }
+
+        item.solid = (key.depth & 17) == 17;
+        // FSR puts together many pictures, and there is more detail in all of them than in one.
+        const bool finer = sender->fsr() > 0 && item.from_camera;
+        const float detail = finer ? -std::log2(sender->fsr()) - 1 : 0;
 
         Pixels p = read_pixels(state);
         p.logic_operation = logic_operation;
@@ -588,8 +619,10 @@ struct GxRenderer::Impl {
             };
             p.scales[map] = {stretch(state.bp[0x30 + coordinate * 2], bound.width),
                              stretch(state.bp[0x31 + coordinate * 2], bound.height),
-                             static_cast<float>(static_cast<std::int8_t>(bits(mode, 9, 8))) / 32, 0};
+                             static_cast<float>(static_cast<std::int8_t>(bits(mode, 9, 8))) / 32 + detail, 0};
         }
+
+        item.of_scene = item.from_camera || item.logic || !prepared.copies.empty();
 
         // Most of the world is mixed with what is behind by its alpha, and is opaque.
         const int alpha = known_alpha(p, lit_alpha(transform, draw.opaque_colours), opaque_textures);
@@ -655,7 +688,7 @@ struct GxRenderer::Impl {
             bool all_special = true;
             for (const bool below : {false, true}) {
                 if (!is_on(below, item.area)) continue;
-                item.below = below;
+                item.layer = below ? Layer::Below : Layer::Picture;
                 key.samples = static_cast<std::uint16_t>(below ? 1 : frame.canvas.samples);
                 key.each_sample = key.samples > 1 && each_sample;
                 const GxPipelines::Found found = pipelines->find(key, transform, p);
@@ -672,6 +705,7 @@ struct GxRenderer::Impl {
         add();
         if (second) {
             key.blend = 16;
+            item.solid = false;
             if ((key.depth & 17) == 17) key.depth = 1 | 2 << 1;  // where the first one was drawn
             p.fixed_alpha = fixed_alpha;
             add();
@@ -756,6 +790,9 @@ struct GxRenderer::Impl {
             prepared.all_special ? offsetof(Transform, lights) + light_count(transform) * sizeof(Light) : sizeof transform;
         same &= give(transform_given, state.transform_version, transform_size / 4,
                      [&](std::uint32_t* to) { std::memcpy(to, &transform, transform_size); });
+        if (sender->fsr() > 0 && draw.vertices == GxVertices::Kept && state.xf[0x1026] == 0) {
+            scene.add(frame, draw, positions.block, transform);
+        }
         const auto count = static_cast<Uint32>(draw.index_count);
         current.triangles += count / 3;
         // Two shapes with the same settings are one longer shape. If they are drawn in two steps, all
@@ -837,9 +874,11 @@ struct GxRenderer::Impl {
         item.kind = Item::Copy;
         item.area = {static_cast<float>(bits(corner, 0, 10)), static_cast<float>(bits(corner, 10, 10)),
                      static_cast<float>(bits(size, 0, 10) + 1), static_cast<float>(bits(size, 10, 10) + 1)};
-        item.below = !is_on(false, item.area);
-        if (!item.below) write_owed_alpha();
-        const Scale scale = frame.canvas.surface(item.below).scale;
+        item.layer = is_on(false, item.area) ? Layer::Picture : Layer::Below;
+        if (item.layer == Layer::Picture) write_owed_alpha();
+        const bool to_screen = bits(how, 14, 1) != 0;
+        const bool is_finished = to_screen && frame.canvas.finished.colour;
+        const Scale scale = frame.canvas.surface(is_finished ? Layer::Finished : item.layer).scale;
         const auto w = std::clamp(static_cast<Uint32>(std::lround(item.area[2] * scale.x)), 1u, kLargestSide);
         const auto h = std::clamp(static_cast<Uint32>(std::lround(item.area[3] * scale.y)), 1u, kLargestSide);
         const auto prepare = [&](SDL_GPUTexture*& texture, Uint32& old_w, Uint32& old_h) {
@@ -850,7 +889,6 @@ struct GxRenderer::Impl {
             old_h = h;
         };
         const bool has_alpha = bits(state.bp[0x43], 0, 3) == 1;
-        const bool to_screen = bits(how, 14, 1) != 0;
         if (to_screen) {
             prepare(shown, shown_width, shown_height);
             // What did not fit in the last pictures is lost, but only in this one.
@@ -906,11 +944,14 @@ struct GxRenderer::Impl {
             }
             for (const bool below : {false, true}) {
                 if (!is_on(below, fill.area)) continue;
-                fill.below = below;
+                fill.layer = below ? Layer::Below : Layer::Picture;
                 fill.pipeline = fill_pipeline(parts, below ? 1 : frame.canvas.samples);
                 fill.clears = Item::Some;
                 if (whole && !below) {
-                    if (parts == (kColourPart | kAlphaPart | kDepthPart)) fill.clears = Item::Everything;
+                    if (parts == (kColourPart | kAlphaPart | kDepthPart)) {
+                        fill.clears = Item::Everything;
+                        if (!to_screen) scene.start_again();
+                    }
                     if (parts == kDepthPart) fill.clears = Item::OnlyDepth;
                 }
                 frame.items.push_back(fill);
@@ -926,7 +967,8 @@ struct GxRenderer::Impl {
 
     void use_canvas(float rows) {
         const Canvas& now = frame.canvas;
-        const Canvas next = canvas_for(now.picture.scale, now.below.scale, now.samples, rows);
+        const Canvas next = canvas_for(now.picture.scale, now.below.scale, now.samples, rows,
+                                       now.finished.colour ? &now.finished.scale : nullptr);
         if (next.flat != frame.canvas.flat) {
             forget_alpha();
             frame.canvas_is_new = true;
@@ -934,11 +976,25 @@ struct GxRenderer::Impl {
         frame.canvas = next;
     }
 
+    // As the player wants it now.
+    Canvas wanted_canvas(float rows) {
+        const float times = sender->fsr();
+        if (times <= 0) {
+            return canvas_for(sender->wanted_scale(true), sender->wanted_scale(false), sender->wanted_samples(), rows,
+                              nullptr);
+        }
+        const Scale finished = sender->finished_scale(rows);
+        const Scale smaller{finished.x / times, finished.y / times};
+        return canvas_for(smaller, smaller, 1, rows, &finished);
+    }
+
     // `rows` is how many the next picture may have.
     void show(float rows) {
         sender->finish();
-        const Canvas next = canvas_for(sender->wanted_scale(true), sender->wanted_scale(false),
-                                       sender->wanted_samples(), rows);
+        frame.scene = {};
+        const Canvas& now = frame.canvas;
+        if (now.finished.colour) scene.finish(frame, now.finished.scale.x / now.picture.scale.x);
+        const Canvas next = wanted_canvas(rows);
         const bool is_new = next.flat != frame.canvas.flat;
         if (is_new) forget_alpha();
         frame.shown = shown;
@@ -993,8 +1049,7 @@ GxRenderer::GxRenderer(SDL_Window* window, GxCommands::Memory memory)
     r.plain_sampler = check(SDL_CreateGPUSampler(r.device, &plain), "Could not set up textures");
     r.white = create_texture(r.device, kColourFormat, SDL_GPU_TEXTUREUSAGE_SAMPLER, 1, 1);
     upload_texture(r.device, r.white, {1, 1, {255, 255, 255, 255}}, false);
-    r.frame.canvas = r.canvas_for(r.sender->wanted_scale(true), r.sender->wanted_scale(false), r.sender->wanted_samples(),
-                                  kPictureHeight);
+    r.frame.canvas = r.wanted_canvas(kPictureHeight);
 }
 
 GxRenderer::~GxRenderer() = default;
@@ -1002,6 +1057,7 @@ GxRenderer::~GxRenderer() = default;
 void GxRenderer::draw(const GxState& state, const GxDraw& draw) { impl_->add_draw(state, draw); }
 void GxRenderer::copy(const GxState& state) { impl_->add_copy(state); }
 std::uint64_t GxRenderer::frames() const { return impl_->frames; }
+std::uint64_t GxRenderer::made_up_frames() const { return impl_->sender->made_up(); }
 GxRenderer::Stats GxRenderer::stats() const {
     const std::scoped_lock lock(impl_->last_mutex);
     return impl_->last;
@@ -1016,8 +1072,18 @@ void GxRenderer::finish() { impl_->sender->finish(); }
 
 void GxRenderer::set_view(const GxView& view) {
     finish();
-    impl_->sender->set_view(view);
+    Impl& r = *impl_;
+    r.sender->set_view(view);
+    if (!r.sender->needs_other_window()) return;
+    SDL_WaitForGPUIdle(r.device);
+    SDL_ReleaseWindowFromGPUDevice(r.device, r.window);
+    r.sender->prepare_window();
+    check(SDL_ClaimWindowForGPUDevice(r.device, r.window), "Could not draw in the window");
+    SDL_SetGPUSwapchainParameters(r.device, r.window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, r.present_mode);
 }
+
+bool GxRenderer::makes_up_frames() const { return impl_->sender->makes_up(); }
+bool GxRenderer::has_fsr() const { return impl_->sender->has_fsr(); }
 
 bool GxRenderer::set_vsync(bool enabled) {
     finish();
@@ -1029,6 +1095,7 @@ bool GxRenderer::set_vsync(bool enabled) {
         }
         if (!SDL_WindowSupportsGPUPresentMode(impl_->device, impl_->window, mode)) return false;
     }
+    impl_->present_mode = mode;
     return SDL_SetGPUSwapchainParameters(impl_->device, impl_->window,
                                          SDL_GPU_SWAPCHAINCOMPOSITION_SDR, mode);
 }

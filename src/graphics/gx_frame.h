@@ -60,15 +60,21 @@ struct Block {
     bool operator==(const Block&) const = default;
 };
 
+// Where things are drawn: see Canvas.
+enum class Layer { Picture, Below, Finished };
+
 // Something to do for a frame. They are collected first, so that all the vertices can be sent to
 // the graphics card at once, and then done in order.
 struct Item {
-    enum Kind { Draw, Copy, Fill, Join, Nothing } kind = Draw;
+    enum Kind { Draw, Copy, Fill, Join, Enlarge, Nothing } kind = Draw;
     // Draw
     SDL_GPUGraphicsPipeline* pipeline = nullptr;
     bool logic = false;  // needs to know what is behind
     GxVertices vertices = GxVertices::Plain;
-    bool below = false;  // Draw, Copy and Fill: on the surface below the picture
+    Layer layer = Layer::Picture;  // Draw, Copy and Fill
+    bool from_camera = false;  // has depth, as opposed to flat drawings
+    bool of_scene = false;  // from the camera, or made out of what it sees
+    bool solid = false;  // writes its depth
     Uint32 first_index = 0, index_count = 0;
     Block positions, normals, finals, transform, pixels;
     std::array<SDL_GPUTextureSamplerBinding, kTextureCount> textures{};
@@ -103,6 +109,10 @@ struct Surface {
 // The picture that the game is drawing, at the size of the window.
 struct Canvas {
     Surface picture;
+    // With FSR, the one before is smaller and has only the scene. This one has the scene after FSR,
+    // and what the game draws over it. In `motion`, how far each pixel has moved: see motion.hlsl.
+    Surface finished;
+    SDL_GPUTexture* motion = nullptr;
     // How many places of each pixel the picture has. If there are several, it cannot be read, and
     // `flat` or whatever it is copied to gets the average of each pixel. If not, `flat` is a copy of
     // the picture, for drawings that need to know what is behind them.
@@ -116,7 +126,26 @@ struct Canvas {
     Surface below;
     float rows = kPictureHeight;  // of the picture, in the game's pixels. The surface below has them all
 
-    [[nodiscard]] const Surface& surface(bool is_below) const { return is_below ? below : picture; }
+    [[nodiscard]] const Surface& surface(Layer layer) const {
+        return layer == Layer::Below ? below : layer == Layer::Finished ? finished : picture;
+    }
+};
+
+// What FSR needs to know about the scene.
+struct Scene {
+    std::array<float, 2> jitter{};  // everything is drawn this much to the right and down, in pixels
+    std::array<Float4, 4> to_previous{};  // see motion.hlsl
+    std::array<Float4, 4> projection_before{};
+    struct Moving {
+        std::size_t item = 0;
+        Block before;  // its positions in the last picture
+    };
+    std::vector<Moving> moving;  // what does not stay in its place
+    bool restart = true;  // it has nothing to do with the last one
+    float nearest = 1, farthest = 2, view_angle = 1;
+    float milliseconds = 0;  // since the last one
+    std::array<float, 3> place{};
+    std::array<std::array<float, 3>, 3> axes{};
 };
 
 // A texture to fill before drawing.
@@ -134,6 +163,7 @@ struct GxFrame {
     GxList<std::uint32_t> numbers;  // matrices and settings, for the shaders
     Canvas canvas;
     bool canvas_is_new = true;
+    Scene scene;  // if there is an Enlarge
     SDL_GPUTexture* shown = nullptr;  // the finished picture
     // No longer needed once this has been drawn.
     std::vector<SDL_GPUTexture*> discarded;
