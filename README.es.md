@@ -81,7 +81,8 @@ Entra en **Options → PC Options**, en el menú principal o en la pausa:
 | V-Sync, Frame Limit | Tantos fotogramas como tu monitor, un número fijo o sin ningún límite |
 | Mouse Camera | El ratón mueve la cámara. Su botón izquierdo es B, el derecho X y el central Y |
 
-**Options → Graphics Enhancements** cambia el aspecto del juego. Los menús, los textos y los vídeos no cambian:
+**Options → Enhancements: Light** (luz) y **Enhancements: World** (mundo) cambian el aspecto del juego. Los menús, los
+textos y los vídeos no cambian:
 
 | | |
 |---|---|
@@ -98,6 +99,12 @@ Entra en **Options → PC Options**, en el menú principal o en la pausa:
 | Film Focus | En las cinemáticas que dibuja el juego, los personajes salen nítidos y el fondo desenfocado |
 | Hot Air | El aire tiembla sobre la lava |
 | Rich Colours | Más contraste y colores más vivos, sin quemar lo brillante |
+| Sun Shadows | Los árboles, las rocas y las ruinas dan sombra según dónde está el sol del nivel |
+| Glowing Mist | Hay un poco de bruma en el aire, y el sol, el fuego y los cristales la iluminan |
+| Living Ground | La hierba se aparta, la nieve guarda las huellas y el agua hace ondas |
+| Rounder Models | Spyro, los enemigos y los amigos tienen curvas en vez de esquinas |
+| Global Light | Cada cosa ilumina y oscurece a las que tiene alrededor. Sustituye a Contact Shadows y Bounced Light |
+| Deluxe Spyro | Tiene escamas, su oro brilla y sus alas dejan pasar la luz |
 
 Se guardan en `settings.ini`, junto a tus partidas: `Juegos guardados\Purple Dragon Recomp` (`Saved
 Games`), en tu carpeta de usuario. Las partidas son archivos `.gci` normales, un formato que usan las herramientas de

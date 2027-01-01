@@ -81,6 +81,12 @@ already has. It has to work with any antialiasing, FSR, picture shape and brand 
 - [x] Reflections in ice, pools, crystals and polished floors
 - [x] Cutscenes with the background out of focus, as in a film
 - [x] Air that trembles over lava, and richer colours
+- [x] Shadows that the sun casts from trees, rocks and ruins
+- [x] Mist that the sun, fire and crystals light up
+- [x] Grass, snow and water that notice who walks on them
+- [x] Characters with curves instead of corners
+- [x] Light that goes everywhere: each thing lights up and darkens those around it
+- [x] Spyro with scales, gold that shines, and wings that let the light through
 
 ## Phase 7: Texture packs
 - [ ] Load replacement textures up to 4K

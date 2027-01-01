@@ -600,3 +600,42 @@ byte. The other one is the storm in `elec_05`, which already changed from one ti
 
 **Not checked:** NVIDIA and Intel cards. 4K. Lava in the places of each level that we have not been to, so some may be
 missing from the list.
+
+## 1 January 2027: six larger enhancements
+
+**Asked for:** to look for what modern games do, and then to do all of what we proposed except HDR: shadows of the sun,
+light in the air, a world that reacts, rounder characters, light that goes everywhere, and a better Spyro. Nothing held
+back for the frames per second, because there is FSR.
+
+**What worked**
+- Asking what the game already knows before making anything up. It has the place of the sun, a list of its lights, a
+  function for each step on the ground, and the wind.
+- Reading Spyro's only texture as a map of what he is made of: violet is skin, yellow is gold, and red is wing. Nobody
+  had to paint anything.
+- Looking at him from near. Scales drawn as boxes looked like bricks, which could not be seen from the usual distance.
+
+**What didn't**
+- Calling the game from inside one of its own functions. The answer goes where its first argument was, so the level
+  was drawn with the wrong one. Now it is kept and put back.
+- Rounding the models that stay in the graphics card. It worked, and Spyro was the same as before: the game moves
+  the skin of its characters itself and sends them again in each picture. The curves had to be worked out for those.
+- Bending each plant of the lawn. The game draws it in large pieces with many plants each, so now each vertex bends.
+  At first it bent to the wrong side: the game's camera looks ahead and the chip looks back.
+- Taking the height of the water for its depth.
+- Keeping the old light that bounces on top of the new one. It went into the holes that had just been made dark,
+  and the volcano was flat again. Now it does not go into what is covered.
+- Orange rocks counted as fire, and had no shadows, only because they have a lot of red.
+- The tracks in the snow also darkened the legs of who made them.
+- One page with 18 options. In all the languages but English, the last names were missing: the game keeps the texts of
+  its menus in 2 KB. We saw it only because we looked at the page in all six.
+
+**Checked by script:** with the original look, 44 of 45 pictures are the same, byte by byte, and the other one,
+in `earth_06`, already came out in two ways. Another one differed once in 4 pixels, by almost nothing: it depends on the
+moment when each shader is ready, and with all of them ready it is the same. Enhanced, the six new ones one by one in
+several levels, and all together with each kind of antialiasing, FSR, 4:3 and 32:9. Both pages of options in the six
+languages. Changing from Enhanced to Original and back in the pause menu works at once.
+[What they cost](timing.md#the-enhancements).
+
+**Not checked:** NVIDIA and Intel cards. 4K. Whole levels, the heaviest fights of the later ones, and most of the
+cutscenes. After an update, the first time in each level the relief and Spyro's scales take some seconds to appear,
+until their shaders are made. After that they are kept.

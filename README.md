@@ -86,7 +86,8 @@ slower card, FSR. The generative one is for when your PC does not reach the fram
 and has at least 60 of its own: those it makes up look smoother, but the game does not answer any sooner. *Show
 FPS* counts them apart. It is AMD's FSR 3.1, and works with cards of any brand.
 
-**Options → Graphics Enhancements** changes how the game looks. Menus, texts and videos stay as they are:
+**Options → Enhancements: Light** and **Enhancements: World** change how the game looks. Menus, texts and videos stay
+as they are:
 
 | | |
 |---|---|
@@ -103,6 +104,12 @@ FPS* counts them apart. It is AMD's FSR 3.1, and works with cards of any brand.
 | Film Focus | In the cutscenes that the game draws, the characters are sharp and what is behind is out of focus |
 | Hot Air | The air trembles over lava |
 | Rich Colours | More contrast and more vivid colours, without burning what is bright |
+| Sun Shadows | Trees, rocks and ruins cast their shadow where the sun of the level is |
+| Glowing Mist | There is a little mist in the air, and the sun, fire and crystals light it up |
+| Living Ground | Grass moves out of the way, snow keeps the tracks, and water makes waves |
+| Rounder Models | Spyro, his enemies and his friends have curves instead of corners |
+| Global Light | Each thing lights up and darkens those around it. It takes the place of Contact Shadows and Bounced Light |
+| Deluxe Spyro | He has scales, his gold shines, and his wings let the light through |
 
 They are kept in `settings.ini`, next to your saved games: `Saved Games\Purple Dragon Recomp`, in your user
 folder. Those are ordinary `.gci` files, one kind that GameCube tools use for copies of a memory card.

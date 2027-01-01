@@ -178,6 +178,22 @@ frame it waits until the one before has been sent.
   picture for lava that is not far below and in front of what it shows, and if there is some it is moved a little, by
   noise that rises. What is in front of the lava stays still.
 - Rich colours is the last thing before the energy and the texts, and only needs the finished picture.
+- Sun shadows draw what gives shade four times, as the sun sees it, each time with more of the world: `SunMaps`. They go
+  over the level before the mist. `game/shade_casters.cpp` adds what the camera does not see but still gives shade.
+  Characters are not in the maps: the game already draws their shadow.
+- The mist goes over the picture after the shadows, and uses the same maps, so that there are beams of light between the
+  trees. The lights that are near come from the game: `game/lights.cpp`.
+- `game/living_ground.cpp` tells the picture who has touched the ground, and where. Grass bends in the vertex shader. Snow
+  and water use `GroundMap`, a picture of the ground around the camera, seen from above, that remembers.
+- `RoundModels` cuts each triangle of a character in sixteen, on a curve ("PN triangles"). SDL_GPU has no tessellation, so
+  `round.hlsli` reads the corners from a list. The game moves the skin of its characters itself, so that list
+  is written for each picture. What is walked on is left as it is, or Spyro would float or sink.
+- Global light takes the place of the contact shadows and the bounced light. From each pixel it looks along some lines
+  of the picture, and keeps which parts of the half circle over the surface are covered, in 32 bits. What is covered
+  gets no light from the sky, and takes the colour of what covers it. The glow of fire and crystals is not a thing with
+  a shape, so it still goes the old way, but not into what is covered.
+- Deluxe Spyro is in `gx.hlsl`, after `#ifdef SKIN`. The game marks what has his material. His only texture says what each
+  part is made of, and the scales are worked out by the shader.
 - The game says when each part of the picture is done with marks: see `core/drawing_marks.h`.
 
 Shaders are HLSL, compiled during the build with the Windows SDK's `dxc`.

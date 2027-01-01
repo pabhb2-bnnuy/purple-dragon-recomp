@@ -200,6 +200,27 @@ Film focus takes 0.4 ms, and only in cutscenes: that of `fire_08` goes from 278 
 Hot air costs only where there is lava: 503 to 381 fps in `fire_08`, 0.6 ms. Rich colours takes less than 0.1 ms. With
 all twelve, at 16x: 192 fps at the start of `earth_03`, 227 at that of `ice_06` and 168 in `fire_08`.
 
+What each of the next six adds to a picture, with all the others on, at 16x:
+
+| | `earth_03` | `ice_06` |
+|---|---:|---:|
+| Sun shadows | 0.4 ms | |
+| Glowing mist | 0.3 ms | |
+| Living ground | 0.1 ms | 0.3 ms |
+| Rounder models | 0.1 ms | |
+| Global light, instead of contact shadows and bounced light | 1.1 ms | |
+| Deluxe Spyro | 0.1 ms | |
+
+With all eighteen:
+
+| | Original, 16x | Enhanced, 16x | Enhanced, FSR Quality |
+|---|---:|---:|---:|
+| The start of `earth_03` | 394 | 119 to 125 | 250 |
+| The start of `ice_06` | 589 | 133 | 260 |
+| The volcano, in `fire_08` | 507 | 117 | 256 |
+
+Nearly all of it is the work of the graphics card at 16x, so FSR gives back more than half.
+
 ### The slowest frames
 
 They matter as much as the average. `--times` also prints each frame that takes much longer than usual, and
