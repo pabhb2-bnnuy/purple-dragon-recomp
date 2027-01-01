@@ -66,7 +66,7 @@ enum class Layer { Picture, Below, Finished };
 // Something to do for a frame. They are collected first, so that all the vertices can be sent to
 // the graphics card at once, and then done in order.
 struct Item {
-    enum Kind { Draw, Copy, Fill, Join, Enlarge, Measure, Shade, Reflect, Bounce, Focus, Soften, Glow, Shine, Nothing } kind = Draw;
+    enum Kind { Draw, Copy, Fill, Join, Enlarge, Measure, Shade, Reflect, Bounce, Warm, Focus, Colour, Soften, Glow, Shine, Nothing } kind = Draw;
     // Draw
     SDL_GPUGraphicsPipeline* pipeline = nullptr;
     bool logic = false;  // needs to know what is behind

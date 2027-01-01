@@ -100,6 +100,10 @@ void read_setting(Settings& s, std::string_view name, std::string_view value) {
         read_into(s.custom.reflections, value);
     } else if (name == "film_focus") {
         read_into(s.custom.film_focus, value);
+    } else if (name == "hot_air") {
+        read_into(s.custom.hot_air, value);
+    } else if (name == "rich_colours") {
+        read_into(s.custom.rich_colours, value);
     } else if (name == "vsync") {
         read_into(s.vsync, value);
     } else if (name == "frame_limit") {
@@ -160,6 +164,8 @@ std::string write_settings(const Settings& s) {
     add("bounced_light", yes_or_no(s.custom.bounced_light), "Lava, crystals and the like give their colour to what is near");
     add("reflections", yes_or_no(s.custom.reflections), "Ice, pools, crystals and polished floors reflect what is in front");
     add("film_focus", yes_or_no(s.custom.film_focus), "In cutscenes, what the camera does not look at is out of focus");
+    add("hot_air", yes_or_no(s.custom.hot_air), "Air trembles over lava");
+    add("rich_colours", yes_or_no(s.custom.rich_colours), "Colours are more vivid and have more contrast");
     add("vsync", yes_or_no(s.vsync), "yes waits for the screen, so that the picture does not tear");
     add("frame_limit", std::to_string(s.frame_limit), "The most frames in a second. 0 is no limit");
     add("show_fps", yes_or_no(s.show_fps), "yes shows the frames of each second on the screen");

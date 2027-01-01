@@ -552,3 +552,93 @@ float4 focus_main(PixelInput input) : SV_Target0 {
     if (amount < 0.002) discard;
     return float4(blurred.rgb * amount, amount);
 }
+
+// ---- Hot air ----
+// Over lava the air rises and bends the light. For each pixel we look at the ones under it, down the picture, and it
+// is in hot air if there is lava not far below and what we see is behind it.
+
+static const float kHotAir = 260;       // how high it goes, in the game's units
+static const float kMostBelow = 0.5;    // how far down the picture we look, in heights of it
+static const int kHeatPlaces = 24;
+static const float kTremble = 0.004;    // how much it moves things, in heights of the picture
+
+float4 heat_main(PixelInput input) : SV_Target0 {
+    float2 whole;
+    distances.GetDimensions(whole.x, whole.y);
+    int2 pixel = int2(input.uv * whole);
+    float own = distances.Load(int3(pixel, 0));
+    float start = frac(52.9829189 * frac(dot(floor(input.position.xy), float2(0.06711056, 0.00583715))));
+    float heat = 0;
+    for (int i = 0; i < kHeatPlaces; ++i) {
+        float part = (i + start) / kHeatPlaces;
+        float below = part * part * kMostBelow * whole.y;  // in pixels
+        int2 there = pixel + int2(0, below);
+        if (there.y >= whole.y) break;
+        float away = distances.Load(int3(there, 0));
+        if (own < away * 0.95) continue;  // it is in front of that lava
+        float height = below * away / reach;
+        heat = max(heat, mirrors.Load(int3(there, 0)).a * saturate(1 - height / kHotAir));
+    }
+    return float4(heat, 0, 0, 1);
+}
+
+float4 smooth_heat_main(PixelInput input) : SV_Target0 {
+    float2 whole;
+    rays_so_far.GetDimensions(whole.x, whole.y);
+    int2 pixel = int2(input.position.xy);
+    float own = distances.Load(int3(pixel * 2, 0)), sum = 0, total = 0;
+    for (int y = -3; y <= 3; ++y) {
+        for (int x = -3; x <= 3; ++x) {
+            int2 there = clamp(pixel + int2(x, y), 0, int2(whole) - 1);
+            float away = distances.Load(int3(there * 2, 0));
+            float weight = exp(-(x * x + y * y) / 8.0) * (abs(away - own) < own * 0.2 ? 1 : 0.02);
+            sum += rays_so_far.Load(int3(there, 0)).r * weight;
+            total += weight;
+        }
+    }
+    return float4(sum / total, 0, 0, 1);
+}
+
+float random(float2 corner) { return frac(sin(dot(corner, float2(12.9898, 78.233))) * 43758.5453); }
+
+// Smooth noise, from -1 to 1.
+float noise(float2 spot) {
+    float2 corner = floor(spot), part = frac(spot);
+    part = part * part * (3 - 2 * part);
+    float upper = lerp(random(corner), random(corner + float2(1, 0)), part.x);
+    float lower = lerp(random(corner + float2(0, 1)), random(corner + float2(1, 1)), part.x);
+    return lerp(upper, lower, part.y) * 2 - 1;
+}
+
+float4 tremble_main(PixelInput input) : SV_Target0 {
+    float2 whole;
+    distances.GetDimensions(whole.x, whole.y);
+    float heat = rays_so_far.SampleLevel(rays_sampler, input.uv, 0).r;
+    if (heat < 0.01) discard;
+    float seconds = fmod(sunlight.w, 1000);
+    float2 spot = input.uv * float2(whole.x / whole.y, 1);
+    float2 slow = spot * float2(34, 20) + float2(0, seconds * 2.2), fast = spot * float2(75, 46) + float2(7, seconds * 5.5);
+    float2 moved = float2(noise(slow) + noise(fast) * 0.5, noise(slow + 31) * 0.5 + noise(fast + 17) * 0.3);
+    moved *= kTremble * heat * float2(whole.y / whole.x, 1);
+    // Not if that would show a part of something in front.
+    moved *= saturate(rays_so_far.SampleLevel(rays_sampler, input.uv + moved, 0).r / heat);
+    return float4(picture.SampleLevel(smooth_sampler, input.uv + moved, 0).rgb, 1);
+}
+
+// ---- Colours ----
+// What is not dark becomes somewhat brighter, and what is dark, darker. Colours move away from grey, more those that were
+// nearer to it. Nothing goes past the brightest or the darkest: black, white and pure colours stay as they are.
+
+static const float kContrast = 0.9;
+static const float kMiddle = 0.28;  // neither brighter nor darker
+static const float kVivid = 0.34;
+
+float4 colour_main(PixelInput input) : SV_Target0 {
+    float3 colour = picture.SampleLevel(smooth_sampler, input.uv, 0).rgb;
+    colour += kContrast * colour * (1 - colour) * (colour - kMiddle);
+    float grey = dot(colour, float3(0.299, 0.587, 0.114));
+    float most = max(colour.r, max(colour.g, colour.b)), least = min(colour.r, min(colour.g, colour.b));
+    float vivid = 1 + kVivid * (1 - (most - least)) * smoothstep(0.02, 0.45, grey);  // greys in the dark stay grey
+    vivid = min(vivid, min((1 - grey) / max(most - grey, 0.0001), grey / max(grey - least, 0.0001)));
+    return float4(grey + (colour - grey) * max(vivid, 1), 1);
+}

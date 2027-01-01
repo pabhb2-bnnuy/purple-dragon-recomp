@@ -15,6 +15,7 @@
 #include "shaders/effects_blend_main.h"
 #include "shaders/effects_blur_main.h"
 #include "shaders/effects_bounce_main.h"
+#include "shaders/effects_colour_main.h"
 #include "shaders/effects_distance_main.h"
 #include "shaders/effects_far_rays_main.h"
 #include "shaders/effects_focus_main.h"
@@ -22,6 +23,7 @@
 #include "shaders/effects_glow_across_main.h"
 #include "shaders/effects_glow_down_main.h"
 #include "shaders/effects_glow_main.h"
+#include "shaders/effects_heat_main.h"
 #include "shaders/effects_lens_main.h"
 #include "shaders/effects_lit_main.h"
 #include "shaders/effects_many_distance_main.h"
@@ -33,10 +35,12 @@
 #include "shaders/effects_shadow_main.h"
 #include "shaders/effects_shrink_main.h"
 #include "shaders/effects_sky_main.h"
+#include "shaders/effects_smooth_heat_main.h"
 #include "shaders/effects_smooth_main.h"
 #include "shaders/effects_soften_across_main.h"
 #include "shaders/effects_soften_down_main.h"
 #include "shaders/effects_spread_main.h"
+#include "shaders/effects_tremble_main.h"
 #include "shaders/mirror_mirror_pixel.h"
 #include "shaders/mirror_mirror_vertex.h"
 
@@ -90,7 +94,7 @@ GxEffects::~GxEffects() {
     for (SDL_GPUGraphicsPipeline* pipeline : {distance_, many_distance_, shadow_, smooth_, soften_across_,
                                               soften_down_, glow_across_, glow_down_, sky_, far_rays_, near_rays_,
                                               lit_, shrink_, gather_, spread_, mirror_, reflect_, blend_,
-                                              lens_, blur_}) {
+                                              lens_, blur_, heat_, smooth_heat_}) {
         SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     }
     for (const auto& [samples, pipeline] : shades_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
@@ -99,7 +103,11 @@ GxEffects::~GxEffects() {
     for (const auto& [samples, pipeline] : bounces_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     for (const auto& [samples, pipeline] : reflections_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     for (const auto& [samples, pipeline] : focuses_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
-    for (SDL_GPUShader* shader : {vertex_, shade_, glow_, ray_, bounce_, reflection_, focus_}) SDL_ReleaseGPUShader(device_, shader);
+    for (const auto& [samples, pipeline] : trembles_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
+    for (const auto& [samples, pipeline] : colours_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
+    for (SDL_GPUShader* shader : {vertex_, shade_, glow_, ray_, bounce_, reflection_, focus_, tremble_, colour_}) {
+        SDL_ReleaseGPUShader(device_, shader);
+    }
     SDL_ReleaseGPUSampler(device_, sampler_);
 }
 
@@ -132,6 +140,10 @@ void GxEffects::get_ready(Uint32 width, Uint32 height) {
         reflection_ = load_shader(device_, k_effects_mirror_main, "mirror_main", true, kTextureCount, 1);
         mirror_ = create_mirror_pipeline(device_);
         focus_ = load_shader(device_, k_effects_focus_main, "focus_main", true, kTextureCount, 1);
+        tremble_ = load_shader(device_, k_effects_tremble_main, "tremble_main", true, kTextureCount, 1);
+        colour_ = load_shader(device_, k_effects_colour_main, "colour_main", true, kTextureCount, 1);
+        heat_ = create(k_effects_heat_main, "heat_main", kGlowFormat);
+        smooth_heat_ = create(k_effects_smooth_heat_main, "smooth_heat_main", kGlowFormat);
         lens_ = create(k_effects_lens_main, "lens_main", kGlowFormat);
         blur_ = create(k_effects_blur_main, "blur_main", kGlowFormat);
         reflect_ = create(k_effects_reflect_main, "reflect_main", kGlowFormat);
@@ -225,7 +237,9 @@ void GxEffects::rehearse(SDL_GPUCommandBuffer* commands, std::uint32_t samples) 
     shine(commands, tiny, nothing_, about);
     SDL_EndGPURenderPass(start_mirrors(commands));
     reflect(commands, tiny, nothing_, about);
+    warm(commands, tiny, nothing_, about);
     focus(commands, tiny, nothing_, about);
+    colour(commands, tiny, nothing_, about);
     bounce(commands, tiny, nothing_, about);
     add_glow(commands, tiny, Layer::Picture, nothing_);
     SDL_ReleaseGPUTexture(device_, tiny.picture.colour);
@@ -334,6 +348,32 @@ void GxEffects::focus(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_
     }
     draw_to(commands, canvas.picture.colour, pipeline, {distances_, nothing_, nothing_, blurred_}, about,
             SDL_GPU_LOADOP_LOAD);
+}
+
+void GxEffects::warm(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat,
+                     const About& about) {
+    draw_to(commands, lens_picture_, heat_, {distances_, mirrors_}, about);
+    draw_to(commands, blurred_, smooth_heat_, {distances_, nothing_, nothing_, lens_picture_}, about);
+    SDL_GPUGraphicsPipeline*& pipeline = trembles_[canvas.samples];
+    if (!pipeline) {
+        pipeline = create_simple_pipeline(device_, vertex_, tremble_, kColourFormat, kColours, false, false,
+                                          canvas.samples, SDL_GPU_COMPAREOP_ALWAYS, Mix::Cover);
+    }
+    SDL_GPUTexture* const seen = still(commands, canvas, flat);
+    draw_to(commands, canvas.picture.colour, pipeline, {distances_, nothing_, seen, blurred_}, about,
+            SDL_GPU_LOADOP_LOAD);
+}
+
+void GxEffects::colour(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat,
+                       const About& about) {
+    get_ready(std::max(width_, 1u), std::max(height_, 1u));
+    SDL_GPUGraphicsPipeline*& pipeline = colours_[canvas.samples];
+    if (!pipeline) {
+        pipeline = create_simple_pipeline(device_, vertex_, colour_, kColourFormat, kColours, false, false,
+                                          canvas.samples);
+    }
+    SDL_GPUTexture* const seen = still(commands, canvas, flat);
+    draw_to(commands, canvas.picture.colour, pipeline, {nothing_, nothing_, seen}, about, SDL_GPU_LOADOP_LOAD);
 }
 
 void GxEffects::bounce(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat,

@@ -185,6 +185,7 @@ struct GxRenderer::Impl {
     GxEffects::About about;  // the last solid things of the scene
     std::uint32_t scene_mark = 0, level_mark = 0, over_mark = 0;  // the last ones
     bool polished = false;  // whether something in the picture reflects
+    bool hot = false;       // or is hot
     bool measured = false;  // whether the particles know how far everything is
     bool joinable = false;  // whether more shapes can be added to the last items
     float picture_end = kPictureHeight;  // the row where the picture ended the last time it was shown
@@ -246,6 +247,7 @@ struct GxRenderer::Impl {
     [[nodiscard]] bool has_soft_shadows() const { return frame.canvas.reads_depth && sender->view().soft_shadows; }
 
     [[nodiscard]] bool has_reflections() const { return frame.canvas.reads_depth && sender->view().reflections; }
+    [[nodiscard]] bool has_hot_air() const { return frame.canvas.reads_depth && sender->view().hot_air; }
     [[nodiscard]] bool has_bounced_light() const { return frame.canvas.reads_depth && sender->view().bounced_light; }
     [[nodiscard]] bool has_sun_rays() const { return frame.canvas.reads_depth && sender->view().sun_rays; }
 
@@ -261,7 +263,8 @@ struct GxRenderer::Impl {
         canvas.samples = samples;
         const GxView& view = sender->view();
         canvas.reads_depth = finished_scale || view.soft_particles || view.contact_shadows || view.soft_shadows ||
-                             view.sun_rays || view.bounced_light || view.reflections || view.film_focus;
+                             view.sun_rays || view.bounced_light || view.reflections || view.film_focus ||
+                             view.hot_air;
         canvas.enlarged = finished_scale ? 1 : sender->view().enlarged;
         const auto sized = [](Scale size, float all_rows) {
             return Surface{nullptr, nullptr, size, static_cast<Uint32>(std::lround(kCanvasWidth * size.x)),
@@ -796,9 +799,9 @@ struct GxRenderer::Impl {
             item.rich = true;
             p.fog_settings |= state.bp[kLightsMark] << 24;
         }
-        if (has_reflections() && item.solid && item.from_camera && (key.blend & 8) && !key.logic &&
+        if ((has_reflections() || has_hot_air()) && item.solid && item.from_camera && (key.blend & 8) && !key.logic &&
             draw.vertices != GxVertices::Wide && !state.bp[kSkyMark]) {
-            item.polish = state.bp[kPolishMark] & 255;
+            item.polish = state.bp[kPolishMark] & 511;
             item.faint = (key.blend & 1) != 0;
         }
         const auto add = [&] {
@@ -901,12 +904,18 @@ struct GxRenderer::Impl {
             if (has_bounced_light()) add_effect(Item::Bounce);
             if (reflects || has_bounced_light()) measured = true;
         }
+        if (!is_over) return;
+        if (hot && has_hot_air()) {
+            add_effect(Item::Warm);
+            measured = true;
+        }
         const std::uint32_t focus = state.bp[kFocusMark] & 0xFFFFFF;
-        if (is_over && focus != 0 && frame.canvas.reads_depth && sender->view().film_focus) {
+        if (focus != 0 && frame.canvas.reads_depth && sender->view().film_focus) {
             about.focus = {static_cast<float>(focus), static_cast<float>(state.bp[kFocusMark + 1] & 0xFFFFFF)};
             add_effect(Item::Focus);
             measured = true;
         }
+        if (sender->view().rich_colours) add_effect(Item::Colour);
     }
 
     void add_draw(const GxState& state, const GxDraw& draw) {
@@ -966,7 +975,7 @@ struct GxRenderer::Impl {
             item.first_index = static_cast<Uint32>(draw.first_index);
             item.index_count = count;
             frame.items.push_back(item);
-            polished |= item.polish != 0 && item.layer == Layer::Picture;
+            if (item.layer == Layer::Picture && item.polish != 0) (item.polish & 256 ? hot : polished) = true;
             ++current.draws;
         }
         joinable = true;
@@ -1147,7 +1156,7 @@ struct GxRenderer::Impl {
     void show(float rows) {
         sender->finish();
         about = {};
-        measured = polished = false;
+        measured = polished = hot = false;
         frame.scene = {};
         const Canvas& now = frame.canvas;
         if (now.finished.colour) scene.finish(frame, now.finished.scale.x / now.picture.scale.x);

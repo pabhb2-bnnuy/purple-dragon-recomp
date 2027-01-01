@@ -101,6 +101,8 @@ FPS* counts them apart. It is AMD's FSR 3.1, and works with cards of any brand.
 | Bounced Light | Lava, crystals and fire give their colour to the rocks, the ground and Spyro |
 | Reflections | Ice, pools, crystals and polished floors reflect what is in front of them |
 | Film Focus | In the cutscenes that the game draws, the characters are sharp and what is behind is out of focus |
+| Hot Air | The air trembles over lava |
+| Rich Colours | More contrast and more vivid colours, without burning what is bright |
 
 They are kept in `settings.ini`, next to your saved games: `Saved Games\Purple Dragon Recomp`, in your user
 folder. Those are ordinary `.gci` files, one kind that GameCube tools use for copies of a memory card.

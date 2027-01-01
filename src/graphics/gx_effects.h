@@ -47,6 +47,10 @@ public:
     void reflect(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
     // Blurs what is not as far as the camera looks, as in a film.
     void focus(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
+    // Makes the air tremble over what start_mirrors has drawn.
+    void warm(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
+    // Gives contrast and more vivid colours to all of the picture.
+    void colour(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
     // Lights up what is near something that shines.
     void bounce(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
     // Adds the rays of the sun, where the sky is seen between things.
@@ -67,7 +71,7 @@ private:
 
     SDL_GPUDevice* device_;
     SDL_GPUShader *vertex_ = nullptr, *shade_ = nullptr, *glow_ = nullptr, *ray_ = nullptr, *bounce_ = nullptr;
-    SDL_GPUShader *reflection_ = nullptr, *focus_ = nullptr;
+    SDL_GPUShader *reflection_ = nullptr, *focus_ = nullptr, *tremble_ = nullptr, *colour_ = nullptr;
     SDL_GPUGraphicsPipeline *distance_ = nullptr, *many_distance_ = nullptr;
     SDL_GPUGraphicsPipeline *shadow_ = nullptr, *smooth_ = nullptr;
     SDL_GPUGraphicsPipeline *soften_across_ = nullptr, *soften_down_ = nullptr;
@@ -75,15 +79,15 @@ private:
     SDL_GPUGraphicsPipeline *sky_ = nullptr, *far_rays_ = nullptr, *near_rays_ = nullptr;
     SDL_GPUGraphicsPipeline *lit_ = nullptr, *shrink_ = nullptr, *gather_ = nullptr, *spread_ = nullptr;
     SDL_GPUGraphicsPipeline *mirror_ = nullptr, *reflect_ = nullptr, *blend_ = nullptr;
-    SDL_GPUGraphicsPipeline *lens_ = nullptr, *blur_ = nullptr;
+    SDL_GPUGraphicsPipeline *lens_ = nullptr, *blur_ = nullptr, *heat_ = nullptr, *smooth_heat_ = nullptr;
     // By samples of the picture.
-    std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> shades_, glows_, rays_, bounces_, reflections_, focuses_;
+    std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> shades_, glows_, rays_, bounces_, reflections_, focuses_, trembles_, colours_;
     SDL_GPUSampler* sampler_ = nullptr;
     SDL_GPUTexture* nothing_ = nullptr;  // for the places that a shader does not use
     Uint32 width_ = 0, height_ = 0;  // of the next ones
     SDL_GPUTexture *distances_ = nullptr, *rough_ = nullptr, *shadows_ = nullptr;
     SDL_GPUTexture *mirrors_ = nullptr, *rough_mirror_ = nullptr, *smooth_mirror_ = nullptr;
-    SDL_GPUTexture *lens_picture_ = nullptr, *blurred_ = nullptr;
+    SDL_GPUTexture *lens_picture_ = nullptr, *blurred_ = nullptr;  // and for the heat
     Uint32 glow_width_ = 0, glow_height_ = 0;
     SDL_GPUTexture *half_glow_ = nullptr, *smooth_glow_ = nullptr;  // only across, and whole
     SDL_GPUTexture *bright_ = nullptr, *half_rays_ = nullptr;  // half as wide and tall as the distances

@@ -80,6 +80,7 @@ already has. It has to work with any antialiasing, FSR, picture shape and brand 
 - [x] Light that bounces: lava, crystals and fire give their colour to what is near
 - [x] Reflections in ice, pools, crystals and polished floors
 - [x] Cutscenes with the background out of focus, as in a film
+- [x] Air that trembles over lava, and richer colours
 
 ## Phase 7: Texture packs
 - [ ] Load replacement textures up to 4K

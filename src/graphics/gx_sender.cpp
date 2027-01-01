@@ -474,11 +474,19 @@ void GxSender::add_effect(SDL_GPUCommandBuffer* commands, const Item& item) {
         flat_ = nullptr;
     } else if (item.kind == Item::Reflect) {
         SDL_GPUTexture* const flat = make_flat(commands, nullptr);
-        draw_mirrors(commands, static_cast<std::size_t>(&item - frame_.items.data()), about);
+        draw_mirrors(commands, static_cast<std::size_t>(&item - frame_.items.data()), false, about);
         effects_.reflect(commands, frame_.canvas, flat, about);
         flat_ = nullptr;
     } else if (item.kind == Item::Bounce) {
         effects_.bounce(commands, frame_.canvas, make_flat(commands, nullptr), about);
+        flat_ = nullptr;
+    } else if (item.kind == Item::Warm) {
+        SDL_GPUTexture* const flat = make_flat(commands, nullptr);
+        draw_mirrors(commands, static_cast<std::size_t>(&item - frame_.items.data()), true, about);
+        effects_.warm(commands, frame_.canvas, flat, about);
+        flat_ = nullptr;
+    } else if (item.kind == Item::Colour) {
+        effects_.colour(commands, frame_.canvas, make_flat(commands, nullptr), about);
         flat_ = nullptr;
     } else if (item.kind == Item::Focus) {
         effects_.focus(commands, frame_.canvas, make_flat(commands, nullptr), about);
@@ -493,8 +501,9 @@ void GxSender::add_effect(SDL_GPUCommandBuffer* commands, const Item& item) {
     given_[0] = given_pixels_ = {};
 }
 
-// What reflects, of all that has been drawn before this item.
-void GxSender::draw_mirrors(SDL_GPUCommandBuffer* commands, std::size_t last, const GxEffects::About& about) {
+// What reflects, or what is hot, of all that has been drawn before this item.
+void GxSender::draw_mirrors(SDL_GPUCommandBuffer* commands, std::size_t last, bool hot,
+                            const GxEffects::About& about) {
     effects_.measure(commands, frame_.canvas, about);
     Surface surface = frame_.canvas.picture;
     const auto times = static_cast<float>(about.times);
@@ -506,6 +515,7 @@ void GxSender::draw_mirrors(SDL_GPUCommandBuffer* commands, std::size_t last, co
     for (std::size_t i = 0; i < last; ++i) {
         const Item& item = frame_.items[i];
         if (item.kind != Item::Draw || !item.polish || item.layer != Layer::Picture) continue;
+        if (((item.polish & 256) != 0) != hot) continue;
         const SDL_Rect area = in_pixels(item.area, surface);
         if (area.w <= 0 || area.h <= 0) continue;
         SDL_SetGPUScissor(pass, &area);

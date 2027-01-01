@@ -174,6 +174,10 @@ frame it waits until the one before has been sent.
 - Film focus works in the cutscenes that the game draws, not while playing or in videos. `game/film_camera.cpp` follows
   the camera and the characters of the cutscene, and says from how far to how far things are in focus. The rest is
   blurred before the energy, the texts and the subtitles are drawn, so none of those is.
+- Hot air uses the same list of materials as the reflections, which also says what is lava. Each pixel looks down the
+  picture for lava that is not far below and in front of what it shows, and if there is some it is moved a little, by
+  noise that rises. What is in front of the lava stays still.
+- Rich colours is the last thing before the energy and the texts, and only needs the finished picture.
 - The game says when each part of the picture is done with marks: see `core/drawing_marks.h`.
 
 Shaders are HLSL, compiled during the build with the Windows SDK's `dxc`.

@@ -40,6 +40,14 @@ constexpr std::array kKnown{
     Known{"rswamp_0033", {75, true}},
     Known{"slavecampwater", {95, true}},
     Known{"econvex_0001", {65, false}},
+    // Lava
+    Known{"rfire_0005", {100, false, true}},
+    Known{"rfire_0006", {100, false, true}},
+    Known{"rfire_sw0006", {100, false, true}},
+    Known{"cm_lava", {100, false, true}},
+    Known{"rfire_lavatower", {100, false, true}},
+    Known{"p0002_lavaball", {100, false, true}},
+    Known{"p9009_lavabubble", {100, false, true}},
 };
 
 char to_lower(char letter) { return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter + 32) : letter; }

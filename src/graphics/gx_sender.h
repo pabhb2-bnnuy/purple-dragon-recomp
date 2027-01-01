@@ -64,7 +64,8 @@ private:
     SDL_GPUCommandBuffer* send_and_go_on(SDL_GPUCommandBuffer* commands);
     void copy(SDL_GPUCommandBuffer* commands, const Item& item);
     void add_effect(SDL_GPUCommandBuffer* commands, const Item& item);
-    void draw_mirrors(SDL_GPUCommandBuffer* commands, std::size_t last, const GxEffects::About& about);
+    void draw_mirrors(SDL_GPUCommandBuffer* commands, std::size_t last, bool hot,
+                      const GxEffects::About& about);
     // Returns the picture with one colour for each pixel. If it has to be made, it goes to `wanted`.
     SDL_GPUTexture* make_flat(SDL_GPUCommandBuffer* commands, SDL_GPUTexture* wanted);
     // Binds textures for the shaders that only want one.

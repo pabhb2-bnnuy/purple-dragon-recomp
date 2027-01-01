@@ -579,3 +579,24 @@ the old one. We have not found what makes it change, and have not seen the oldes
 one of them with each kind of antialiasing, FSR, 4:3 and 32:9. [What it costs](timing.md#the-enhancements).
 
 **Not checked:** most of the cutscenes, so in some the focus may be on the wrong one. NVIDIA and Intel cards. 4K.
+
+## 1 January 2027: hot air and colours
+
+**What worked**
+- Using the list of materials that reflect to say also which ones are lava, and drawing them again the same way.
+- Looking for lava down the picture from each pixel. That alone gives columns of hot air that end at some height, and
+  leaves still whoever stands before them.
+
+**What didn't**
+- Guessing which materials are lava by their names. The one that is called lava is a tower, and the rivers are
+  `RFire_0005`. A version that paints each material with its number told us.
+- Making all the colours more vivid by the same amount. The grey floors of dark places turned maroon.
+
+**Checked by script:** both of them in nine parts of levels, and all the enhancements with each kind of antialiasing, FSR,
+4:3 and 32:9, and with FSR Generative. The page of options, with its 13 rows, still fits in the six languages, and changing from
+Original to Enhanced in the pause menu works at once. With the original look, 44 of 45 pictures are the same, byte by
+byte. The other one is the storm in `elec_05`, which already changed from one time to another.
+[What they cost](timing.md#the-enhancements).
+
+**Not checked:** NVIDIA and Intel cards. 4K. Lava in the places of each level that we have not been to, so some may be
+missing from the list.

@@ -10,7 +10,7 @@ namespace purple {
 constexpr std::uint8_t kFocusMark = 0x70;
 // It changes when only what goes over the picture is left to draw, like the energy and the texts.
 constexpr std::uint8_t kOverMark = 0x72;
-// How much what it draws reflects, from 0 to 100, and 128 more if it has waves.
+// How much what it draws reflects, from 0 to 100, and 128 more if it has waves. Or how hot it is, and 256 more.
 constexpr std::uint8_t kPolishMark = 0x74;
 constexpr std::uint8_t kLevelMark = 0x75;     // it changes when the level is whole, with its particles
 constexpr std::uint8_t kTimeMark = 0x76;      // hundredths of a second since the game started

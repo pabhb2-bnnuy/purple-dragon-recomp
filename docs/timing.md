@@ -167,7 +167,7 @@ answer later and gives nothing back.
 Frames per second at 1920x1080, without limit, with a Radeon RX 6800 XT. The fights are in the
 first level, and the others are the starts of other levels:
 
-| | Original | Soft particles | Contact shadows | Soft shadows | See farther | Detailed light | Sun rays | Bounced light | Enhanced |
+| | Original | Soft particles | Contact shadows | Soft shadows | See farther | Detailed light | Sun rays | Bounced light | The first eight |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | The heaviest fight, 16x | 272 to 342 | 300 | 274 | 309 | 317 | 257 | 268 | 223 | 148 |
 | Another fight, 16x | 648 to 671 | | | | 659 | 441 | 576 | 420 | 241 |
@@ -196,6 +196,9 @@ Reflections cost where there is something that reflects, at 16x:
 | Convexity | 446 | 334 |
 
 Film focus takes 0.4 ms, and only in cutscenes: that of `fire_08` goes from 278 to 250 fps with the other ones on.
+
+Hot air costs only where there is lava: 503 to 381 fps in `fire_08`, 0.6 ms. Rich colours takes less than 0.1 ms. With
+all twelve, at 16x: 192 fps at the start of `earth_03`, 227 at that of `ice_06` and 168 in `fire_08`.
 
 ### The slowest frames
 
