@@ -6,6 +6,10 @@ namespace purple {
 
 // The console's graphics chip has settings with numbers that nothing uses. With these, the game tells
 // whoever draws something that cannot be known from the shapes.
+constexpr std::uint8_t kTimeMark = 0x76;      // hundredths of a second since the game started
+// Three, for where the sun is: from the camera, to the right, up and ahead, from -32767 to 32767. Above
+// those 16 bits, each has how much red, green or blue its light has. All are 0 if there is no sun.
+constexpr std::uint8_t kSunMark = 0x77;
 constexpr std::uint8_t kSkyMark = 0x7A;       // not 0 while it draws the sky
 constexpr std::uint8_t kLightsMark = 0x7B;    // one bit for each light that is near what it draws
 constexpr std::uint8_t kCastMark = 0x7C;      // not 0 while it darkens what is in the shadow of something

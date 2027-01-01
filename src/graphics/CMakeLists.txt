@@ -28,6 +28,10 @@ if(PURPLE_BUILD_APP)
   purple_add_shader(purple_graphics shaders/effects.hlsl glow_across_main pixel)
   purple_add_shader(purple_graphics shaders/effects.hlsl glow_down_main pixel)
   purple_add_shader(purple_graphics shaders/effects.hlsl glow_main pixel)
+  purple_add_shader(purple_graphics shaders/effects.hlsl sky_main pixel)
+  purple_add_shader(purple_graphics shaders/effects.hlsl far_rays_main pixel)
+  purple_add_shader(purple_graphics shaders/effects.hlsl near_rays_main pixel)
+  purple_add_shader(purple_graphics shaders/effects.hlsl rays_main pixel)
   target_link_libraries(purple_graphics
     PUBLIC purple_core purple_gx purple_formats SDL3::SDL3-static
     PRIVATE purple_warnings fidelityfx

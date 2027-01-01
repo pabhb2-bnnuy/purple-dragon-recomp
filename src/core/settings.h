@@ -35,10 +35,11 @@ struct Enhancements {
     bool smooth_glow = false;      // what shines around lights and lava has no steps
     bool far_view = false;         // things are seen from farther away, with less fog
     bool rich_light = false;       // light for each pixel, with the relief and the shine of each surface
+    bool sun_rays = false;         // the light of the sun is seen between trees and rocks
 
     bool operator==(const Enhancements&) const = default;
 };
-constexpr Enhancements kAllEnhancements{true, true, true, true, true, true};
+constexpr Enhancements kAllEnhancements{true, true, true, true, true, true, true};
 
 enum class Graphics {
     Original,

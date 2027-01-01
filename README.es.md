@@ -92,6 +92,7 @@ Entra en **Options → PC Options**, en el menú principal o en la pausa:
 | Smooth Glow | El brillo de cristales, lava y luces no tiene escalones ni rayas. Es un cambio pequeño |
 | See Farther | Vallas, árboles y piedras se ven desde el triple de lejos, y la niebla tarda más en taparlo todo |
 | Detailed Light | La piedra, la arena, la madera y las escamas de Spyro tienen relieve y brillan, y el fuego ilumina lo que tiene cerca |
+| Sun Rays | La luz del sol, o la del volcán, se cuela entre los árboles, las rocas y las ruinas |
 
 Se guardan en `settings.ini`, junto a tus partidas: `Juegos guardados\Purple Dragon Recomp` (`Saved
 Games`), en tu carpeta de usuario. Las partidas son archivos `.gci` normales, un formato que usan las herramientas de

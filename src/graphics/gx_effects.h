@@ -20,6 +20,7 @@ public:
         std::int32_t times = 1;
         float fog_a = 0, fog_b = 0, fog_c = 0;
         std::uint32_t fog = 0;
+        Float4 sun{}, sunlight{};
     };
 
     explicit GxEffects(SDL_GPUDevice* device) : device_(device) {}
@@ -40,6 +41,8 @@ public:
     // The alpha of the picture says how much darker the shadow of something makes each pixel. Darkens them,
     // with soft edges.
     void soften(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
+    // Adds the rays of the sun, where the sky is seen between things.
+    void shine(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
     // Adds the game's glow to the picture, smoother.
     void add_glow(SDL_GPUCommandBuffer* commands, const Canvas& canvas, Layer layer, SDL_GPUTexture* glow);
 
@@ -54,18 +57,20 @@ private:
                  SDL_GPULoadOp before = SDL_GPU_LOADOP_DONT_CARE) const;
 
     SDL_GPUDevice* device_;
-    SDL_GPUShader *vertex_ = nullptr, *shade_ = nullptr, *glow_ = nullptr;
+    SDL_GPUShader *vertex_ = nullptr, *shade_ = nullptr, *glow_ = nullptr, *ray_ = nullptr;
     SDL_GPUGraphicsPipeline *distance_ = nullptr, *many_distance_ = nullptr;
     SDL_GPUGraphicsPipeline *shadow_ = nullptr, *smooth_ = nullptr;
     SDL_GPUGraphicsPipeline *soften_across_ = nullptr, *soften_down_ = nullptr;
     SDL_GPUGraphicsPipeline *glow_across_ = nullptr, *glow_down_ = nullptr;
-    std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> shades_, glows_;  // by samples of the picture
+    SDL_GPUGraphicsPipeline *sky_ = nullptr, *far_rays_ = nullptr, *near_rays_ = nullptr;
+    std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> shades_, glows_, rays_;  // by samples of the picture
     SDL_GPUSampler* sampler_ = nullptr;
     SDL_GPUTexture* nothing_ = nullptr;  // for the places that a shader does not use
     Uint32 width_ = 0, height_ = 0;  // of the next ones
     SDL_GPUTexture *distances_ = nullptr, *rough_ = nullptr, *shadows_ = nullptr;
     Uint32 glow_width_ = 0, glow_height_ = 0;
     SDL_GPUTexture *half_glow_ = nullptr, *smooth_glow_ = nullptr;  // only across, and whole
+    SDL_GPUTexture *bright_ = nullptr, *half_rays_ = nullptr;  // half as wide and tall as the distances
 };
 
 }  // namespace purple

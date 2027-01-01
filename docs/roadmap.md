@@ -76,6 +76,7 @@ already has. It has to work with any antialiasing, FSR, picture shape and brand 
 - [x] Shadows with soft edges, and a glow without steps or stripes
 - [x] See farther: things do not appear as Spyro walks, and there is less fog
 - [x] Light worked out for each pixel, with relief and shine that come from the game's own textures and lights
+- [x] Rays of the sun between trees, rocks and ruins
 
 ## Phase 7: Texture packs
 - [ ] Load replacement textures up to 4K

@@ -469,6 +469,9 @@ void GxSender::add_effect(SDL_GPUCommandBuffer* commands, const Item& item) {
         effects_.forget(commands);
     } else if (item.kind == Item::Measure) {
         effects_.measure(commands, frame_.canvas, about);
+    } else if (item.kind == Item::Shine) {
+        effects_.shine(commands, frame_.canvas, make_flat(commands, nullptr), about);
+        flat_ = nullptr;
     } else if (item.kind == Item::Soften) {
         effects_.soften(commands, frame_.canvas, make_flat(commands, nullptr), about);
         flat_ = nullptr;
@@ -630,7 +633,7 @@ void GxSender::draw_items(SDL_GPUCommandBuffer*& commands) {
             ++i;
             continue;
         }
-        if (item.kind >= Item::Measure && item.kind <= Item::Glow) {
+        if (item.kind >= Item::Measure && item.kind <= Item::Shine) {
             add_effect(commands, item);
             ++i;
             continue;

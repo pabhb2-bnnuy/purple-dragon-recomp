@@ -59,6 +59,8 @@ The game's own functions, written again. `MainLoop` drives it at any frame rate,
 settings that the graphics chip did not have. It writes them only if an enhancement needs them.
 `far_view.cpp` makes things be seen from farther away, and moves the fog. The game decides with the same numbers
 which enemies wake up, so they only change while it looks for what to draw.
+`sun.cpp` knows where the sun is painted in each sky, as the game does not say it. In the skies without one, the light
+comes from where the main light of the level does.
 
 The rest is for the options:
 
@@ -158,6 +160,9 @@ frame it waits until the one before has been sent.
   shape, as if what is dark were deep. The game paints most of its light in the vertices, so the relief only makes that
   light stronger or weaker, and the average stays. The lights that are near, like fire, come from the game, which
   finds them for each shape even if it then ignores them.
+- The rays of the sun are in `effects.hlsl`, and are added before the particles are drawn. From each pixel we look
+  at the picture on the way to the sun, in 24 times 8 places, and there is as much light as sky is seen there. It
+  is done with half as many pixels across and down, and then added with every one.
 
 Shaders are HLSL, compiled during the build with the Windows SDK's `dxc`.
 

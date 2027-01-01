@@ -244,6 +244,8 @@ struct GxRenderer::Impl {
     [[nodiscard]] bool has_shadows() const { return frame.canvas.reads_depth && sender->view().contact_shadows; }
     [[nodiscard]] bool has_soft_shadows() const { return frame.canvas.reads_depth && sender->view().soft_shadows; }
 
+    [[nodiscard]] bool has_sun_rays() const { return frame.canvas.reads_depth && sender->view().sun_rays; }
+
     // The canvas for these rows of picture: the same one, or another if something has changed.
     // With FSR there is also a scale for the finished picture.
     Canvas canvas_for(Scale scale, Scale below_scale, std::uint32_t samples, float rows, const Scale* finished_scale) {
@@ -255,7 +257,8 @@ struct GxRenderer::Impl {
         }
         canvas.samples = samples;
         const GxView& view = sender->view();
-        canvas.reads_depth = finished_scale || view.soft_particles || view.contact_shadows || view.soft_shadows;
+        canvas.reads_depth = finished_scale || view.soft_particles || view.contact_shadows || view.soft_shadows ||
+                             view.sun_rays;
         canvas.enlarged = finished_scale ? 1 : sender->view().enlarged;
         const auto sized = [](Scale size, float all_rows) {
             return Surface{nullptr, nullptr, size, static_cast<Uint32>(std::lround(kCanvasWidth * size.x)),
@@ -614,6 +617,18 @@ struct GxRenderer::Impl {
         }
     }
 
+    // Returns whether it can be seen from here.
+    bool look_at_sun(const GxState& state) {
+        std::array<float, 3> light{};
+        for (std::size_t i = 0; i < 3; ++i) {
+            const std::uint32_t mark = state.bp[kSunMark + i];
+            about.sun[i] = static_cast<float>(static_cast<std::int16_t>(mark)) / 32767;
+            light[i] = static_cast<float>(bits(mark, 16, 8)) / 255;
+        }
+        about.sunlight = {light[0], light[1], light[2], static_cast<float>(bits(state.bp[kTimeMark], 0, 24)) / 100};
+        return light != std::array<float, 3>{} && about.sun[2] > 0;
+    }
+
     // Whether we do it in another way.
     [[nodiscard]] Item::Kind kind_of(const GxState& state, const Item& item, const PipelineKey& key) const {
         constexpr std::uint32_t kAdds = 0x129, kDarkens = 0x0E9;  // by the alpha of what is there
@@ -862,10 +877,11 @@ struct GxRenderer::Impl {
     void add_draw(const GxState& state, const GxDraw& draw) {
         ++current.shapes;
         bool same = true;
-        if (std::exchange(scene_mark, state.bp[kSceneMark]) != state.bp[kSceneMark] && has_shadows() &&
-            about.slope != 0) {
-            add_effect(Item::Shade);
-            measured = true;  // for that
+        if (std::exchange(scene_mark, state.bp[kSceneMark]) != state.bp[kSceneMark] && about.slope != 0) {
+            if (has_shadows()) add_effect(Item::Shade);
+            const bool has_rays = has_sun_rays() && look_at_sun(state);
+            if (has_rays) add_effect(Item::Shine);
+            if (has_shadows() || has_rays) measured = true;  // for that
         }
         if (transform_version != state.transform_version) {
             transform_version = state.transform_version;

@@ -11,6 +11,8 @@ cbuffer About : register(b0, space3) {
     float fog_b;
     float fog_c;
     uint fog;
+    float4 sun;       // where it is, from the camera: to the right, up and ahead
+    float4 sunlight;  // its colour, and the seconds of the game
 };
 
 struct PixelInput {
@@ -186,4 +188,109 @@ float4 glow_down_main(PixelInput input) : SV_Target0 { return blur(input, float2
 float4 glow_main(PixelInput input) : SV_Target0 {
     float noise = frac(52.9829189 * frac(dot(input.position.xy, float2(0.06711056, 0.00583715)))) - 0.5;
     return float4(max(glow.SampleLevel(between, input.uv, 0).rgb * 2 + noise / 255, 0), 1);
+}
+
+// ---- The rays of the sun ----
+// The air shines between us and what is far, unless something covers the sun. From each pixel, it looks
+// at the picture on the way to the sun: where there is sky, the light gets through. It does it with half
+// as many pixels across and down, and in two steps, as if it looked at 24 times 8 places.
+
+Texture2D rays_so_far : register(t3, space2);
+SamplerState rays_sampler : register(s3, space2);
+
+static const float kRays = 2.6;       // how much light there is
+static const float kOnSky = 0.4;      // how much of it over the sky, which has light painted already
+static const float kMostLight = 0.7;  // so what is behind them can always be seen
+static const float kOwnColour = 0.6;  // how much of their colour is the sun's, and not the sky's
+static const float kUneven = 0.8;     // from 0, all the same, to 1
+static const float kRayLength = 1.1;  // of the height of the picture
+static const int kFarSteps = 24, kNearSteps = 8;
+
+float3 looks_to(float2 uv) {
+    float2 whole;
+    distances.GetDimensions(whole.x, whole.y);
+    return normalize(float3(uv * whole * rays.xy + rays.zw, 1));
+}
+
+// The sky, with its own colours, and nothing where there is something else.
+float4 sky_main(PixelInput input) : SV_Target0 {
+    int2 corner = int2(input.position.xy) * 2;
+    float farthest = offset / (1 + slope), sky = 0;
+    for (int y = 0; y < 2; ++y) {
+        for (int x = 0; x < 2; ++x) sky += distances.Load(int3(corner + int2(x, y), 0)) > farthest * 0.5 ? 0.25 : 0;
+    }
+    float near_sun = saturate(dot(looks_to(input.uv), sun.xyz));
+    return float4(picture.SampleLevel(smooth_sampler, input.uv, 0).rgb * sky * (0.35 + pow(near_sun, 8)), 1);
+}
+
+// How far the sun is in the picture, or out of it, in heights of the picture.
+float2 to_sun(float2 uv) {
+    float2 whole;
+    distances.GetDimensions(whole.x, whole.y);
+    return ((sun.xy / max(sun.z, 0.01) - rays.zw) / rays.xy / whole - uv) * float2(whole.x / whole.y, 1);
+}
+
+// As much of that as it looks at, without going out of the picture.
+float2 way_to_sun(float2 uv) {
+    float2 whole;
+    distances.GetDimensions(whole.x, whole.y);
+    float2 way = to_sun(uv);
+    way *= min(1, kRayLength / max(length(way), 0.0001)) / float2(whole.x / whole.y, 1);
+    float2 room = lerp(uv, 1 - uv, step(0, way)) / max(abs(way), 0.0001);
+    return way * min(1, min(room.x, room.y));
+}
+
+float4 far_rays_main(PixelInput input) : SV_Target0 {
+    float2 way = way_to_sun(input.uv);
+    float3 sum = 0;
+    float all = 0;
+    for (int i = 0; i < kFarSteps; ++i) {
+        float part = (i + 0.5) / kFarSteps, weight = 0.3 + part;
+        sum += rays_so_far.SampleLevel(rays_sampler, input.uv + way * part, 0).rgb * weight;
+        all += weight;
+    }
+    return float4(sum / all, 1);
+}
+
+float4 near_rays_main(PixelInput input) : SV_Target0 {
+    float2 way = way_to_sun(input.uv) / kFarSteps;
+    float3 sum = 0;
+    for (int i = 0; i < kNearSteps; ++i) {
+        sum += rays_so_far.SampleLevel(rays_sampler, input.uv + way * ((i + 0.5) / kNearSteps - 0.5), 0).rgb;
+    }
+    return float4(sum / kNearSteps, 1);
+}
+
+// Goes up and down `count` times in a turn, and ends as it began.
+float wave(float turn, float count, float moved) {
+    float at = frac(turn) * count + moved;
+    float2 ends = floor(at) + float2(0, 1);
+    ends = frac(sin(ends - floor((ends + 0.5) / count) * count + count) * 43758.5453);
+    return lerp(ends.x, ends.y, smoothstep(0, 1, frac(at)));
+}
+
+// The air is not the same everywhere, so some rays have more light than others. They move very slowly.
+float uneven(float2 uv) {
+    float2 way = to_sun(uv);
+    float turn = atan2(way.x, -way.y) / 6.2831853, time = sunlight.w;
+    float much = wave(turn, 57, time * 0.13) * 0.5 + wave(turn, 145, -time * 0.21) * 0.3 +
+                 wave(turn, 320, time * 0.3) * 0.2;
+    return lerp(1, smoothstep(0.25, 0.8, much) * 1.6 + 0.2, kUneven * saturate(length(way) * 5));
+}
+
+float4 rays_main(PixelInput input) : SV_Target0 {
+    float2 whole;
+    distances.GetDimensions(whole.x, whole.y);
+    // More towards the sun, and less over what is near, as there is less air before it.
+    float near_sun = saturate(dot(looks_to(input.uv), sun.xyz));
+    float amount = (0.15 + 0.85 * near_sun * near_sun * near_sun) * smoothstep(0, 0.35, sun.z);
+    float away = distances.Load(int3(input.uv * whole, 0));
+    amount *= away > offset / (1 + slope) * 0.5 ? kOnSky : lerp(0.3, 1, saturate(away / 4000));
+    float noise = frac(52.9829189 * frac(dot(input.position.xy, float2(0.06711056, 0.00583715)))) - 0.5;
+    float3 light = rays_so_far.SampleLevel(rays_sampler, input.uv, 0).rgb;
+    float most = max(light.r, max(light.g, light.b));
+    light = lerp(light, most, kOwnColour) * sqrt(most);  // so the rays stand out more from what is between them
+    light *= sunlight.rgb * amount * kRays * uneven(input.uv);
+    light = kMostLight * (1 - exp(-light / kMostLight));
+    return float4(saturate(light + noise / 255), 1);
 }

@@ -472,3 +472,36 @@ from the pause. The page on screen in Spanish, German and French. The slowest pl
 
 **Not checked:** NVIDIA and Intel cards. 4K. Dutch and Italian on screen. The heaviest fights of the later levels.
 Leaves and grass do not have relief: they are lit in another way.
+
+## 1 January 2027: rays of the sun
+
+**Asked for:** one more enhancement, chosen after playing with the others. We said that it would be wise to make the
+light with relief cheaper first. The answer was to cut nothing: who needs more frames has FSR.
+
+**What worked**
+- Looking for the sun in the game before making one up. The game has all it takes to draw a sun with its glare, and it
+  waits for a point called `r_sun` in the model of the sky. No sky of the disc has it, so nobody has ever seen it.
+- Unrolling each sky into a flat picture. Most have a sun painted, so the rays come out of it. In the fire levels
+  there is none, and the light comes out of the mouth of the volcano.
+- Taking the colour of the light from the sky itself, and letting the rays have a little more or less light, as
+  the air is never the same everywhere.
+
+**What didn't**
+- The first version did nothing at all. The list of effects ended at the glow, and the new one was after it. We had looked
+  at the pictures and thought that the rays were only weak.
+- The second one had them behind us: they were only there with the volcano at our back.
+- They were as blue as the sky, and then so strong that the way out of a tunnel was lost in white in a flying level. Now
+  there is a limit, so that what is behind the light can always be seen.
+- With only the rays chosen, there were none. Measuring each enhancement alone showed it: they cost exactly nothing.
+
+**A small mystery, solved in part:** one picture with the original look, always the same one, was sometimes different from
+the version we compare with. So we compared that version with itself, and it gives two or three pictures there too, one of
+them equal to our "wrong" one, byte by byte. It is not from the enhancements. What makes it vary, we do not know.
+
+**Checked by script:** with the original look, 45 pictures in 15 parts of the levels are the same as before, byte by
+byte. In two rounds before the last one that picture was different, and once another one, which was equal in 18 more
+tries. Enhanced, 15 parts of levels, without antialiasing and with it, both kinds of FSR, 4:3 and 32:9, and changing
+it from the pause. The page on screen in the six languages. The slowest place measured runs at 188 fps, or 315 with FSR.
+[All the numbers](timing.md#the-enhancements).
+
+**Not checked:** NVIDIA and Intel cards. 4K. A whole level played with the rays. The heaviest fights of the later levels.

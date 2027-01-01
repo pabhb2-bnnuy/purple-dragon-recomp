@@ -13,12 +13,16 @@
 
 #include "shaders/copy_vertex_main.h"
 #include "shaders/effects_distance_main.h"
+#include "shaders/effects_far_rays_main.h"
 #include "shaders/effects_glow_across_main.h"
 #include "shaders/effects_glow_down_main.h"
 #include "shaders/effects_glow_main.h"
 #include "shaders/effects_many_distance_main.h"
+#include "shaders/effects_near_rays_main.h"
+#include "shaders/effects_rays_main.h"
 #include "shaders/effects_shade_main.h"
 #include "shaders/effects_shadow_main.h"
+#include "shaders/effects_sky_main.h"
 #include "shaders/effects_smooth_main.h"
 #include "shaders/effects_soften_across_main.h"
 #include "shaders/effects_soften_down_main.h"
@@ -37,16 +41,18 @@ constexpr SDL_GPUColorComponentFlags kColours =
 }  // namespace
 
 GxEffects::~GxEffects() {
-    for (SDL_GPUTexture* texture : {distances_, rough_, shadows_, nothing_, half_glow_, smooth_glow_}) {
+    for (SDL_GPUTexture* texture : {distances_, rough_, shadows_, nothing_, half_glow_, smooth_glow_, bright_,
+                                    half_rays_}) {
         SDL_ReleaseGPUTexture(device_, texture);
     }
     for (SDL_GPUGraphicsPipeline* pipeline : {distance_, many_distance_, shadow_, smooth_, soften_across_,
-                                              soften_down_, glow_across_, glow_down_}) {
+                                              soften_down_, glow_across_, glow_down_, sky_, far_rays_, near_rays_}) {
         SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     }
     for (const auto& [samples, pipeline] : shades_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     for (const auto& [samples, pipeline] : glows_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
-    for (SDL_GPUShader* shader : {vertex_, shade_, glow_}) SDL_ReleaseGPUShader(device_, shader);
+    for (const auto& [samples, pipeline] : rays_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
+    for (SDL_GPUShader* shader : {vertex_, shade_, glow_, ray_}) SDL_ReleaseGPUShader(device_, shader);
     SDL_ReleaseGPUSampler(device_, sampler_);
 }
 
@@ -55,6 +61,7 @@ void GxEffects::get_ready(Uint32 width, Uint32 height) {
         vertex_ = load_shader(device_, k_copy_vertex_main, "vertex_main", false, 0, 1);
         shade_ = load_shader(device_, k_effects_shade_main, "shade_main", true, kTextureCount, 1);
         glow_ = load_shader(device_, k_effects_glow_main, "glow_main", true, kTextureCount, 1);
+        ray_ = load_shader(device_, k_effects_rays_main, "rays_main", true, kTextureCount, 1);
         const auto create = [&](std::span<const std::uint8_t> code, const char* entry,
                                 SDL_GPUTextureFormat format) {
             SDL_GPUShader* const shader = load_shader(device_, code, entry, true, kTextureCount, 1);
@@ -71,6 +78,9 @@ void GxEffects::get_ready(Uint32 width, Uint32 height) {
         soften_down_ = create(k_effects_soften_down_main, "soften_down_main", kShadowFormat);
         glow_across_ = create(k_effects_glow_across_main, "glow_across_main", kGlowFormat);
         glow_down_ = create(k_effects_glow_down_main, "glow_down_main", kGlowFormat);
+        sky_ = create(k_effects_sky_main, "sky_main", kGlowFormat);
+        far_rays_ = create(k_effects_far_rays_main, "far_rays_main", kGlowFormat);
+        near_rays_ = create(k_effects_near_rays_main, "near_rays_main", kGlowFormat);
         SDL_GPUSamplerCreateInfo plain{};
         plain.min_filter = plain.mag_filter = SDL_GPU_FILTER_LINEAR;
         plain.address_mode_u = plain.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
@@ -78,10 +88,15 @@ void GxEffects::get_ready(Uint32 width, Uint32 height) {
         nothing_ = create_texture(device_, kShadowFormat, SDL_GPU_TEXTUREUSAGE_SAMPLER, 1, 1);
     }
     if (width == width_ && height == height_) return;
-    for (SDL_GPUTexture* texture : {distances_, rough_, shadows_}) SDL_ReleaseGPUTexture(device_, texture);
+    for (SDL_GPUTexture* texture : {distances_, rough_, shadows_, bright_, half_rays_}) {
+        SDL_ReleaseGPUTexture(device_, texture);
+    }
     distances_ = create_texture(device_, kDistanceFormat, kUsage, width, height);
     rough_ = create_texture(device_, kShadowFormat, kUsage, width, height);
     shadows_ = create_texture(device_, kShadowFormat, kUsage, width, height);
+    const Uint32 half_width = (width + 1) / 2, half_height = (height + 1) / 2;
+    bright_ = create_texture(device_, kGlowFormat, kUsage, half_width, half_height);
+    half_rays_ = create_texture(device_, kGlowFormat, kUsage, half_width, half_height);
     width_ = width;
     height_ = height;
 }
@@ -137,6 +152,7 @@ void GxEffects::rehearse(SDL_GPUCommandBuffer* commands, std::uint32_t samples) 
     get_ready(4, 4);
     shade(commands, tiny, nothing_, about);
     soften(commands, tiny, nothing_, about);
+    shine(commands, tiny, nothing_, about);
     add_glow(commands, tiny, Layer::Picture, nothing_);
     SDL_ReleaseGPUTexture(device_, tiny.picture.colour);
     SDL_ReleaseGPUTexture(device_, tiny.picture.depth);
@@ -171,6 +187,21 @@ void GxEffects::soften(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL
     draw_to(commands, rough_, soften_across_, {distances_, nothing_, flat}, about);
     draw_to(commands, shadows_, soften_down_, {distances_, rough_}, about);
     multiply(commands, canvas, about);
+}
+
+void GxEffects::shine(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat,
+                      const About& about) {
+    measure(commands, canvas, about);
+    draw_to(commands, bright_, sky_, {distances_, nothing_, flat}, about);
+    draw_to(commands, half_rays_, far_rays_, {distances_, nothing_, nothing_, bright_}, about);
+    draw_to(commands, bright_, near_rays_, {distances_, nothing_, nothing_, half_rays_}, about);
+    SDL_GPUGraphicsPipeline*& pipeline = rays_[canvas.samples];
+    if (!pipeline) {
+        pipeline = create_simple_pipeline(device_, vertex_, ray_, kColourFormat, kColours, false, false, canvas.samples,
+                                          SDL_GPU_COMPAREOP_ALWAYS, Mix::Lighten);
+    }
+    draw_to(commands, canvas.picture.colour, pipeline, {distances_, nothing_, nothing_, bright_}, about,
+            SDL_GPU_LOADOP_LOAD);
 }
 
 void GxEffects::add_glow(SDL_GPUCommandBuffer* commands, const Canvas& canvas, Layer layer, SDL_GPUTexture* glow) {
