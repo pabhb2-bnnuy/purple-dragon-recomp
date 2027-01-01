@@ -36,6 +36,7 @@ namespace purple {
 //   count <seconds> <text|text...>    how many times those functions are called, and from where
 //   mouse <right> <down>              moves the mouse
 //   skip                              skips the cutscene, as its button does
+//   level <part>                      starts from a part of a level: ice_01, earth_03, speedway1_01
 //   script <text>                     gives an order to the game's own console, as its levels do:
 //                                     `send CutsceneBegin 476` starts the cutscene with that number
 //   rate <fps>                        changes the limit of frames per second
@@ -64,7 +65,8 @@ private:
     void start(const std::string& line);
     bool obey();
     void place(const Vector& to);
-    void run_script(const std::string& text);
+    std::uint32_t call_with_text(std::string_view function, const std::string& text);
+    void go_to_level(const std::string& name);
     void look_for_way();
     bool follow_way();
     void map(float size, float above, const std::string& path) const;

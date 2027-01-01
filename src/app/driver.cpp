@@ -160,7 +160,10 @@ void Driver::start(const std::string& line) {
     } else if (order_ == "script") {
         std::string text;
         std::getline(words >> std::ws, text);
-        run_script(text);
+        call_with_text("Console_Execute__FPCc", text);
+    } else if (order_ == "level") {
+        words >> name_;
+        go_to_level(name_);
     } else if (order_ == "trace") {
         trace_ = !trace_;
     } else if (order_ == "ray") {
@@ -250,14 +253,30 @@ void Driver::place(const Vector& to) {
     Machine::call(cpu, console_.machine().symbol("Teleport__5SpyroFRC9MKVector3fibb"), {spyro, at, 30, 0, 0});
 }
 
-void Driver::run_script(const std::string& text) {
+// Calls a function of the game that takes a text.
+std::uint32_t Driver::call_with_text(std::string_view function, const std::string& text) {
     Cpu cpu = console_.interrupt_cpu();
     cpu.r[1] = (cpu.r[1] - static_cast<std::uint32_t>(text.size()) - 32) & ~15u;
     const std::uint32_t at = cpu.r[1] + 16;
     for (std::uint32_t i = 0; i <= text.size(); ++i) {
         store8(&cpu, at + i, static_cast<unsigned char>(text.c_str()[i]));
     }
-    Machine::call(cpu, console_.machine().symbol("Console_Execute__FPCc"), {at});
+    return Machine::call(cpu, console_.machine().symbol(function), {at});
+}
+
+// What the game does when it loads a saved game.
+void Driver::go_to_level(const std::string& name) {
+    constexpr std::uint32_t kLevel = 0x32C;
+    Cpu cpu = console_.interrupt_cpu();
+    const std::uint32_t level = load32(&cpu, console_.machine().symbol("gb") + kLevel);
+    const std::uint32_t chunk = call_with_text("GetChunkByName__5LevelFPCc", name);
+    if (chunk == 0) {
+        std::printf("  there is no such level\n");
+        return;
+    }
+    Machine::call(cpu, console_.machine().symbol("ClearData__8GameDataFv"),
+                  {console_.machine().symbol("gameData__8GameData")});
+    Machine::call(cpu, console_.machine().symbol("SwitchTo__5LevelFP9ChunkInfo"), {level, chunk});
 }
 
 std::optional<Place> Driver::ray(const Place& from, const Place& to, float radius) const {
