@@ -21,7 +21,7 @@ struct MenuOption {
 
 struct MenuPage {
     std::string title;
-    std::vector<MenuOption> options;  // up to 10 fit
+    std::vector<MenuOption> options;  // a dozen fit
 };
 
 // Pages of our options in the game's own Options menu, in the main menu and in the pause. They are
@@ -38,10 +38,11 @@ public:
 private:
     static void run_command(Cpu* c);
     static void update_choices(Cpu* c);
+    static void make_text_room(Cpu* c);
     [[nodiscard]] double obey(std::string_view command);
 
     std::vector<MenuPage> pages_;  // those that the game has now
-    Function run_command_, update_choices_;
+    Function run_command_, update_choices_, make_text_room_;
 };
 
 }  // namespace purple

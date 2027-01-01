@@ -11,6 +11,7 @@ namespace {
 
 constexpr const char* kRunCommand = "Console_Execute__FPCc";
 constexpr const char* kUpdateChoices = "Update__17ScriptButtonGroupFv";
+constexpr const char* kTextRoom = "Init__13UIStringTableFi";
 constexpr const char* kChanged = "this version of the game has another Options menu";
 // Our orders for the game's console: "pc 0 3" says which choice the option number 3 of the first page
 // has, and "pc 0 3 1" changes it to the second one.
@@ -171,9 +172,11 @@ void add_pages(IniLine& menu, const std::vector<MenuPage>& pages) {
 
 PcMenu::PcMenu(Machine& machine, MenuFiles& menus,
                std::function<std::vector<MenuPage>(std::string_view)> pages)
-    : run_command_(machine.original(kRunCommand)), update_choices_(machine.original(kUpdateChoices)) {
+    : run_command_(machine.original(kRunCommand)), update_choices_(machine.original(kUpdateChoices)),
+      make_text_room_(machine.original(kTextRoom)) {
     machine.replace(kRunCommand, run_command);
     machine.replace(kUpdateChoices, update_choices);
+    machine.replace(kTextRoom, make_text_room);
     menus.on_load([this, make_pages = std::move(pages)](std::string_view name, std::string_view language,
                                                       IniLine& menu) {
         if (name != "options.ui.bni") return;
@@ -207,6 +210,14 @@ double PcMenu::obey(std::string_view command) {
         which.choose(choice);
     }
     return which.chosen();
+}
+
+// All the texts of the game's menus share a place of a fixed size, and those that do not fit are not seen. Ours need
+// more. The small ones are for other things.
+void PcMenu::make_text_room(Cpu* c) {
+    constexpr std::uint32_t kSmallest = 0x800, kMore = 0x1000;
+    if (c->r[4] >= kSmallest) c->r[4] += kMore;
+    g_menu->make_text_room_(c);
 }
 
 // The game does this in each frame for each option that can be seen. Choosing something in one may

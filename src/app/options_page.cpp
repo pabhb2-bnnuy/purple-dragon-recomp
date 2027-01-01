@@ -42,8 +42,10 @@ constexpr Text kCameraSpeed{"Camera Speed", "Velocidad cámara", "Vitesse camér
                             "Velocità camera", "Camerasnelheid"};
 constexpr Text kMouse{"Mouse Camera", "Cámara con ratón", "Caméra à la souris", "Kamera mit Maus",
                       "Camera con mouse", "Muiscamera"};
-constexpr Text kEnhancements{"Graphics Enhancements", "Mejoras gráficas", "Améliorations graphiques",
-                             "Grafikverbesserungen", "Miglioramenti grafici", "Grafische verbeteringen"};
+constexpr Text kLight{"Enhancements: Light", "Mejoras: luz", "Améliorations : lumière", "Verbesserungen: Licht",
+                      "Miglioramenti: luce", "Verbeteringen: licht"};
+constexpr Text kWorld{"Enhancements: World", "Mejoras: mundo", "Améliorations : monde", "Verbesserungen: Welt",
+                      "Miglioramenti: mondo", "Verbeteringen: wereld"};
 constexpr Text kGraphics{"Graphics", "Gráficos", "Graphismes", "Grafik", "Grafica", "Beeld"};
 constexpr Text kOriginal{"Original", "Original", "Original", "Original", "Originale", "Origineel"};
 constexpr Text kEnhanced{"Enhanced", "Mejorado", "Amélioré", "Verbessert", "Migliorata", "Verbeterd"};
@@ -51,13 +53,20 @@ constexpr Text kReflections{"Reflections", "Reflejos", "Reflets", "Spiegelungen"
 constexpr Text kFilmFocus{"Film Focus", "Enfoque de cine", "Flou de cinéma", "Filmfokus",
                           "Fuoco da film", "Filmscherpte"};
 constexpr Text kHotAir{"Hot Air", "Aire caliente", "Air chaud", "Heiße Luft", "Aria calda", "Hete lucht"};
-constexpr Text kRichColours{"Rich Colours", "Colores vivos", "Couleurs vives", "Kräftige Farben", "Colori vivaci", "Rijke kleuren"};
-constexpr Text kSunShadows{"Sun Shadows", "Sombras del sol", "Ombres du soleil", "Sonnenschatten", "Ombre del sole", "Zonneschaduwen"};
-constexpr Text kLiveAir{"Glowing Mist", "Bruma con luz", "Brume lumineuse", "Leuchtender Nebel", "Nebbia luminosa", "Lichtende nevel"};
-constexpr Text kLivingGround{"Living Ground", "Suelo vivo", "Sol vivant", "Lebendiger Boden", "Terreno vivo", "Levende grond"};
-constexpr Text kRoundModels{"Rounder Models", "Modelos redondos", "Modèles arrondis", "Rundere Figuren", "Modelli più tondi", "Rondere modellen"};
-constexpr Text kDeepLight{"Global Light", "Luz global", "Lumière globale", "Globales Licht", "Luce globale", "Globaal licht"};
-constexpr Text kFineSpyro{"Deluxe Spyro", "Spyro de lujo", "Spyro de luxe", "Edler Spyro", "Spyro di lusso", "Luxe Spyro"};
+constexpr Text kRichColours{"Rich Colours", "Colores vivos", "Couleurs vives", "Kräftige Farben",
+                            "Colori vivaci", "Rijke kleuren"};
+constexpr Text kSunShadows{"Sun Shadows", "Sombras del sol", "Ombres du soleil", "Sonnenschatten",
+                           "Ombre del sole", "Zonneschaduwen"};
+constexpr Text kLiveAir{"Glowing Mist", "Bruma con luz", "Brume lumineuse", "Leuchtender Nebel",
+                        "Nebbia luminosa", "Lichtende nevel"};
+constexpr Text kLivingGround{"Living Ground", "Suelo vivo", "Sol vivant", "Lebendiger Boden", "Terreno vivo",
+                             "Levende grond"};
+constexpr Text kRoundModels{"Rounder Models", "Modelos redondos", "Modèles arrondis", "Rundere Figuren",
+                            "Modelli più tondi", "Rondere modellen"};
+constexpr Text kDeepLight{"Global Light", "Luz global", "Lumière globale", "Globales Licht", "Luce globale",
+                          "Globaal licht"};
+constexpr Text kFineSpyro{"Deluxe Spyro", "Spyro de lujo", "Spyro de luxe", "Edler Spyro", "Spyro di lusso",
+                          "Luxe Spyro"};
 constexpr Text kCustom{"Custom", "Personalizado", "Personnalisé", "Eigene", "Personalizzata", "Aangepast"};
 constexpr Text kSoftParticles{"Soft Particles", "Partículas suaves", "Particules douces", "Weiche Partikel",
                               "Particelle morbide", "Zachte deeltjes"};
@@ -256,13 +265,16 @@ std::vector<MenuPage> make_options_pages(const OptionsPage& page, std::string_vi
         kMouse, {0, 20, 30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200, 250, 300, 400},
         &Settings::mouse_camera));
 
-    MenuPage looks;
-    looks.title = text(kEnhancements);
     const std::array graphics{text(kOriginal), text(kEnhanced), text(kCustom)};
-    looks.options.push_back(make_option<Graphics>(
-        page, text(kGraphics), {Graphics::Original, Graphics::Enhanced, Graphics::Custom},
-        [=](const Graphics& v) { return graphics.at(static_cast<std::size_t>(v)); },
-        [](const Settings& s) { return s.graphics; }, [](Settings& s, const Graphics& v) { s.graphics = v; }));
+    const auto graphics_page = [&](const Text& title) {
+        MenuPage looks;
+        looks.title = text(title);
+        looks.options.push_back(make_option<Graphics>(
+            page, text(kGraphics), {Graphics::Original, Graphics::Enhanced, Graphics::Custom},
+            [=](const Graphics& v) { return graphics.at(static_cast<std::size_t>(v)); },
+            [](const Settings& s) { return s.graphics; }, [](Settings& s, const Graphics& v) { s.graphics = v; }));
+        return looks;
+    };
     // They show what there is now. Changing one of them makes it the player's own choice.
     const auto enhancement = [&](const Text& name, bool Enhancements::* member) {
         return make_option<int>(
@@ -274,25 +286,28 @@ std::vector<MenuPage> make_options_pages(const OptionsPage& page, std::string_vi
                 s.graphics = Graphics::Custom;
             });
     };
-    looks.options.push_back(enhancement(kSoftParticles, &Enhancements::soft_particles));
-    looks.options.push_back(enhancement(kContactShadows, &Enhancements::contact_shadows));
-    looks.options.push_back(enhancement(kSoftShadows, &Enhancements::soft_shadows));
-    looks.options.push_back(enhancement(kSmoothGlow, &Enhancements::smooth_glow));
-    looks.options.push_back(enhancement(kFarView, &Enhancements::far_view));
-    looks.options.push_back(enhancement(kRichLight, &Enhancements::rich_light));
-    looks.options.push_back(enhancement(kSunRays, &Enhancements::sun_rays));
-    looks.options.push_back(enhancement(kBouncedLight, &Enhancements::bounced_light));
-    looks.options.push_back(enhancement(kReflections, &Enhancements::reflections));
-    looks.options.push_back(enhancement(kFilmFocus, &Enhancements::film_focus));
-    looks.options.push_back(enhancement(kHotAir, &Enhancements::hot_air));
-    looks.options.push_back(enhancement(kRichColours, &Enhancements::rich_colours));
-    looks.options.push_back(enhancement(kSunShadows, &Enhancements::sun_shadows));
-    looks.options.push_back(enhancement(kLiveAir, &Enhancements::live_air));
-    looks.options.push_back(enhancement(kLivingGround, &Enhancements::living_ground));
-    looks.options.push_back(enhancement(kRoundModels, &Enhancements::round_models));
-    looks.options.push_back(enhancement(kDeepLight, &Enhancements::deep_light));
-    looks.options.push_back(enhancement(kFineSpyro, &Enhancements::fine_spyro));
-    return {std::move(out), std::move(looks)};
+    // In one page they would be too close to each other.
+    MenuPage light = graphics_page(kLight);
+    light.options.push_back(enhancement(kDeepLight, &Enhancements::deep_light));
+    light.options.push_back(enhancement(kSunShadows, &Enhancements::sun_shadows));
+    light.options.push_back(enhancement(kLiveAir, &Enhancements::live_air));
+    light.options.push_back(enhancement(kSunRays, &Enhancements::sun_rays));
+    light.options.push_back(enhancement(kRichLight, &Enhancements::rich_light));
+    light.options.push_back(enhancement(kReflections, &Enhancements::reflections));
+    light.options.push_back(enhancement(kBouncedLight, &Enhancements::bounced_light));
+    light.options.push_back(enhancement(kContactShadows, &Enhancements::contact_shadows));
+    light.options.push_back(enhancement(kSoftShadows, &Enhancements::soft_shadows));
+    light.options.push_back(enhancement(kSmoothGlow, &Enhancements::smooth_glow));
+    MenuPage world = graphics_page(kWorld);
+    world.options.push_back(enhancement(kFineSpyro, &Enhancements::fine_spyro));
+    world.options.push_back(enhancement(kRoundModels, &Enhancements::round_models));
+    world.options.push_back(enhancement(kLivingGround, &Enhancements::living_ground));
+    world.options.push_back(enhancement(kFarView, &Enhancements::far_view));
+    world.options.push_back(enhancement(kSoftParticles, &Enhancements::soft_particles));
+    world.options.push_back(enhancement(kHotAir, &Enhancements::hot_air));
+    world.options.push_back(enhancement(kFilmFocus, &Enhancements::film_focus));
+    world.options.push_back(enhancement(kRichColours, &Enhancements::rich_colours));
+    return {std::move(out), std::move(light), std::move(world)};
 }
 
 }  // namespace purple
