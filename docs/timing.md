@@ -61,6 +61,11 @@ them, with what each one is, and the translator corrects them. Some examples:
 written again in C++, in `src/game`: trails, which keep a list of a few points, and Spyro's speed in
 the air.
 
+Grabbing a ledge was another kind: going somewhere *in one frame*. At 180 fps that needs six times the
+speed, and the game also limits how much a speed can change in a second. Spyro could not stop in time, went
+past the ledge and back, and started to climb with a speed of thousands of units a second instead of 300. Now
+he goes as fast as in the original, and "at once" means one frame, however short it is.
+
 They were found in three ways: looking in the translated code for functions that never ask how long
 the frame was; counting how often each function is called at different frame rates; and playing the same
 moves at several and comparing where Spyro ends.

@@ -43,6 +43,9 @@ CameraEffectsUpdate__8KDCameraFv+0x4cc           keep
 # towards it. In the air that is half of the way in each frame (see src/game/spyro_speed.h).
 CalcYawTurnDir__5SpyroFf+0x74                    ahead
 CalcVelTurnDir__5SpyroFf+0xac                    halfway
+# When he grabs a ledge, he goes to his place in one frame. In a short one, that is a speed that he
+# would still have when he starts to climb.
+AttachUpdate__19SpyroLedgeGrabStateFv+0x134      ahead
 
 # Characters
 MKRumble_Update__Fv+0x1a4                        step    # length of a rumble

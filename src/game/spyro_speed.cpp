@@ -9,6 +9,11 @@ namespace {
 
 constexpr std::uint32_t kSpeed = 0x338, kKept = 0x388;  // offsets in Spyro
 
+// The most that a speed may change in a second when the game wants it to change at once. In one of
+// the original's frames that was more than it ever needed, but in a short one it can be too little:
+// Spyro would go past the ledge that he grabs, come back, and go past it again.
+constexpr double kAtOnce = 540000;
+
 Function g_set_speed = nullptr;
 bool g_every_frame = false;  // whether what is asking for a speed does it in every frame
 
@@ -16,6 +21,9 @@ bool g_every_frame = false;  // whether what is asking for a speed does it in ev
 // that after a 30th of a second he has gone as far as in one of the original's frames.
 void set_speed(Cpu* c) {
     const std::uint32_t spyro = c->r[3], wanted = c->r[4], stack = c->r[1];
+    if (c->f[1][0] >= kAtOnce && g_frame_length < 1) {
+        c->f[1][0] = c->f[1][1] = c->f[1][0] / g_frame_length;
+    }
     const double kept = loadf(c, spyro + kKept);
     if (!g_every_frame || kept <= 0 || kept >= 1 || g_frame_length >= 1) return g_set_speed(c);
 

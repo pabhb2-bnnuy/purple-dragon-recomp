@@ -307,3 +307,22 @@ levels.
 **Not checked:** how it feels, with a real controller and a real mouse.
 
 **Next:** texture packs, up to 4K.
+
+## 1 January 2027: ledges
+
+**Asked for:** Spyro did not stay still when he grabbed a ledge, and sometimes climbed it at a crazy speed.
+Found by a person playing, at 180 fps.
+
+**What worked**
+- Reading what the game does in that moment before trying anything. It puts him in his place in one frame,
+  which is a good idea at 30 fps and not at 180.
+- Measuring it. In six ledges of the first level, he climbed with a speed of 300 at 30 fps, and of up to 19,655 at 180.
+
+**What didn't**
+- Our comparisons of frame rates had running, jumping and gliding, but no ledges. They said that all was well.
+- Finding a ledge by script took longer than the correction. Many of the first ones were invisible walls.
+
+**Checked by script:** the same six ledges at 60, 180 and 240 fps now end as at 30: he holds on for 1.9 s and climbs
+with a speed of 300, also when the player jumps as soon as he grabs it. 45 pictures of other levels did not change.
+
+**Not checked:** ledges that move, such as platforms.
