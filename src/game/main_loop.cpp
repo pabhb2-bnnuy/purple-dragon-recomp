@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "core/slow_notes.h"
+#include "game/ground_marks.h"
 #include "game/spyro_speed.h"
 #include "game/trails.h"
 #include "runtime/frame_steps.h"
@@ -32,6 +33,7 @@ MainLoop::MainLoop(Console& console) : console_(console) {
     last_idle_ = m.symbol("gMKLastIdleTime");
     m.replace("System_Update_Normal__Fv", update);
     m.replace("GPDoneRender__Fv", finish_frame);
+    install_ground_marks(m);
     install_trails(m);
     install_spyro_speed(m);
     g_loop = this;

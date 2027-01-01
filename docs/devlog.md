@@ -347,13 +347,29 @@ works with any graphics card.
 - AMD's library could not take the window, and the message said nothing. SDL was asking for it a second time.
 - It stopped the game for 1.7 s when the first scene appeared. We only saw it by giving the program a new name, because
   the driver remembers each program that it has seen.
-
 - A level stayed on "Loading" with generated frames. The game loads a little in each frame, and at 15 of its own it
   takes minutes. Now it never goes under 30.
 
 **Checked by script:** with FSR off, 45 pictures of other levels are the same as before, byte by byte. That is only so
-while the PC does nothing else: with the processor busy, two runs of the old version were not the same either. Six levels in movement with FSR, changing every option while it
-runs, 60 sizes of the window one after another, minimizing it, and starting without AMD's library.
+while the PC does nothing else: with the processor busy, two runs of the old version were not the same either.
+Six levels in movement with FSR, changing every option while it runs, 60 sizes of the window one after another,
+minimizing it, and starting without AMD's library.
 
 **Not checked:** NVIDIA and Intel cards. How it feels to play with the made-up pictures. Changing the size of the
 window with the mouse goes at about 13 fps while it lasts, with generated frames.
+
+## 1 January 2027: footprints
+
+**Asked for:** Spyro's footprints were drawn over the fire.
+
+**What worked**
+- Looking at the original first. It did the same: it leaves fire, smoke and footprints for the end of each picture,
+  in no special order, and most of the fire came before. Now the footprints come first. `--original` keeps it as it was.
+
+**What didn't**
+- Explanations that sounded good. One was that more frames left more footprints in the same place, and another
+  that the game sorted them by a wrong distance. The second one was even written in C++ before seeing that nothing
+  changed. Printing who draws what, and when, took one run and gave the answer.
+
+**Checked by script:** pictures of fire over footprints in two levels, and in one of them with FSR. Of 45 pictures of
+other levels only two changed, and only in the footprints: the dust had been cutting one in half.
