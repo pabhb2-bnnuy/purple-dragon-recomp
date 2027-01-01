@@ -80,6 +80,7 @@ Go to **Options → PC Options**, in the main menu or in the pause:
 | V-Sync, Frame Limit | As many frames as your monitor, a fixed number, or no limit at all |
 | Camera Speed | How fast the stick and the arrow keys turn the camera. 100% is as in the original |
 | Mouse Camera | The mouse turns the camera, as fast as you choose. Its left button is B, the right one X and the middle one Y |
+| Button Icons | Those of your controller: Xbox, PlayStation, Switch or GameCube. Automatic follows the one that you use. Choose it yourself if your PC takes it for another one |
 
 Which one? At 1920x1080 with a good card, 16x is the cleanest and FSR runs about as fast. With a 4K screen or a
 slower card, FSR. The generative one is for when your PC does not reach the frames that your monitor can show,

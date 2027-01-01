@@ -80,6 +80,7 @@ Entra en **Options → PC Options**, en el menú principal o en la pausa:
 | Calidad FSR | Cuántos píxeles dibuja FSR. Nativa los dibuja todos, y Rendimiento uno de cada cuatro |
 | V-Sync, Frame Limit | Tantos fotogramas como tu monitor, un número fijo o sin ningún límite |
 | Mouse Camera | El ratón mueve la cámara. Su botón izquierdo es B, el derecho X y el central Y |
+| Button Icons (iconos de botones) | Los de tu mando: Xbox, PlayStation, Switch o GameCube. En automático siguen al que uses. Elígelo tú si el PC lo toma por otro |
 
 **Options → Enhancements: Light** (luz) y **Enhancements: World** (mundo) cambian el aspecto del juego. Los vídeos
 no cambian, y los menús y los textos solo con HD Textures:

@@ -59,6 +59,9 @@ enum class Graphics {
     Custom,    // with what the player wants of it
 };
 
+// Which buttons the game shows. The first one is for those of the controller that the player uses.
+enum class ShownButtons : std::uint8_t { Automatic, GameCube, Xbox, PlayStation, Switch };
+
 // What the player can choose in the game's menu, besides the game's own options.
 struct Settings {
     WindowMode mode = WindowMode::Window;
@@ -84,6 +87,7 @@ struct Settings {
     int camera_speed = 100;
     // How fast the mouse does, in percent; 0 if it does not.
     int mouse_camera = 0;
+    ShownButtons buttons = ShownButtons::Automatic;
 
     bool operator==(const Settings&) const = default;
 };

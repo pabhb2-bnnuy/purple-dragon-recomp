@@ -65,6 +65,10 @@ comes from where the main light of the level does.
 The rest is for the options:
 
 - `MenuFiles` changes the [files that describe the menus](formats/bni.md) on their way to the game.
+- `ButtonPrompts` makes the game show the buttons of another controller. The game writes them as letters of a font,
+  `font_buttons`: this changes where each letter is and how wide, and the three texts that call a button by its name.
+  `draw_button_icons`, in `src/textures`, draws them from shapes, and the renderer puts that picture instead of the
+  font's. `Input` knows which controller was used last.
 - `PcMenu` adds pages to them. It knows nothing about what the options do: it gets a list of texts and
   choices from `src/app/options_page.cpp`. **To add an option**, put it in `Settings` and in that list.
 - `Picture` makes the game draw for any shape of picture, and widens the view.

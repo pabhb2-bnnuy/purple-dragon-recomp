@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -74,6 +75,21 @@ constexpr const char* kXboxButtons =
     "leftstick:b13,rightstick:b14,leftx:a0,lefty:a1,rightx:a2,righty:a3,lefttrigger:a5,"
     "righttrigger:a4,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8";
 
+// What is written on its buttons.
+PadKind kind_of(SDL_Gamepad* pad) {
+    switch (SDL_GetGamepadType(pad)) {
+    case SDL_GAMEPAD_TYPE_PS3:
+    case SDL_GAMEPAD_TYPE_PS4:
+    case SDL_GAMEPAD_TYPE_PS5: return PadKind::PlayStation;
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: return PadKind::Switch;
+    case SDL_GAMEPAD_TYPE_GAMECUBE: return PadKind::GameCube;
+    default: return PadKind::Xbox;  // most of those of other brands copy it
+    }
+}
+
 // Whether Windows has an Xbox controller, whoever reads it.
 bool xbox_pad_present() {
 #ifdef _WIN32
@@ -112,6 +128,14 @@ void Input::open(SDL_JoystickID id) {
     pads_.push_back(pad);
     const char* name = SDL_GetGamepadName(pad);
     std::printf("controller: %s\n", name ? name : "without a name");
+    if (used_ == 0) now_uses(id);
+}
+
+void Input::now_uses(SDL_JoystickID id) {
+    if (id == used_) return;
+    const auto pad = std::ranges::find_if(pads_, [&](SDL_Gamepad* p) { return SDL_GetGamepadID(p) == id; });
+    used_ = pad == pads_.end() ? 0 : id;
+    kind_ = pad == pads_.end() ? PadKind::GameCube : kind_of(*pad);
 }
 
 void Input::handle(const SDL_Event& event) {
@@ -133,7 +157,12 @@ void Input::handle(const SDL_Event& event) {
             SDL_CloseGamepad(pad);
             return true;
         });
+        if (event.gdevice.which == used_) now_uses(pads_.empty() ? 0 : SDL_GetGamepadID(pads_.back()));
+    } else if (event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION) {
+        // Sticks also move a little on their own.
+        if (std::abs(event.gaxis.value) > 16000) now_uses(event.gaxis.which);
     } else if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+        now_uses(event.gbutton.which);
         if (event.gbutton.button == kSkipButton) asked_to_skip_ = true;
     } else if (event.type == SDL_EVENT_KEY_DOWN) {
         if (event.key.scancode == kSkipKey && !event.key.repeat) asked_to_skip_ = true;

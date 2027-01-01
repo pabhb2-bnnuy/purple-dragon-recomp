@@ -42,6 +42,8 @@ constexpr Text kCameraSpeed{"Camera Speed", "Velocidad cámara", "Vitesse camér
                             "Velocità camera", "Camerasnelheid"};
 constexpr Text kMouse{"Mouse Camera", "Cámara con ratón", "Caméra à la souris", "Kamera mit Maus",
                       "Camera con mouse", "Muiscamera"};
+constexpr Text kButtons{"Button Icons", "Iconos de botones", "Icônes des boutons", "Tastensymbole",
+                        "Icone dei tasti", "Knopicoontjes"};
 constexpr Text kLight{"Enhancements: Light", "Mejoras: luz", "Améliorations : lumière", "Verbesserungen: Licht",
                       "Miglioramenti: luce", "Verbeteringen: licht"};
 constexpr Text kWorld{"Enhancements: World", "Mejoras: mundo", "Améliorations : monde", "Verbesserungen: Welt",
@@ -265,6 +267,14 @@ std::vector<MenuPage> make_options_pages(const OptionsPage& page, std::string_vi
     out.options.push_back(speeds(
         kMouse, {0, 20, 30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200, 250, 300, 400},
         &Settings::mouse_camera));
+    const std::array buttons{text(kAutomatic), std::string("GameCube"), std::string("Xbox"),
+                             std::string("PlayStation"), std::string("Switch")};
+    out.options.push_back(make_option<ShownButtons>(
+        page, text(kButtons),
+        {ShownButtons::Automatic, ShownButtons::GameCube, ShownButtons::Xbox, ShownButtons::PlayStation,
+         ShownButtons::Switch},
+        [=](const ShownButtons& v) { return buttons.at(static_cast<std::size_t>(v)); },
+        [](const Settings& s) { return s.buttons; }, [](Settings& s, const ShownButtons& v) { s.buttons = v; }));
 
     const std::array graphics{text(kOriginal), text(kEnhanced), text(kCustom)};
     const auto graphics_page = [&](const Text& title) {

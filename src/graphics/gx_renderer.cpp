@@ -136,8 +136,10 @@ struct GxRenderer::Impl {
         TextureStock::Size size{};
         bool opaque = false;
         bool from_pack = false;  // even if the pack turned out to be damaged there
+        std::shared_ptr<const LargeTexture> replaced;
     };
     const TexturePack* pack = nullptr;
+    std::map<TextureName, std::shared_ptr<const LargeTexture>> replacements;
     std::map<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>, CachedTexture> textures;
     std::unique_ptr<TextureStock> stock;
     struct CopiedTexture {
@@ -460,19 +462,24 @@ struct GxRenderer::Impl {
         cached.checked = moment;
         const std::uint64_t hash = hash_bytes(from.first(bytes));
         const TextureName name{hash, w, h};
-        const bool from_pack = pack && sender->view().hd_textures && pack->has(name);
-        if (cached.texture && hash == cached.hash && from_pack == cached.from_pack) {
+        const auto replacement = replacements.find(name);
+        const std::shared_ptr<const LargeTexture> replaced =
+            replacement == replacements.end() ? nullptr : replacement->second;
+        const bool from_pack = !replaced && pack && sender->view().hd_textures && pack->has(name);
+        if (cached.texture && hash == cached.hash && from_pack == cached.from_pack && replaced == cached.replaced) {
             return {cached.texture, w, h, cached.opaque, cached.size.packed};
         }
 
         const SlowNote note("reading a texture");
         cached.hash = hash;
         cached.from_pack = from_pack;
+        cached.replaced = replaced;
         Uint32 levels = 1;
         while (mipmaps && std::max(w, h) >> levels) ++levels;
         if (cached.texture) stock->give_back(cached.size, cached.texture);
         std::optional<LargeTexture> large;
         if (from_pack) large = pack->read(name);
+        if (replaced) large = *replaced;
         cached.size = {w, h, levels};
         if (large) cached.size = {large->width, large->height, bc7_levels(large->width, large->height), true};
         cached.texture = stock->take(cached.size);
@@ -1366,6 +1373,12 @@ void GxRenderer::use_shader_file(const std::filesystem::path& path) {
     impl_->pipelines->use_file(path, impl_->sender->wanted_samples());
 }
 void GxRenderer::use_textures(const TexturePack& pack) { impl_->pack = &pack; }
+
+void GxRenderer::replace_texture(const TextureName& name, std::shared_ptr<const LargeTexture> texture) {
+    finish();
+    if (texture) impl_->replacements[name] = std::move(texture);
+    else impl_->replacements.erase(name);
+}
 void GxRenderer::finish() { impl_->sender->finish(); }
 
 void GxRenderer::set_view(const GxView& view) {

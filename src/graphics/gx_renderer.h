@@ -36,6 +36,8 @@ public:
 
     // Where the large textures are, if the view asks for them. They appear as they are added to it.
     void use_textures(const TexturePack& pack);
+    // Another one instead of one of the game's, always. With null, the game's again.
+    void replace_texture(const TextureName& name, std::shared_ptr<const LargeTexture> texture);
 
     // Whether the view can ask for FSR.
     [[nodiscard]] bool has_fsr() const;

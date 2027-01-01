@@ -15,12 +15,14 @@
 #include "app/display.h"
 #include "app/driver.h"
 #include "app/frame_times.h"
+#include "app/icon_painter.h"
 #include "app/input.h"
 #include "app/options_page.h"
 #include "app/settings_file.h"
 #include "app/speaker.h"
 #include "app/texture_maker.h"
 #include "core/precise_sleep.h"
+#include "game/button_prompts.h"
 #include "game/cutscene_skip.h"
 #include "game/drawing_marks.h"
 #include "game/far_view.h"
@@ -229,6 +231,7 @@ struct Port {
     PlayerCamera camera;
     CutsceneSkip skip;
     PcMenu options;
+    ButtonPrompts prompts;
 
     Port(Console& console, const OptionsPage& page)
         : loop(console),
@@ -237,8 +240,20 @@ struct Port {
           camera(console.machine()),
           skip(console.machine()),
           options(console.machine(), menus,
-                  [&page](std::string_view language) { return make_options_pages(page, language); }) {}
+                  [&page](std::string_view language) { return make_options_pages(page, language); }),
+          prompts(console.machine()) {}
 };
+
+// Whose buttons the game has to show.
+PadKind shown_buttons(ShownButtons choice, PadKind used) {
+    switch (choice) {
+    case ShownButtons::GameCube: return PadKind::GameCube;
+    case ShownButtons::Xbox: return PadKind::Xbox;
+    case ShownButtons::PlayStation: return PadKind::PlayStation;
+    case ShownButtons::Switch: return PadKind::Switch;
+    default: return used;
+    }
+}
 
 // How many frames there have been in the last second.
 class FrameCount {
@@ -395,7 +410,20 @@ void run(const Options& options) {
         if (input.asked_to_skip() && port) port->skip.ask();
         input.look_for_lost_pads();
     };
+    IconPainter painter;
+    PadKind shown_pad = PadKind::GameCube;
+    const auto follow_pad = [&] {
+        const PadKind pad = shown_buttons(settings().buttons, input.pad_kind());
+        if (pad == shown_pad) return;
+        const IconPainter::Icons* const icons = painter.icons_of(pad);
+        if (!icons) return;
+        shown_pad = pad;
+        drawing.finish();
+        renderer.replace_texture(IconPainter::kReplaced, icons->picture);
+        port->prompts.show(pad, icons->places);
+    };
     const auto follow_settings = [&] {
+        follow_pad();
         if (const auto new_size = display.new_window_size()) {
             file->change([&](Settings& s) { s.window = *new_size; });
         }

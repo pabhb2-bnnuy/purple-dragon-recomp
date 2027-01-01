@@ -688,3 +688,26 @@ pause menu works at once. Closing the game while it makes them, and going on the
 
 **Not checked:** NVIDIA and Intel cards. 4K. Cards with little memory. Each of the 583 textures, one by one. The videos are not
 textures, and stay as they were.
+
+## 2 January 2027: the buttons of your controller
+
+**Asked for:** that the icons of the buttons are those of the controller in use: Xbox, Nintendo Switch or PlayStation.
+
+**What worked**
+- Looking at how the game writes them first. All of them, in tutorials, menus and questions, are letters of a single font.
+  Changing one picture and a table of widths changes them everywhere, in the six languages.
+- Drawing them with code, from shapes that know how far each point is from their edge. The light, the outlines and the smooth
+  edges come from that same number, and there is no picture of anybody else's in the project.
+
+**What didn't**
+- The arrows were small crosses with one arm lit. In the menus there are two together, and nobody could have told them apart.
+  Now they are keys, as in the original.
+- In a test, the icons seemed to change one step late. Drawing them takes a tenth of a second, and the test ran a hundred
+  times faster than the game does. At its real speed they change at once.
+
+**Checked by script:** virtual controllers of PlayStation 4 and 5, Switch Pro, Xbox and GameCube, connected, used in turns and
+disconnected. The title, a tutorial, the pause and the options with each kind, with and without HD textures, and the options in
+six languages. With GameCube's buttons, a tutorial and the pause are the same as before, byte by byte.
+
+**Not checked:** real controllers of PlayStation and Switch. Each of the tutorials, one by one. With the keyboard alone, the
+game still shows GameCube's buttons.

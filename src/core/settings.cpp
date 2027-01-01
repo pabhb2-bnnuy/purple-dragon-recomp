@@ -13,6 +13,7 @@ namespace {
 constexpr std::array<std::string_view, 3> kModes{"window", "borderless", "fullscreen"};
 constexpr std::array<std::string_view, 3> kFsr{"off", "on", "generative"};
 constexpr std::array<std::string_view, 3> kGraphics{"original", "enhanced", "custom"};
+constexpr std::array<std::string_view, 5> kButtons{"automatic", "gamecube", "xbox", "playstation", "switch"};
 constexpr std::array<std::string_view, 4> kFsrQualities{"native", "quality", "balanced", "performance"};
 
 std::string_view trim(std::string_view text) {
@@ -128,6 +129,8 @@ void read_setting(Settings& s, std::string_view name, std::string_view value) {
         read_into(s.camera_speed, value, 10, 500);
     } else if (name == "mouse_camera") {
         read_into(s.mouse_camera, value, 0, 500);
+    } else if (name == "buttons") {
+        read_into(s.buttons, kButtons, value);
     }
 }
 
@@ -194,6 +197,8 @@ std::string write_settings(const Settings& s) {
         "How fast the stick and the arrow keys turn the camera: 100 is as in the original");
     add("mouse_camera", std::to_string(s.mouse_camera),
         "How fast the mouse turns the camera: 100 is normal, 0 is off");
+    add("buttons", kButtons.at(static_cast<std::size_t>(s.buttons)),
+        "Those that the game shows: automatic, for the controller that you use, gamecube, xbox, playstation or switch");
     return text;
 }
 

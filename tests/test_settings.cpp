@@ -25,6 +25,7 @@ void test_what_is_written_can_be_read() {
     all.show_fps = true;
     all.camera_speed = 70;
     all.mouse_camera = 150;
+    all.buttons = ShownButtons::Switch;
     CHECK(read_settings(write_settings(all)) == all);
 }
 
