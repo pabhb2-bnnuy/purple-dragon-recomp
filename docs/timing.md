@@ -104,7 +104,7 @@ heaviest places of the first level took 12 ms, and now take 3.7:
 That was with little antialiasing and nobody to fight. With the highest one, the same PC could not hold
 180 fps. These are the first version on GitHub and the one of 31 December 2026, measured one after the other:
 
-| 1920x1080, highest antialiasing | Before | Now |
+| 1920x1080, highest antialiasing | First version | 31 December |
 |---|---:|---:|
 | A fight with three enemies and fire | 10 to 12 ms | 3.4 to 3.9 ms |
 | Four places without enemies nearby, or with two | 4.9 to 7.4 ms | 1.4 to 2.1 ms |
@@ -117,12 +117,40 @@ What made the difference:
 - **Better translated code.** The game's thread uses floats where the console did, and several at once.
 - **Copies and clears** of the whole picture do not go twice over it.
 
-The slowest frames matter as much as the average. `--times` also prints each frame that takes much longer
-than usual, and what held it up. Most of those were shaders being made and memory being asked for, so now
-both are ready before the title screen.
+And the day after, in frames per second:
 
-The graphics card sets the pace now. Two ideas did not help and are not in the code: sending each picture
-in parts, and letting the card choose the detail of textures.
+| 1920x1080 | 31 December | 1 January |
+|---|---:|---:|
+| Six places of the first level, highest antialiasing, on average | 501 | 686 |
+| Earth level, highest antialiasing, three places | 277, 278, 213 | 364, 391, 357 |
+
+- **Drawing once and not twice.** What is mixed with the picture was drawn again only to write its alpha.
+  Thousands of leaves of grass were like that.
+- **Copies that nobody uses** are not made, and the glow is not worked out at the size of the antialiasing.
+- **Looking for changes in memory**, which goes over megabytes in every frame, uses the processor's AES
+  instructions.
+
+At the start of 15 parts of all the levels, with the highest antialiasing, it runs at between 357 and 1068 fps.
+The same program can give 5% more or less on another moment of the same day, so only measurements taken one
+after the other can be compared.
+
+With the highest antialiasing the graphics card sets the pace, and without it, the processor. Some ideas did
+not help and are not in the code: sending each picture in parts, letting the card choose the detail of
+textures, and telling it only about the textures that each shader uses.
+
+### The slowest frames
+
+They matter as much as the average. `--times` also prints each frame that takes much longer than usual, and
+what held it up. It was never the game's own work, except when it loads a level, which still takes it about
+0.1 s behind the loading screen. It was always something being asked for at the last moment, so now it is
+asked for before:
+
+| What | Held up | Now |
+|---|---:|---|
+| General shaders, the first time the game is played | 258 ms and 91 ms | Made while the logos are shown |
+| Up to 50 textures for the first picture of a level | 16 to 29 ms | 7 to 10 ms: some are always ready |
+| The first drawing with each shader, which the driver leaves for then | up to 11 ms | Done by another thread, with a drawing that is never sent |
+| SDL's memory and tables of textures | up to 9 ms | Asked for at the start |
 
 ## Waiting
 
@@ -135,5 +163,6 @@ Two details matter more than they seem to:
 - With `--limit`, waits have to be exact. Windows' usual way to sleep woke up to 12 ms late.
   `precise_sleep` uses its high-resolution timer and spends the last 0.7 ms looking at the clock.
 
-There is only one picture on its way at a time. With more, what the player does would take longer to be
-seen. `--times` says every second how long frames take, and in what.
+While the graphics card draws a picture, the next one is prepared, and no more than that. With more on
+their way, what the player does would take longer to be seen. `--times` says every second how long frames
+take, and in what.

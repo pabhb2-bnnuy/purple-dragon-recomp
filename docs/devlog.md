@@ -256,3 +256,37 @@ as it takes.
 **Not checked:** how it feels, which needs a person. Other graphics cards. The later levels.
 
 **Next:** how fast the camera turns, to taste.
+
+## 1 January 2027: faster still, and smoother
+
+**Asked for:** "it goes too well now, could we optimize it even more? I want it to be a VERY polished port",
+and more fps everywhere.
+
+**What worked**
+- Measuring the graphics card alone, leaving out one thing at a time, in the same moments of the same
+  fights. The heaviest thing in many places was not on the screen: a copy of the picture for an effect that is
+  nearly always behind the camera.
+- Going to the other levels. An order for the test scripts starts from any part of any level, as the game does
+  with a saved game. The earth level was the slowest by far, because of its grass, and nobody would have
+  known from the first level. It runs up to two thirds faster now.
+- Measuring each step before changing it. Textures seemed slow to read, and there was a plan to read them
+  with several threads. Reading them took nearly nothing: it was making them, in the driver.
+- Playing "for the first time". The driver remembers shaders between runs, so our measurements never showed
+  what a new player would see: a stop of a quarter of a second. Changing the shaders a little made the driver
+  forget.
+
+**What didn't**
+- Seven parts of levels stayed on "Loading" forever. It looked like a serious mistake, and it was in the test
+  order: it imitated the game's hidden menu of levels, which does not play the scenes that those parts start with.
+- We thought that preparing a picture and drawing it did not overlap. They did already.
+- Telling the card only about the textures that each shader uses needed a change in SDL, and made no
+  difference. It was taken out.
+
+**Checked by script:** without antialiasing, 20 pictures of the first level and 45 of the others are the same as
+before, byte by byte. With the highest one, the glow changes by 6 of 255 at most. All 44 parts of the levels
+were looked at, one picture of each.
+
+**Not checked:** how it feels, which needs a person. Other graphics cards. The heaviest fights of the later
+levels.
+
+**Next:** how fast the camera turns, to taste.

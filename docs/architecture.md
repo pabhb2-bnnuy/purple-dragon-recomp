@@ -113,7 +113,7 @@ the game ─► GxThread ───────────────► GxSend
 `GxCommands` reads the stream of commands and keeps the chip's settings. It knows nothing about
 graphics cards, so tests feed it by hand. `GxRenderer` turns the result into a `GxFrame`, a list of what
 has to be drawn, and `GxSender` draws it with SDL_GPU, on Direct3D 12 for now. When the game finishes a
-frame it waits for the one before, so there is never more than one on its way.
+frame it waits until the one before has been sent.
 
 - One pair of shaders does what the chip did with fixed circuits. The game's settings are data for
   them, so there are no pauses to compile shaders while playing.
@@ -122,6 +122,10 @@ frame it waits for the one before, so there is never more than one on its way.
   one is not ready, the general one draws the same picture. `--one-shader` uses only that one. All of them
   are kept in `shaders.bin`, next to `settings.ini`, and made again when the program starts. That file can
   be deleted at any time.
+- `TextureStock` has empty textures ready, because making them takes long and a level needs many at once.
+- The alpha of what is mixed with the picture is nearly always the same, and a graphics card cannot mix the
+  colour and write another alpha in one go. So it is left for later, and a single rectangle writes it for
+  everything, before anything reads it.
 - What the shaders need to know, like matrices, is different for nearly every shape. Each block of numbers
   has first what is always needed, and only that part is sent.
 - Shapes are collected for a whole frame, and those drawn alike are joined.
@@ -145,7 +149,7 @@ The command line changes some of them for that time only. Others are for tests:
 | `--drive <file>` | Plays by the orders in a file, such as `go`, `fight`, `near` or `shot`. The game stops while there are none, so an AI can look and then decide. The orders are in `driver.h` |
 | `--press`, `--shots` | Presses buttons at given times, and saves pictures |
 | `--speed`, `--seconds` | Runs the game's clock faster, and ends by itself |
-| `--limit <fps>`, `--no-vsync` | The most frames in a second, and not waiting for the monitor. The orders `rate` and `count` of `--drive` change the first while playing, and count how often functions are called |
+| `--limit <fps>`, `--no-vsync` | The most frames in a second, and not waiting for the monitor. The orders `rate` and `count` of `--drive` change the first while playing, and count how often functions are called. `level` starts from any part of any level |
 | `--window`, `--fullscreen`, `--size <w>x<h>` | Where to start |
 | `--original` | The game's own loop, menu and picture, at 30 fps, to compare with |
 | `--one-shader` | Draws everything with the general shader |
