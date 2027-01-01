@@ -75,7 +75,7 @@ GxPipelines::Found GxPipelines::find(const PipelineKey& key, const Transform& tr
     PipelineKey general = key;
     general.each_sample = false;
     general.soft = 0;
-    general.rich = 0;
+    general.rich = general.grass = 0;
     return {make_general(general, general_[general]), false};
 }
 
@@ -171,6 +171,7 @@ std::string GxPipelines::describe(const Combination& c) {
     }
     if (!(c.key.blend & 8)) define("ONLY_ALPHA", "");
     if (c.key.soft) define("SOFT", std::to_string(c.key.soft));
+    if (c.key.grass) define("GRASS", "");
     if (c.key.rich) {
         define("RICH", "");
         // The relief comes from the first texture that is not a reflection.

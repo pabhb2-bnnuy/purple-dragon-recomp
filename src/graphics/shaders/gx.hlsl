@@ -123,6 +123,43 @@ float4 light_channel(uint settings, float4 vertex, float4 ambient_colour, float4
     return surface * saturate(sum);
 }
 
+#ifdef GRASS
+// The rows have something else for grass. The first four, in their first three numbers, are the camera's right, up,
+// back and place in the world. Their last ones are how many treads there are, the time, and where the wind goes.
+// Then comes each tread: its place, and its strength and direction in one number.
+float3 bend_grass(float3 position, float3 raw, uint m) {
+    const float kReach = 75, kMost = 2.2;
+    float3 up = float3(POSITION_ROW(m).y, POSITION_ROW(m + 1).y, POSITION_ROW(m + 2).y) * raw.y, ground = position - up;
+    float3x3 camera = float3x3(finals[0].xyz, finals[1].xyz, finals[2].xyz);
+    float3 there = mul(ground, camera) + finals[3].xyz, blade = mul(up, camera);
+    float2 bend = 0;
+    float pressed = 0;
+    for (uint i = 0; i < uint(finals[0].w); ++i) {
+        float4 tread = finals[4 + i];
+        float3 apart = there - tread.xyz;
+        float away = length(apart.xz);
+        if (away > kReach || abs(apart.y) > 80) continue;
+        float turn = floor(tread.w) * 6.2831853 / 64, strength = (frac(tread.w) - 0.25) * 2;
+        float2 to = apart.xz / max(away, 8) + float2(cos(turn), sin(turn)) * 0.6;
+        float much = strength * min((1 - away / kReach) * 2, 1);
+        bend += to * much;
+        pressed = max(pressed, much);
+    }
+    bend *= kMost / max(length(bend), 1);
+
+    // Soft waves, as the wind goes over it.
+    float2 wind = float2(finals[2].w, finals[3].w);
+    float along = dot(there.xz, wind), across = there.x * wind.y - there.z * wind.x, t = finals[1].w;
+    float wave = sin(along * 0.008 - t * 2.2 + sin(across * 0.005 + t * 0.3) * 1.5);
+    bend += wind * (max(wave, 0) * 0.22 + sin(along * 0.021 - t * 3.7 + across * 0.011) * 0.05);
+
+    float high = length(blade);
+    float3 bent = blade + high * float3(bend.x, 0, bend.y);
+    bent *= high / max(length(bent), 0.001) * (1 - 0.65 * saturate(pressed));
+    return ground + mul(camera, bent);
+}
+#endif
+
 PixelInput vertex_main(VertexInput input) {
     // AMD's driver stops working if the shader chooses among its inputs with a number that it has
     // worked out, so it chooses from a copy.
@@ -135,6 +172,9 @@ PixelInput vertex_main(VertexInput input) {
     uint m = matrices[0];
     float3 position = float3(dot(POSITION_ROW(m), raw), dot(POSITION_ROW(m + 1), raw),
                              dot(POSITION_ROW(m + 2), raw));
+#ifdef GRASS
+    position = bend_grass(position, raw.xyz, m);
+#endif
     uint n = m & 31;
     float3 normal = float3(dot(normals[n].xyz, input.normal.xyz),
                            dot(normals[(n + 1) & 31].xyz, input.normal.xyz),

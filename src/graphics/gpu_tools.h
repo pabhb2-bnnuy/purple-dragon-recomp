@@ -39,7 +39,8 @@ void upload_texture(SDL_GPUDevice* device, SDL_GPUTexture* texture, const Image&
 
 // Draws a rectangle, with no blending. On the canvas, which has this many samples, there is also depth,
 // and `compare` says over what it draws.
-enum class Mix { Replace, Multiply, Add, Lighten, Cover };  // what to do with what is there
+// What to do with what is there. Double multiplies it by twice the new colour.
+enum class Mix { Replace, Multiply, Add, Lighten, Cover, Double };
 SDL_GPUGraphicsPipeline* create_simple_pipeline(SDL_GPUDevice* device, SDL_GPUShader* vertex,
                                                 SDL_GPUShader* pixel, SDL_GPUTextureFormat format,
                                                 SDL_GPUColorComponentFlags channels, bool on_canvas,

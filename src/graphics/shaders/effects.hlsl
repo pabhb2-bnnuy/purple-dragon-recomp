@@ -439,6 +439,7 @@ static const float kMostInAir = 0.5;   // and what is behind can always be seen
 
 float cell(float3 at) { return frac(sin(dot(at, float3(127.1, 311.7, 74.7))) * 43758.5453); }
 
+// Soft noise, from 0 to 1.
 float cloud(float3 at) {
     float3 low = floor(at), part = smoothstep(0, 1, at - low);
     float2 o = float2(0, 1);
@@ -541,6 +542,129 @@ float4 air_main(PixelInput input) : SV_Target0 {
     float3 light = sum / all;
     float most = max(light.r, max(light.g, light.b));
     return float4(saturate(light / (1 + most / kMostInAir) + noise / 255), 1);
+}
+
+// ---- The ground that remembers ----
+// A map of the ground around the camera, seen from above: how deep the snow is trodden, how high the ground is
+// there, and how high and how fast the waves of the water are.
+
+cbuffer Ground : register(b1, space3) {
+    float2 map_corner;  // in the world
+    float map_size, map_seconds;
+    int2 map_moved;  // pixels since the last time
+    float map_fills, map_water;
+};
+
+cbuffer Touches : register(b2, space3) {
+    float4 touch_world[4];  // the camera's right, up and ahead, and where it is
+    float4 touch_light;
+    struct { float4 place, what; } touches[32];
+    uint touch_count;
+};
+
+static const float kNoGround = -60000;
+static const float kWaveSpeed = 130;  // units in a second
+static const float kSnowDepth = 13;   // units
+
+float4 old_ground(int2 at, int across) {
+    return any(at < 0) || any(at >= across) ? float4(0, kNoGround, 0, 0) : picture.Load(int3(at, 0));
+}
+
+float4 ground_main(PixelInput input) : SV_Target0 {
+    int across;
+    picture.GetDimensions(across, across);
+    int2 pixel = int2(input.position.xy), old = pixel + map_moved;
+    float4 here = old_ground(old, across);
+    float size = map_size / across;
+    float around = old_ground(old + int2(1, 0), across).b + old_ground(old - int2(1, 0), across).b +
+                   old_ground(old + int2(0, 1), across).b + old_ground(old - int2(0, 1), across).b;
+    here.a += (around - 4 * here.b) * (kWaveSpeed * kWaveSpeed / size / size) * map_seconds;
+    here.a *= exp(-map_seconds * 1.1);
+    here.b = clamp((here.b + here.a * map_seconds) * exp(-map_seconds * 0.5), -12, 12);
+    here.r = sign(here.r) * max(abs(here.r) - map_fills, 0);
+
+    float2 spot = map_corner + input.position.xy * size;
+    float crumbs = frac(sin(dot(floor(spot / 3), float2(12.9898, 78.233))) * 43758.5453) - 0.5;
+    float lumps = cloud(float3(spot / 17, 0)) - 0.5 + (cloud(float3(spot / 7, 9)) - 0.5) * 0.6;
+    for (uint i = 0; i < touch_count; ++i) {
+        float away = length(spot - touches[i].place.xz) / touches[i].place.w;
+        float dent = touches[i].what.x, wave = touches[i].what.y;
+        if (away < 1.7 && dent > 0) {
+            if (abs(here.g - touches[i].place.y) > 60) here.r = 0;  // that was another floor
+            away += lumps * 0.5;
+            float trodden = dent * (1 - smoothstep(0.55, 1.05, away + crumbs * 0.12)) * (1 + lumps * 0.5);
+            float pushed = -0.28 * dent * smoothstep(0.95, 1.2, away) * (1 - smoothstep(1.2, 1.65, away));
+            if (trodden > max(here.r, 0)) here.r = trodden;
+            else if (here.r <= 0) here.r = min(here.r, pushed * (1 + lumps) + crumbs * 0.08 * dent);
+            here.g = touches[i].place.y;
+        }
+        here.a -= wave * exp(-away * away * 2) * 1800 * map_seconds;
+    }
+    return here;
+}
+
+float3 in_world(float3 seen) {
+    return touch_world[0].xyz * seen.x + touch_world[1].xyz * seen.y + touch_world[2].xyz * seen.z;
+}
+
+// What has been looked up in the map, smoother than it is.
+float4 ground_at(float2 uv, float2 across) {
+    float2 spot = uv * across - 0.5, low = floor(spot), part = spot - low;
+    return picture.SampleLevel(smooth_sampler, (low + part * part * (3 - 2 * part) + 0.5) / across, 0);
+}
+
+// How much lighter or darker a slope is than flat ground.
+float slope_light(float2 rises) {
+    float3 light = normalize(touch_light.xyz);
+    return max(dot(normalize(float3(-rises.x, 1, -rises.y)), light), 0) / light.y;
+}
+
+// Makes the picture up to twice as bright, where a half leaves it as it was.
+float4 tracks_main(PixelInput input) : SV_Target0 {
+    float2 whole, across;
+    distances.GetDimensions(whole.x, whole.y);
+    picture.GetDimensions(across.x, across.y);
+    float3 seen = place(int2(input.uv * whole)), way = in_world(seen), here = way + touch_world[3].xyz;
+    float2 uv = (here.xz - map_corner) / map_size;
+    if (any(uv < 0.002) || any(uv > 0.998) || seen.z > offset / (1 + slope) * 0.5) discard;
+    float4 ground = picture.SampleLevel(smooth_sampler, uv, 0);
+    if (abs(ground.g - here.y) > 45) discard;
+    // The snow is under what we see: go down along the way we look until we find it.
+    float2 along = way.xz / max(-way.y, length(way) * 0.25) * kSnowDepth / map_size;
+    float deep = 0;
+    for (int i = 0; i < 6; ++i) deep = lerp(deep, max(ground_at(uv + along * deep, across).r, 0), 0.6);
+    uv += along * deep;
+    float one = 1.2 / across.x, far = 2 * 1.2 * map_size / across.x;
+    float2 rises = float2(ground_at(uv - float2(one, 0), across).r - ground_at(uv + float2(one, 0), across).r,
+                          ground_at(uv - float2(0, one), across).r - ground_at(uv + float2(0, one), across).r);
+    if (deep < 0.004 && all(abs(rises) < 0.004)) discard;
+    float light = clamp(slope_light(rises * kSnowDepth / far), 0.35, 1.5);
+    float3 tint = lerp(1, float3(0.72, 0.79, 0.93), saturate(deep) * 0.8) * light;
+    tint = lerp(tint, 1, fogginess(seen.z));
+    return float4(saturate(tint * 0.5), 1);
+}
+
+// The water is as high everywhere, so this finds where we look at it, even if the picture only has its bottom.
+float4 waves_main(PixelInput input) : SV_Target0 {
+    float2 whole, across;
+    distances.GetDimensions(whole.x, whole.y);
+    picture.GetDimensions(across.x, across.y);
+    float3 seen = place(int2(input.uv * whole)), way = in_world(seen);
+    float part = (map_water - touch_world[3].y) / way.y;
+    // What is drawn may be somewhat higher than the water in which things get wet.
+    if (part < 0 || way.y + touch_world[3].y > map_water + 20) discard;
+    part = min(part, 1);
+    float2 uv = (touch_world[3].xz + way.xz * part - map_corner) / map_size;
+    if (any(uv < 0.002) || any(uv > 0.998)) discard;
+    float one = 1.5 / across.x, far = 2 * 1.5 * map_size / across.x;
+    float2 rises = float2(ground_at(uv + float2(one, 0), across).b - ground_at(uv - float2(one, 0), across).b,
+                          ground_at(uv + float2(0, one), across).b - ground_at(uv - float2(0, one), across).b) / far;
+    if (all(abs(rises) < 0.0008)) discard;
+    rises *= 22 / (1 + 32 * length(rises));  // so that the last rings are seen, and the first are not too much
+    float3 light = normalize(touch_light.xyz), look = normalize(way), faces = normalize(float3(-rises.x, 1, -rises.y));
+    float shine = pow(saturate(dot(reflect(look, faces), light)), 40) * saturate(length(rises) * 4);
+    float bright = clamp(1 + (slope_light(rises) - 1) * 0.9, 0.55, 1.6) + shine * 0.7;
+    return float4(saturate(lerp(bright, 1, fogginess(seen.z * part)) * 0.5).xxx, 1);
 }
 
 // ---- Light that bounces ----

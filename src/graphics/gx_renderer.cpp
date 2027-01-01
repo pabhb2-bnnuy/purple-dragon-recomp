@@ -167,7 +167,7 @@ struct GxRenderer::Impl {
         std::uint32_t version = 0;
         Block block;
     };
-    Given positions, normals, finals, transform_given;
+    Given positions, normals, finals, transform_given, grass;
     Transform transform{};
     std::uint32_t transform_version = 0;
     struct {
@@ -184,6 +184,7 @@ struct GxRenderer::Impl {
     // For the enhancements.
     GxEffects::About about;  // the last solid things of the scene
     Float4 fog_colour{};
+    Item ground;  // what has touched it in this picture
     std::uint32_t scene_mark = 0, level_mark = 0, over_mark = 0;  // the last ones
     bool gives_shade = true;  // whether what comes next does, as the ground and the trees, and not Spyro
     bool polished = false;  // whether something in the picture reflects
@@ -252,6 +253,7 @@ struct GxRenderer::Impl {
     [[nodiscard]] bool has_hot_air() const { return frame.canvas.reads_depth && sender->view().hot_air; }
     [[nodiscard]] bool has_bounced_light() const { return frame.canvas.reads_depth && sender->view().bounced_light; }
     [[nodiscard]] bool has_sun_shadows() const { return frame.canvas.reads_depth && sender->view().sun_shadows; }
+    [[nodiscard]] bool has_living_ground() const { return frame.canvas.reads_depth && sender->view().living_ground; }
     [[nodiscard]] bool has_live_air() const { return frame.canvas.reads_depth && sender->view().live_air; }
     [[nodiscard]] bool has_sun_rays() const { return frame.canvas.reads_depth && sender->view().sun_rays; }
 
@@ -268,7 +270,7 @@ struct GxRenderer::Impl {
         const GxView& view = sender->view();
         canvas.reads_depth = finished_scale || view.soft_particles || view.contact_shadows || view.soft_shadows ||
                              view.sun_rays || view.bounced_light || view.reflections || view.film_focus ||
-                             view.hot_air || view.sun_shadows || view.live_air;
+                             view.hot_air || view.sun_shadows || view.live_air || view.living_ground;
         canvas.enlarged = finished_scale ? 1 : sender->view().enlarged;
         const auto sized = [](Scale size, float all_rows) {
             return Surface{nullptr, nullptr, size, static_cast<Uint32>(std::lround(kCanvasWidth * size.x)),
@@ -665,6 +667,17 @@ struct GxRenderer::Impl {
         return block;
     }
 
+    void add_ground(const GxState& state) {
+        std::array<float, 15> world{};
+        for (std::size_t i = 0; i < world.size(); ++i) world[i] = state.xf_float(kWorldMark + i);
+        std::array<float, 2 + kMostTouches * 6> numbers{};
+        for (std::size_t i = 0; i < numbers.size(); ++i) numbers[i] = state.xf_float(kTouchesMark + i);
+        const GroundTouches touches = find_touches(world, numbers);
+        ground = {};
+        ground.transform = add_numbers(&touches, sizeof touches);
+        add_effect(Item::Ground, ground);
+    }
+
     // The shade of the sun, and the light of the air.
     void add_sunlight(const GxState& state) {
         std::array<float, 15> world{};
@@ -832,6 +845,10 @@ struct GxRenderer::Impl {
             item.rich = true;
             p.fog_settings |= state.bp[kLightsMark] << 24;
         }
+        if (state.bp[kGrassMark] && !transform.use_finals) {
+            key.grass = 1;
+            item.grass = true;
+        }
         if ((has_reflections() || has_hot_air()) && item.solid && item.from_camera && (key.blend & 8) && !key.logic &&
             draw.vertices != GxVertices::Wide && !state.bp[kSkyMark]) {
             item.polish = state.bp[kPolishMark] & 511;
@@ -933,6 +950,7 @@ struct GxRenderer::Impl {
         if (state.bp[kCastMark]) gives_shade = false;  // the characters come after this
         if (about.slope == 0) return;
         if (is_scene) {
+            if (has_living_ground()) add_ground(state);
             if (has_shadows()) add_effect(Item::Shade);
             if (has_sun_shadows() || has_live_air()) add_sunlight(state);
             const bool has_rays = has_sun_rays() && look_at_sun(state);
@@ -942,6 +960,7 @@ struct GxRenderer::Impl {
         if (is_level) {
             const bool reflects = polished && has_reflections();
             if (reflects) add_effect(Item::Reflect);
+            if (has_living_ground()) add_effect(Item::Waves, ground);
             if (has_bounced_light()) add_effect(Item::Bounce);
             if (reflects || has_bounced_light()) measured = true;
         }
@@ -1017,6 +1036,12 @@ struct GxRenderer::Impl {
             item.positions = positions.block;
             item.normals = normals.block;
             item.finals = finals.block;
+            if (item.grass) {
+                give(grass, state.bp[kGrassMark], 256, [&](std::uint32_t* to) {
+                    std::copy_n(state.xf.begin() + kGrassRowsMark, 256, to);
+                });
+                item.finals = grass.block;
+            }
             item.transform = transform_given.block;
             item.first_index = static_cast<Uint32>(draw.first_index);
             item.index_count = count;
@@ -1032,7 +1057,7 @@ struct GxRenderer::Impl {
     // Settings are worked out again after this: textures may be others.
     void forget_settings() {
         transform_version = prepared.pixels_version = 0;
-        positions = normals = finals = transform_given = {};
+        positions = normals = finals = transform_given = grass = {};
         joinable = false;
     }
 

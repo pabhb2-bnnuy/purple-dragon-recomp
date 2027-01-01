@@ -32,7 +32,8 @@ struct PipelineKey {
     // For particles: what of them fades near what is behind, which has a bit for the alpha and one for the colour.
     std::uint8_t soft = 0;
     // 1 for light in each pixel, if the shader is a special one. Of this size so that there are no gaps.
-    std::uint32_t rich = 0;
+    std::uint16_t rich = 0;
+    std::uint16_t grass = 0;  // 1 if it bends out of the way, also only in the special ones
     auto operator<=>(const PipelineKey&) const = default;
 };
 

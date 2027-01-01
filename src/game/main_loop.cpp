@@ -7,6 +7,7 @@
 #include "game/far_view.h"
 #include "game/film_camera.h"
 #include "game/ground_marks.h"
+#include "game/living_ground.h"
 #include "game/shade_casters.h"
 #include "game/spyro_speed.h"
 #include "game/trails.h"
@@ -42,6 +43,7 @@ MainLoop::MainLoop(Console& console) : console_(console) {
     install_shade_casters(m);
     install_film_camera(m);
     install_ground_marks(m);
+    install_living_ground(m);
     install_trails(m);
     install_spyro_speed(m);
     g_loop = this;

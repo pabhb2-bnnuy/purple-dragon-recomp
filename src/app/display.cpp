@@ -55,6 +55,7 @@ GxView Display::view_for(const Settings& settings) const {
     view.rich_colours = added.rich_colours;
     view.sun_shadows = added.sun_shadows;
     view.live_air = added.live_air;
+    view.living_ground = added.living_ground;
     if (settings.mode != WindowMode::Window && place_.mode == settings.mode) {
         view.width = static_cast<std::uint32_t>(settings.screen.width);
         view.height = static_cast<std::uint32_t>(settings.screen.height);

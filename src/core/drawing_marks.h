@@ -11,6 +11,8 @@ namespace purple {
 constexpr std::uint8_t kFocusMark = 0x70;
 // It changes when only what goes over the picture is left to draw, like the energy and the texts.
 constexpr std::uint8_t kOverMark = 0x72;
+// Not 0 while it draws grass, and then another number each time.
+constexpr std::uint8_t kGrassMark = 0x73;
 // How much what it draws reflects, from 0 to 100, and 128 more if it has waves. Or how hot it is, and 256 more.
 constexpr std::uint8_t kPolishMark = 0x74;
 constexpr std::uint8_t kLevelMark = 0x75;     // it changes when the level is whole, with its particles
@@ -33,5 +35,11 @@ constexpr std::uint16_t kWorldMark = 0x700;
 // reaches, and its colour.
 constexpr std::uint16_t kNearLightsMark = 0x710;
 constexpr std::size_t kMostNearLights = 16;
+// The seconds since the last picture, how many things have touched the ground, and six numbers for each: where, its
+// radius, how deep it goes in the snow, and how hard it pushes the water.
+constexpr std::uint16_t kTouchesMark = 0x790;
+constexpr std::size_t kMostTouches = 32;
+// 64 rows of four numbers that say how grass bends: see gx.hlsl.
+constexpr std::uint16_t kGrassRowsMark = 0xA00;
 
 }  // namespace purple

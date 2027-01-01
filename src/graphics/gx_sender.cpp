@@ -479,6 +479,12 @@ void GxSender::add_effect(SDL_GPUCommandBuffer* commands, const Item& item) {
         draw_sun_maps(commands, static_cast<std::size_t>(&item - frame_.items.data()), maps);
         effects_.sunlight(commands, frame_.canvas, flat, about, maps);
         flat_ = nullptr;
+    } else if (item.kind == Item::Ground || item.kind == Item::Waves) {
+        GroundTouches touches;
+        std::memcpy(&touches, frame_.numbers.data() + item.transform.first, sizeof touches);
+        if (item.kind == Item::Ground) effects_.ground(commands, frame_.canvas, about, touches);
+        else effects_.waves(commands, frame_.canvas, about, touches);
+        flat_ = nullptr;
     } else if (item.kind == Item::Mist) {
         SunMaps maps;
         AirLights lights;

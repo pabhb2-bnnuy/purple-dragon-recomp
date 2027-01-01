@@ -66,7 +66,7 @@ enum class Layer { Picture, Below, Finished };
 // Something to do for a frame. They are collected first, so that all the vertices can be sent to
 // the graphics card at once, and then done in order.
 struct Item {
-    enum Kind { Draw, Copy, Fill, Join, Enlarge, Measure, Sunlight, Shade, Mist, Reflect, Bounce, Warm, Focus, Colour, Soften, Glow, Shine, Nothing } kind = Draw;
+    enum Kind { Draw, Copy, Fill, Join, Enlarge, Measure, Ground, Waves, Sunlight, Shade, Mist, Reflect, Bounce, Warm, Focus, Colour, Soften, Glow, Shine, Nothing } kind = Draw;
     // Draw
     SDL_GPUGraphicsPipeline* pipeline = nullptr;
     bool logic = false;  // needs to know what is behind
@@ -76,6 +76,7 @@ struct Item {
     bool of_scene = false;  // from the camera, or made out of what it sees
     bool solid = false;  // writes its depth
     bool soft = false;   // needs to know how far what is behind is
+    bool grass = false;  // it bends, and `finals` says how
     bool rich = false;   // needs the lights for each pixel
     std::uint32_t polish = 0;  // how much it reflects: see kPolishMark
     bool faint = false;        // and less where its colour is transparent

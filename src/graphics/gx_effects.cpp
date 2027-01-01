@@ -26,6 +26,7 @@
 #include "shaders/effects_glow_across_main.h"
 #include "shaders/effects_glow_down_main.h"
 #include "shaders/effects_glow_main.h"
+#include "shaders/effects_ground_main.h"
 #include "shaders/effects_heat_main.h"
 #include "shaders/effects_lens_main.h"
 #include "shaders/effects_lit_main.h"
@@ -48,6 +49,8 @@
 #include "shaders/effects_spread_main.h"
 #include "shaders/effects_sunlight_main.h"
 #include "shaders/effects_tint_main.h"
+#include "shaders/effects_tracks_main.h"
+#include "shaders/effects_waves_main.h"
 #include "shaders/effects_tremble_main.h"
 #include "shaders/mirror_mirror_pixel.h"
 #include "shaders/mirror_mirror_vertex.h"
@@ -55,6 +58,7 @@
 namespace purple {
 namespace {
 
+constexpr SDL_GPUTextureFormat kGroundFormat = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
 constexpr SDL_GPUTextureFormat kDistanceFormat = SDL_GPU_TEXTUREFORMAT_R32_FLOAT;
 constexpr SDL_GPUTextureFormat kShadowFormat = SDL_GPU_TEXTUREFORMAT_R8_UNORM;
 constexpr SDL_GPUTextureFormat kGlowFormat = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;  // with no steps
@@ -131,7 +135,7 @@ GxEffects::~GxEffects() {
     for (SDL_GPUGraphicsPipeline* pipeline : {distance_, many_distance_, shadow_, smooth_, soften_across_,
                                               soften_down_, glow_across_, glow_down_, sky_, far_rays_, near_rays_,
                                               lit_, shrink_, gather_, spread_, mirror_, reflect_, blend_,
-                                              lens_, blur_, heat_, smooth_heat_, cast_, sunlight_, smooth_sunlight_, mist_, smooth_mist_}) {
+                                              lens_, blur_, heat_, smooth_heat_, cast_, sunlight_, smooth_sunlight_, mist_, smooth_mist_, ground_}) {
         SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     }
     for (const auto& [samples, pipeline] : shades_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
@@ -144,7 +148,10 @@ GxEffects::~GxEffects() {
     for (const auto& [samples, pipeline] : colours_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     for (const auto& [samples, pipeline] : tints_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     for (const auto& [samples, pipeline] : airs_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
-    for (SDL_GPUShader* shader : {air_, tint_, vertex_, shade_, glow_, ray_, bounce_, reflection_, focus_, tremble_, colour_}) {
+    for (const auto& [samples, pipeline] : all_tracks_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
+    for (const auto& [samples, pipeline] : all_waves_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
+    for (SDL_GPUTexture* texture : {ground_now_, ground_next_}) SDL_ReleaseGPUTexture(device_, texture);
+    for (SDL_GPUShader* shader : {tracks_, wave_, air_, tint_, vertex_, shade_, glow_, ray_, bounce_, reflection_, focus_, tremble_, colour_}) {
         SDL_ReleaseGPUShader(device_, shader);
     }
     SDL_ReleaseGPUSampler(device_, sampler_);
@@ -171,6 +178,9 @@ void GxEffects::get_ready(Uint32 width, Uint32 height) {
         smooth_ = create(k_effects_smooth_main, "smooth_main", kShadowFormat);
         tint_ = load_shader(device_, k_effects_tint_main, "tint_main", true, kTextureCount, 1);
         air_ = load_shader(device_, k_effects_air_main, "air_main", true, kTextureCount, 1);
+        tracks_ = load_shader(device_, k_effects_tracks_main, "tracks_main", true, kTextureCount, 3);
+        wave_ = load_shader(device_, k_effects_waves_main, "waves_main", true, kTextureCount, 3);
+        ground_ = create(k_effects_ground_main, "ground_main", kGroundFormat, 3);
         mist_ = create(k_effects_mist_main, "mist_main", kGlowFormat, 3);
         smooth_mist_ = create(k_effects_smooth_mist_main, "smooth_mist_main", kGlowFormat);
         cast_ = create_cast_pipeline(device_);
@@ -284,6 +294,11 @@ void GxEffects::rehearse(SDL_GPUCommandBuffer* commands, std::uint32_t samples) 
     SDL_EndGPURenderPass(start_sun_maps(commands));
     sunlight(commands, tiny, nothing_, about, {});
     air(commands, tiny, about, {}, {});
+    GroundTouches touches;
+    touches.count = 1;
+    touches.touches[0].what = {1, 1, 0, 0};
+    ground(commands, tiny, about, touches);
+    waves(commands, tiny, about, touches);
     SDL_EndGPURenderPass(start_mirrors(commands));
     reflect(commands, tiny, nothing_, about);
     warm(commands, tiny, nothing_, about);
@@ -409,6 +424,53 @@ void GxEffects::air(SDL_GPUCommandBuffer* commands, const Canvas& canvas, const 
     }
     draw_to(commands, canvas.picture.colour, pipeline, {distances_, nothing_, nothing_, half_rays_}, about,
             SDL_GPU_LOADOP_LOAD);
+}
+
+SDL_GPUGraphicsPipeline* GxEffects::on_picture(std::map<std::uint32_t, SDL_GPUGraphicsPipeline*>& known,
+                                               SDL_GPUShader* shader, std::uint32_t samples, Mix mix) {
+    SDL_GPUGraphicsPipeline*& pipeline = known[samples];
+    if (!pipeline) {
+        pipeline = create_simple_pipeline(device_, vertex_, shader, kColourFormat, kColours, false, false, samples,
+                                          SDL_GPU_COMPAREOP_ALWAYS, mix);
+    }
+    return pipeline;
+}
+
+void GxEffects::ground(SDL_GPUCommandBuffer* commands, const Canvas& canvas, const About& about,
+                       const GroundTouches& touches) {
+    GroundMap::Step step;
+    const int times = ground_map_.advance(touches, step);
+    if (times == 0) return;
+    measure(commands, canvas, about);
+    if (!ground_now_) {
+        for (SDL_GPUTexture** texture : {&ground_now_, &ground_next_}) {
+            *texture = create_texture(device_, kGroundFormat, kUsage, GroundMap::kAcross, GroundMap::kAcross);
+        }
+        step.moved = {100000, 100000};  // there is nothing in them yet
+    }
+    SDL_PushGPUFragmentUniformData(commands, 2, &touches, sizeof touches);
+    for (int i = 0; i < times; ++i) {
+        SDL_PushGPUFragmentUniformData(commands, 1, &step, sizeof step);
+        draw_to(commands, ground_next_, ground_, {nothing_, nothing_, ground_now_}, about);
+        std::swap(ground_now_, ground_next_);
+        step.moved = {};
+        step.fills = 0;
+    }
+    ground_step_ = step;
+    SDL_PushGPUFragmentUniformData(commands, 1, &ground_step_, sizeof ground_step_);
+    if (!ground_map_.has_tracks()) return;
+    draw_to(commands, canvas.picture.colour, on_picture(all_tracks_, tracks_, canvas.samples, Mix::Double),
+            {distances_, nothing_, ground_now_}, about, SDL_GPU_LOADOP_LOAD);
+}
+
+void GxEffects::waves(SDL_GPUCommandBuffer* commands, const Canvas& canvas, const About& about,
+                      const GroundTouches& touches) {
+    if (!ground_map_.has_waves()) return;
+    measure(commands, canvas, about);
+    SDL_PushGPUFragmentUniformData(commands, 1, &ground_step_, sizeof ground_step_);
+    SDL_PushGPUFragmentUniformData(commands, 2, &touches, sizeof touches);
+    draw_to(commands, canvas.picture.colour, on_picture(all_waves_, wave_, canvas.samples, Mix::Double),
+            {distances_, nothing_, ground_now_}, about, SDL_GPU_LOADOP_LOAD);
 }
 
 SDL_GPURenderPass* GxEffects::start_mirrors(SDL_GPUCommandBuffer* commands) {

@@ -54,6 +54,7 @@ constexpr Text kHotAir{"Hot Air", "Aire caliente", "Air chaud", "Heiße Luft", "
 constexpr Text kRichColours{"Rich Colours", "Colores vivos", "Couleurs vives", "Kräftige Farben", "Colori vivaci", "Rijke kleuren"};
 constexpr Text kSunShadows{"Sun Shadows", "Sombras del sol", "Ombres du soleil", "Sonnenschatten", "Ombre del sole", "Zonneschaduwen"};
 constexpr Text kLiveAir{"Glowing Mist", "Bruma con luz", "Brume lumineuse", "Leuchtender Nebel", "Nebbia luminosa", "Lichtende nevel"};
+constexpr Text kLivingGround{"Living Ground", "Suelo vivo", "Sol vivant", "Lebendiger Boden", "Terreno vivo", "Levende grond"};
 constexpr Text kCustom{"Custom", "Personalizado", "Personnalisé", "Eigene", "Personalizzata", "Aangepast"};
 constexpr Text kSoftParticles{"Soft Particles", "Partículas suaves", "Particules douces", "Weiche Partikel",
                               "Particelle morbide", "Zachte deeltjes"};
@@ -284,6 +285,7 @@ std::vector<MenuPage> make_options_pages(const OptionsPage& page, std::string_vi
     looks.options.push_back(enhancement(kRichColours, &Enhancements::rich_colours));
     looks.options.push_back(enhancement(kSunShadows, &Enhancements::sun_shadows));
     looks.options.push_back(enhancement(kLiveAir, &Enhancements::live_air));
+    looks.options.push_back(enhancement(kLivingGround, &Enhancements::living_ground));
     return {std::move(out), std::move(looks)};
 }
 

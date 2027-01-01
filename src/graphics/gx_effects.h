@@ -6,6 +6,8 @@
 #include <initializer_list>
 #include <map>
 
+#include "graphics/gpu_tools.h"
+#include "graphics/ground_map.h"
 #include "graphics/gx_frame.h"
 #include "graphics/sun_maps.h"
 
@@ -43,6 +45,10 @@ public:
     // The alpha of the picture says how much darker the shadow of something makes each pixel. Darkens them,
     // with soft edges.
     void soften(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
+    // Brings the map of the ground up to date, and draws the tracks in the snow. Then, over all of the level, the
+    // waves of the water.
+    void ground(SDL_GPUCommandBuffer* commands, const Canvas& canvas, const About& about, const GroundTouches& touches);
+    void waves(SDL_GPUCommandBuffer* commands, const Canvas& canvas, const About& about, const GroundTouches& touches);
     // To draw what gives shade, as the sun sees it. Then darkens where it falls.
     SDL_GPURenderPass* start_sun_maps(SDL_GPUCommandBuffer* commands);
     void sunlight(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about,
@@ -70,6 +76,9 @@ private:
     void get_ready(Uint32 width, Uint32 height);
     [[nodiscard]] SDL_GPUGraphicsPipeline* shade_pipeline(std::uint32_t samples);
     SDL_GPUTexture* still(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat);
+    // To draw on the picture, which may have several samples.
+    SDL_GPUGraphicsPipeline* on_picture(std::map<std::uint32_t, SDL_GPUGraphicsPipeline*>& known, SDL_GPUShader* shader,
+                                        std::uint32_t samples, Mix mix);
     void multiply(SDL_GPUCommandBuffer* commands, const Canvas& canvas, const About& about);
     void draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, SDL_GPUGraphicsPipeline* pipeline,
               std::initializer_list<SDL_GPUTexture*> textures, const About& about) const;
@@ -80,7 +89,8 @@ private:
     SDL_GPUDevice* device_;
     SDL_GPUShader *vertex_ = nullptr, *shade_ = nullptr, *glow_ = nullptr, *ray_ = nullptr, *bounce_ = nullptr;
     SDL_GPUShader *reflection_ = nullptr, *focus_ = nullptr, *tremble_ = nullptr, *colour_ = nullptr;
-    SDL_GPUShader *tint_ = nullptr, *air_ = nullptr;
+    SDL_GPUShader *tint_ = nullptr, *air_ = nullptr, *tracks_ = nullptr, *wave_ = nullptr;
+    SDL_GPUGraphicsPipeline* ground_ = nullptr;
     SDL_GPUGraphicsPipeline *mist_ = nullptr, *smooth_mist_ = nullptr;
     SDL_GPUGraphicsPipeline *distance_ = nullptr, *many_distance_ = nullptr;
     SDL_GPUGraphicsPipeline *shadow_ = nullptr, *smooth_ = nullptr;
@@ -93,7 +103,7 @@ private:
     SDL_GPUGraphicsPipeline *lens_ = nullptr, *blur_ = nullptr, *heat_ = nullptr, *smooth_heat_ = nullptr;
     // By samples of the picture.
     std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> shades_, glows_, rays_, bounces_, reflections_, focuses_, trembles_, colours_;
-    std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> tints_, airs_;
+    std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> tints_, airs_, all_tracks_, all_waves_;
     SDL_GPUSampler* sampler_ = nullptr;
     SDL_GPUTexture* nothing_ = nullptr;  // for the places that a shader does not use
     Uint32 width_ = 0, height_ = 0;  // of the next ones
@@ -101,6 +111,9 @@ private:
     SDL_GPUTexture *mirrors_ = nullptr, *rough_mirror_ = nullptr, *smooth_mirror_ = nullptr;
     SDL_GPUTexture *lens_picture_ = nullptr, *blurred_ = nullptr;  // and for the heat
     SDL_GPUTexture* sun_map_ = nullptr;
+    GroundMap ground_map_;
+    GroundMap::Step ground_step_;
+    SDL_GPUTexture *ground_now_ = nullptr, *ground_next_ = nullptr;
     Uint32 glow_width_ = 0, glow_height_ = 0;
     SDL_GPUTexture *half_glow_ = nullptr, *smooth_glow_ = nullptr;  // only across, and whole
     SDL_GPUTexture *bright_ = nullptr, *half_rays_ = nullptr;  // half as wide and tall as the distances

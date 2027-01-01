@@ -12,6 +12,7 @@
 #include "core/drawing_marks.h"
 #include "game/film_camera.h"
 #include "game/lights.h"
+#include "game/living_ground.h"
 #include "game/polish.h"
 #include "game/shade_casters.h"
 #include "game/sun.h"
@@ -87,6 +88,14 @@ void mark_world(Cpu* c, const Sun& sun) {
         numbers.insert(numbers.end(), light.colour.begin(), light.colour.end());
     }
     mark_numbers(c, kNearLightsMark, numbers);
+
+    const auto [seconds, touches] = take_touches(c, kMostTouches);
+    numbers.assign({seconds, static_cast<float>(touches.size())});
+    for (const Touch& touch : touches) {
+        numbers.insert(numbers.end(), touch.place.begin(), touch.place.end());
+        numbers.insert(numbers.end(), {touch.radius, touch.dent, touch.wave});
+    }
+    mark_numbers(c, kTouchesMark, numbers);
 }
 
 // The game draws the level, then what the cutscene adds, if there is one, and then the particles.
@@ -214,6 +223,15 @@ void install_drawing_marks(Machine& machine) {
     Marked<kCastMark>::install(machine, "MKShadow_EndScene__FbbP9MKVector4");
     Marked<kGlowMark>::install(machine, "MKMat_MK2_ApplyGlow__Ff19MKMat_Glow_Viewport");
 }
+
+void start_grass(Cpu* c, const std::array<float, 256>& rows) {
+    static std::uint32_t times = 0;
+    times = times % 0xFFFFFF + 1;
+    mark_numbers(c, kGrassRowsMark, rows);
+    mark(c, kGrassMark, times);
+}
+
+void end_grass(Cpu* c) { mark(c, kGrassMark, 0); }
 
 void send_drawing_marks(bool wanted) { g_wanted = wanted; }
 

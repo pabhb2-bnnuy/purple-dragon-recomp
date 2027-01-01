@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+
 #include "runtime/machine.h"
 
 namespace purple {
@@ -9,5 +11,8 @@ namespace purple {
 void install_drawing_marks(Machine& machine);
 // It does not say it until someone wants to know.
 void send_drawing_marks(bool wanted);
+// Around what draws grass: how it bends, as in gx.hlsl.
+void start_grass(Cpu* c, const std::array<float, 256>& rows);
+void end_grass(Cpu* c);
 
 }  // namespace purple
