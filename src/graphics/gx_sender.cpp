@@ -11,6 +11,7 @@
 
 #include "core/slow_notes.h"
 #include "graphics/gpu_tools.h"
+#include "textures/bc7.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -324,14 +325,38 @@ void GxSender::upload_textures() {
     const SlowNote note("sending textures");
     // Direct3D wants rows to start every 256 bytes, and images every 512.
     const auto row_pixels = [](const Image& image) { return (image.width + 63) / 64 * 64; };
+    // Those in BC7 have squares of 4x4 in 16 bytes, so four rows of pixels go in one.
+    const auto for_each_level = [](const LargeTexture& large, const auto& visit) {
+        std::size_t from = 0;
+        for (Uint32 level = 0; level < bc7_levels(large.width, large.height); ++level) {
+            const Uint32 w = large.width >> level, h = large.height >> level, row = (w + 63) / 64 * 64;
+            visit(level, w, h, row, from);
+            from += bc7_size(w, h);
+        }
+    };
+    const auto packed_size = [](Uint32 row, Uint32 h) { return (std::size_t{row} * h + 511) / 512 * 512; };
     std::vector<std::size_t> places;
     std::size_t size = 0;
     for (const TextureUpload& upload : frame_.uploads) {
         places.push_back(size);
+        if (upload.large) {
+            for_each_level(*upload.large, [&](Uint32, Uint32, Uint32 h, Uint32 row, std::size_t) { size += packed_size(row, h); });
+            continue;
+        }
         size += (std::size_t{row_pixels(upload.image)} * 4 * upload.image.height + 511) / 512 * 512;
     }
     std::uint8_t* const to = open(texture_staging_, size);
     for (std::size_t i = 0; i < places.size(); ++i) {
+        if (const auto& large = frame_.uploads[i].large) {
+            std::uint8_t* place = to + places[i];
+            for_each_level(*large, [&](Uint32, Uint32 w, Uint32 h, Uint32 row, std::size_t from) {
+                for (std::size_t y = 0; y < h / 4; ++y) {
+                    std::memcpy(place + y * row * 4, large->blocks.data() + from + y * w * 4, std::size_t{w} * 4);
+                }
+                place += packed_size(row, h);
+            });
+            continue;
+        }
         const Image& image = frame_.uploads[i].image;
         const std::size_t row = std::size_t{image.width} * 4, step = std::size_t{row_pixels(image)} * 4;
         for (std::size_t y = 0; y < image.height; ++y) {
@@ -343,6 +368,21 @@ void GxSender::upload_textures() {
         check(SDL_AcquireGPUCommandBuffer(device_), "The graphics card is not responding");
     SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(commands);
     for (std::size_t i = 0; i < places.size(); ++i) {
+        if (const auto& large = frame_.uploads[i].large) {
+            std::size_t place = places[i];
+            for_each_level(*large, [&](Uint32 level, Uint32 w, Uint32 h, Uint32 row, std::size_t) {
+                const SDL_GPUTextureTransferInfo from{texture_staging_.buffer, static_cast<Uint32>(place), row, h};
+                SDL_GPUTextureRegion region{};
+                region.texture = frame_.uploads[i].texture;
+                region.mip_level = level;
+                region.w = w;
+                region.h = h;
+                region.d = 1;
+                SDL_UploadToGPUTexture(pass, &from, &region, false);
+                place += packed_size(row, h);
+            });
+            continue;
+        }
         const Image& image = frame_.uploads[i].image;
         const SDL_GPUTextureTransferInfo from{texture_staging_.buffer, static_cast<Uint32>(places[i]),
                                               row_pixels(image), image.height};

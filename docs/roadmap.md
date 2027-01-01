@@ -88,9 +88,11 @@ already has. It has to work with any antialiasing, FSR, picture shape and brand 
 - [x] Light that goes everywhere: each thing lights up and darkens those around it
 - [x] Spyro with skin and gold that shine, and wings that let the light through and leave a trail when he glides
 
-## Phase 7: Texture packs
-- [ ] Load replacement textures up to 4K
-- [ ] A tool that makes a pack from the player's own copy
+## Phase 7: HD textures
+- [x] Load larger textures instead of the game's: up to 4096x2048, for those of 1024x512
+- [x] Make them from the player's own copy, while they play
+- [x] Also for the energy, the menus and the letters
+- [ ] Load textures that other people draw
 
 ## Phase 8: 1.0
 - [ ] The whole game finished from start to end

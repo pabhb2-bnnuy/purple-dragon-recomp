@@ -4,11 +4,13 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "formats/texture.h"
 #include "graphics/gx_commands.h"
 #include "graphics/gx_view.h"
+#include "textures/texture_pack.h"
 
 namespace purple {
 
@@ -164,6 +166,7 @@ struct TextureUpload {
     SDL_GPUTexture* texture = nullptr;
     Image image;
     bool mipmaps = false;  // whether it has smaller copies
+    std::optional<LargeTexture> large = {};  // instead of the image
 };
 
 // Everything needed to draw a picture and show it.

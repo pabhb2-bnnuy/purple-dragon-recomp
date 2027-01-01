@@ -17,6 +17,7 @@ struct OptionsPage {
     Resolution screen;                    // the one it has
     int refresh_rate = 60;
     bool has_fsr = false;  // there is no FSR without its library
+    bool has_hd_textures = false;  // nor these without the program that makes them, unless they are made
 };
 
 // Our pages of the Options menu, in one of the game's languages: that of the PC, and that of what we add to how

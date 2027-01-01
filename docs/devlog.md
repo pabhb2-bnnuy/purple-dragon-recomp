@@ -659,3 +659,32 @@ when he glides.
 two levels. With the original look nothing changes.
 
 **Not checked:** the trail in flights as a whole, and the later levels.
+
+## 1 January 2027: HD textures, for everything
+
+**Asked for:** to look at how to make the textures larger. And after seeing a test, that all of them should be like that:
+also the energy, the menus and the letters.
+
+**What worked**
+- Trying it before building anything. Three models with eight textures, side by side, took a few minutes, and showed that the
+  one that had learnt from GameCube games was the best.
+- Asking by the content of each texture and not by its name. The letters, the menus and the world go through the same place, so
+  "everything" was no more work than a part.
+- Making them while the game goes on. Nobody has to wait or run anything first.
+
+**What didn't**
+- In the test, the medallion of the energy had a thin line across it. It is a quarter of a circle drawn four times, and we had
+  told the model that it went on at the other side. Now that is decided by looking at the edges.
+- The model changed the colours of the snow a little. Now they are corrected afterwards.
+- With textures four times larger, the relief of Detailed Light was four times finer, and nearly gone.
+- The model's program only looks for models in folders that are called "models", and says nothing if they are not.
+- We opened its pictures before it had finished writing them.
+- A black ball in the jungle seemed to be a broken texture. It was the smoke of a cannon, and the original has it too.
+
+**Checked by script:** with the original look, 42 of 45 pictures are the same, byte by byte. The old version also makes two of the
+other three in both ways, and the last one differs in 4 pixels, by almost nothing. HD textures in twelve places, in the
+pause menu and in the options in six languages, with each kind of antialiasing, FSR, 4:3 and 32:9. Turning them off and on from the
+pause menu works at once. Closing the game while it makes them, and going on the next time. [What they cost](timing.md#the-enhancements).
+
+**Not checked:** NVIDIA and Intel cards. 4K. Cards with little memory. Each of the 583 textures, one by one. The videos are not
+textures, and stay as they were.

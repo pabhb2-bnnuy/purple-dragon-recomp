@@ -69,7 +69,7 @@ if(PURPLE_BUILD_APP)
   purple_add_shader(purple_graphics shaders/mirror.hlsl mirror_vertex vertex)
   purple_add_shader(purple_graphics shaders/mirror.hlsl mirror_pixel pixel)
   target_link_libraries(purple_graphics
-    PUBLIC purple_core purple_gx purple_formats SDL3::SDL3-static
+    PUBLIC purple_core purple_gx purple_formats purple_textures SDL3::SDL3-static
     PRIVATE purple_warnings fidelityfx
   )
 endif()

@@ -67,6 +67,7 @@ constexpr Text kDeepLight{"Global Light", "Luz global", "Lumière globale", "Glo
                           "Globaal licht"};
 constexpr Text kFineSpyro{"Deluxe Spyro", "Spyro de lujo", "Spyro de luxe", "Edler Spyro", "Spyro di lusso",
                           "Luxe Spyro"};
+constexpr Text kHdTextures{"HD Textures", "Texturas HD", "Textures HD", "HD-Texturen", "Texture HD", "HD-texturen"};
 constexpr Text kCustom{"Custom", "Personalizado", "Personnalisé", "Eigene", "Personalizzata", "Aangepast"};
 constexpr Text kSoftParticles{"Soft Particles", "Partículas suaves", "Particules douces", "Weiche Partikel",
                               "Particelle morbide", "Zachte deeltjes"};
@@ -299,6 +300,7 @@ std::vector<MenuPage> make_options_pages(const OptionsPage& page, std::string_vi
     light.options.push_back(enhancement(kSoftShadows, &Enhancements::soft_shadows));
     light.options.push_back(enhancement(kSmoothGlow, &Enhancements::smooth_glow));
     MenuPage world = graphics_page(kWorld);
+    if (page.has_hd_textures) world.options.push_back(enhancement(kHdTextures, &Enhancements::hd_textures));
     world.options.push_back(enhancement(kFineSpyro, &Enhancements::fine_spyro));
     world.options.push_back(enhancement(kRoundModels, &Enhancements::round_models));
     world.options.push_back(enhancement(kLivingGround, &Enhancements::living_ground));

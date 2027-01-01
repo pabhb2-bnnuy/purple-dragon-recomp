@@ -27,7 +27,16 @@ Image decode_pixels(PixelFormat format, std::uint32_t width, std::uint32_t heigh
                     std::span<const std::uint8_t> palette = {},
                     PaletteFormat palette_format = PaletteFormat::Ia8);
 
-// Decodes the full-size image of a .tex file. See docs/formats/tex.md.
+// What there is in a .tex file: see docs/formats/tex.md. The pixels are those of the full-size image, as the console
+// has them in memory.
+struct TextureFile {
+    PixelFormat format = PixelFormat::Cmpr;
+    std::uint32_t width = 0, height = 0;
+    std::span<const std::uint8_t> pixels;
+};
+TextureFile read_texture(std::span<const std::uint8_t> file);
+
+// Decodes that image.
 Image decode_texture(std::span<const std::uint8_t> file);
 
 }  // namespace purple

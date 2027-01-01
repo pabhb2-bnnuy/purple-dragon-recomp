@@ -325,7 +325,7 @@ cbuffer Pixels : register(b0, space3) {
     float fixed_alpha;    // written instead of the result; -1 for none
     uint logic_operation;
     uint stage_count;
-    float4 scales[8];     // texture coordinates; x and y, then detail bias
+    float4 scales[8];     // texture coordinates; x and y, then detail bias, and how many times larger it is, or 0
     uint4 swaps;          // four orders for the channels, 2 bits each
     Stage stages[16];
 };
@@ -502,6 +502,7 @@ Surface find_surface(PixelInput input, Mixer mixer) {
     float2 dx = mixer.dx[RELIEF_COORDINATE] * scale, dy = mixer.dy[RELIEF_COORDINATE] * scale;
     float2 size;
     textures[RELIEF_MAP].GetDimensions(size.x, size.y);
+    size /= max(1, scales[RELIEF_MAP].w);  // the relief is that of the game's own texture
     // A point of the texture to each side, or a pixel if they are smaller than that.
     float2 far = max(1 / size, abs(dx) + abs(dy));
     float left = grey(sample_texture(RELIEF_MAP, uv - float2(far.x, 0), dx, dy).rgb);

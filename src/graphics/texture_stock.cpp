@@ -7,6 +7,8 @@
 
 #include "core/slow_notes.h"
 #include "graphics/gpu_tools.h"
+#include "textures/bc7.h"
+#include "textures/enlarge.h"
 
 namespace purple {
 namespace {
@@ -23,13 +25,17 @@ constexpr std::uint64_t kKept = 120;  // how many frames the rest stay
 
 }  // namespace
 
-TextureStock::TextureStock(SDL_GPUDevice* device) : device_(device) {
+TextureStock::TextureStock(SDL_GPUDevice* device) : device_(device) { keep(1, false, true); }
+
+void TextureStock::keep_large(bool wanted) { keep(kLarger, true, wanted); }
+
+void TextureStock::keep(std::uint32_t times, bool packed, bool wanted) {
     const std::scoped_lock lock(mutex_);
     for (const Usual& usual : kUsual) {
-        const auto levels = static_cast<Uint32>(std::bit_width(std::max(usual.width, usual.height)));
-        const Size size{usual.width, usual.height, levels};
+        const Uint32 w = usual.width * times, h = usual.height * times;
+        const Size size{w, h, packed ? bc7_levels(w, h) : static_cast<Uint32>(std::bit_width(std::max(w, h))), packed};
         Shelf& shelf = shelves_[size];
-        shelf.wanted = usual.count;
+        shelf.wanted = wanted ? usual.count : 0;
         fill(size, shelf);
     }
 }
@@ -42,6 +48,10 @@ TextureStock::~TextureStock() {
 }
 
 SDL_GPUTexture* TextureStock::make(const Size& size) const {
+    if (size.packed) {
+        return create_texture(device_, SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM, SDL_GPU_TEXTUREUSAGE_SAMPLER, size.width,
+                              size.height, size.levels);
+    }
     constexpr SDL_GPUTextureUsageFlags kUsage =
         SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;  // for making the smaller copies
     return create_texture(device_, kColourFormat, kUsage, size.width, size.height, size.levels);

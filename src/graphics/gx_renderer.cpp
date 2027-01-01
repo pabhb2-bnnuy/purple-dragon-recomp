@@ -23,6 +23,8 @@
 #include "graphics/gx_scene.h"
 #include "graphics/gx_sender.h"
 #include "graphics/texture_stock.h"
+#include "textures/bc7.h"
+#include "textures/enlarge.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -133,7 +135,9 @@ struct GxRenderer::Impl {
         std::uint64_t used = 0;
         TextureStock::Size size{};
         bool opaque = false;
+        bool from_pack = false;  // even if the pack turned out to be damaged there
     };
+    const TexturePack* pack = nullptr;
     std::map<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>, CachedTexture> textures;
     std::unique_ptr<TextureStock> stock;
     struct CopiedTexture {
@@ -325,9 +329,10 @@ struct GxRenderer::Impl {
 
     // ---- Turning the game's settings into ours ----
 
-    SDL_GPUSampler* sampler_for(std::uint32_t mode) {
+    SDL_GPUSampler* sampler_for(std::uint32_t mode, bool large) {
         // How to repeat, how to blur when bigger, and how when smaller.
-        const std::uint32_t key = mode & 0xFF;
+        constexpr std::uint32_t kLarge = 0x100;
+        const std::uint32_t key = (mode & 0xFF) | (large ? kLarge : 0);
         SDL_GPUSampler*& sampler = samplers[key];
         if (sampler) return sampler;
         const auto address = [](std::uint32_t n) {
@@ -347,6 +352,13 @@ struct GxRenderer::Impl {
             info.enable_anisotropy = true;
             info.max_anisotropy = 16;
         }
+        if (large && !mip) {
+            // Most are now larger than what they cover, letters too, so they need their smaller copies.
+            info.mag_filter = info.min_filter = SDL_GPU_FILTER_LINEAR;
+            info.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
+            info.mip_lod_bias = -0.5f;
+            info.max_lod = 1000;
+        }
         sampler = check(SDL_CreateGPUSampler(device, &info), "Could not set up textures");
         return sampler;
     }
@@ -355,6 +367,7 @@ struct GxRenderer::Impl {
         SDL_GPUTexture* texture;
         std::uint32_t width, height;
         bool opaque = false;
+        bool large = false;               // it is more times larger than that size says
         CopiedTexture* copied = nullptr;  // if it is a copy
     };
 
@@ -430,7 +443,7 @@ struct GxRenderer::Impl {
         }
         if (const auto it = copies.find(address); it != copies.end()) {
             SDL_GPUTexture* whole = join_copies(address, format, w, h);
-            return {whole ? whole : it->second.texture, w, h, false, &it->second};
+            return {whole ? whole : it->second.texture, w, h, false, false, &it->second};
         }
 
         std::size_t bytes = 0;
@@ -443,25 +456,33 @@ struct GxRenderer::Impl {
         const bool mipmaps = bits(mode, 5, 2) != 0;
         CachedTexture& cached = textures[{address, size, mipmaps}];
         cached.used = frames;
-        if (cached.checked == moment) return {cached.texture, w, h, cached.opaque};
+        if (cached.checked == moment) return {cached.texture, w, h, cached.opaque, cached.size.packed};
         cached.checked = moment;
         const std::uint64_t hash = hash_bytes(from.first(bytes));
-        if (cached.texture && hash == cached.hash) return {cached.texture, w, h, cached.opaque};
+        const TextureName name{hash, w, h};
+        const bool from_pack = pack && sender->view().hd_textures && pack->has(name);
+        if (cached.texture && hash == cached.hash && from_pack == cached.from_pack) {
+            return {cached.texture, w, h, cached.opaque, cached.size.packed};
+        }
 
         const SlowNote note("reading a texture");
         cached.hash = hash;
+        cached.from_pack = from_pack;
         Uint32 levels = 1;
         while (mipmaps && std::max(w, h) >> levels) ++levels;
         if (cached.texture) stock->give_back(cached.size, cached.texture);
+        std::optional<LargeTexture> large;
+        if (from_pack) large = pack->read(name);
         cached.size = {w, h, levels};
+        if (large) cached.size = {large->width, large->height, bc7_levels(large->width, large->height), true};
         cached.texture = stock->take(cached.size);
         Image image = decode_pixels(format, w, h, from);
         std::uint8_t alphas = 255;
         for (std::size_t i = 3; i < image.rgba.size(); i += 4) alphas &= image.rgba[i];
         cached.opaque = alphas == 255;
-        frame.uploads.push_back({cached.texture, std::move(image), levels > 1});
+        frame.uploads.push_back({cached.texture, std::move(image), !large && levels > 1, std::move(large)});
         ++current.textures;
-        return {cached.texture, w, h, cached.opaque};
+        return {cached.texture, w, h, cached.opaque, cached.size.packed};
     }
 
     // Adds numbers for the shaders if they are not there yet, or not so many of them. `write` gets
@@ -768,7 +789,7 @@ struct GxRenderer::Impl {
                 prepared.copies.push_back(bound.copied);
                 if (bound.copied->only_alpha) p.stages[i].order |= 1024;
             }
-            item.textures[map] = {bound.texture, sampler_for(mode)};
+            item.textures[map] = {bound.texture, sampler_for(mode, bound.large)};
             // Coordinates are multiplied by one size and then divided by the texture's own.
             const auto stretch = [&](std::uint32_t set, std::uint32_t size) {
                 const float to = static_cast<float>(bits(set, 0, 16) + 1);
@@ -776,7 +797,8 @@ struct GxRenderer::Impl {
             };
             p.scales[map] = {stretch(state.bp[0x30 + coordinate * 2], bound.width),
                              stretch(state.bp[0x31 + coordinate * 2], bound.height),
-                             static_cast<float>(static_cast<std::int8_t>(bits(mode, 9, 8))) / 32 + detail, 0};
+                             static_cast<float>(static_cast<std::int8_t>(bits(mode, 9, 8))) / 32 + detail,
+                             bound.large ? static_cast<float>(kLarger) : 0};
         }
 
         item.of_scene = item.from_camera || item.logic || !prepared.copies.empty();
@@ -1343,12 +1365,14 @@ void GxRenderer::use_one_shader() { impl_->pipelines->specialize = false; }
 void GxRenderer::use_shader_file(const std::filesystem::path& path) {
     impl_->pipelines->use_file(path, impl_->sender->wanted_samples());
 }
+void GxRenderer::use_textures(const TexturePack& pack) { impl_->pack = &pack; }
 void GxRenderer::finish() { impl_->sender->finish(); }
 
 void GxRenderer::set_view(const GxView& view) {
     finish();
     Impl& r = *impl_;
     r.sender->set_view(view);
+    r.stock->keep_large(view.hd_textures);
     if (!r.sender->needs_other_window()) return;
     SDL_WaitForGPUIdle(r.device);
     SDL_ReleaseWindowFromGPUDevice(r.device, r.window);

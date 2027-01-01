@@ -81,8 +81,8 @@ Entra en **Options → PC Options**, en el menú principal o en la pausa:
 | V-Sync, Frame Limit | Tantos fotogramas como tu monitor, un número fijo o sin ningún límite |
 | Mouse Camera | El ratón mueve la cámara. Su botón izquierdo es B, el derecho X y el central Y |
 
-**Options → Enhancements: Light** (luz) y **Enhancements: World** (mundo) cambian el aspecto del juego. Los menús, los
-textos y los vídeos no cambian:
+**Options → Enhancements: Light** (luz) y **Enhancements: World** (mundo) cambian el aspecto del juego. Los vídeos
+no cambian, y los menús y los textos solo con HD Textures:
 
 | | |
 |---|---|
@@ -104,12 +104,17 @@ textos y los vídeos no cambian:
 | Living Ground | La hierba se aparta, la nieve guarda las huellas y el agua hace ondas |
 | Rounder Models | Spyro, los enemigos y los amigos tienen curvas en vez de esquinas |
 | Global Light | Cada cosa ilumina y oscurece a las que tiene alrededor. Sustituye a Contact Shadows y Bounced Light |
+| HD Textures (texturas HD) | Todas las texturas son cuatro veces más grandes y se ven nítidas de cerca: el mundo, los personajes, la vida, los menús y las letras. Se crean una sola vez, desde tu disco, mientras juegas |
 | Deluxe Spyro | Su piel y su oro brillan, sus alas dejan pasar la luz y, al planear, dejan una estela morada |
 
 Se guardan en `settings.ini`, junto a tus partidas: `Juegos guardados\Purple Dragon Recomp` (`Saved
 Games`), en tu carpeta de usuario. Las partidas son archivos `.gci` normales, un formato que usan las herramientas de
 GameCube para copiar tarjetas de memoria. `shaders.bin` solo está para evitar tirones: si lo borras, se vuelve a
 hacer mientras juegas.
+
+Las texturas HD están en `hd-textures.bin`, en la misma carpeta, y ocupan 250 MB. La primera vez que eliges Enhanced o HD
+Textures, tu tarjeta gráfica las crea en uno o dos minutos, y el título de la ventana dice cuántas lleva. Puedes seguir
+jugando y, si cierras el juego, sigue la próxima vez. Salen de tu propia copia del juego, así que no las compartas.
 
 ## Herramientas
 

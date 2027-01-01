@@ -19,6 +19,7 @@
 #include "app/options_page.h"
 #include "app/settings_file.h"
 #include "app/speaker.h"
+#include "app/texture_maker.h"
 #include "core/precise_sleep.h"
 #include "game/cutscene_skip.h"
 #include "game/drawing_marks.h"
@@ -293,8 +294,12 @@ void run(const Options& options) {
     display.update(settings());
     if (options.one_shader) renderer.use_one_shader();
     else if (file) renderer.use_shader_file(folder / "shaders.bin");
+    TexturePack textures(folder / "hd-textures.bin");
+    TextureMaker texture_maker(to_path(options.disc), textures, folder / "making-textures");
+    renderer.use_textures(textures);
     const OptionsPage page{settings, [&](const auto& how) { file->change(how); }, display.resolutions(),
-                           display.screen_size(), display.refresh_rate(), renderer.has_fsr()};
+                           display.screen_size(), display.refresh_rate(), renderer.has_fsr(),
+                           textures.has_any() || TextureMaker::is_possible()};
     std::optional<Port> port;
     if (!options.original) port.emplace(console, page);
     GxCommands commands(memory, renderer);
@@ -407,6 +412,7 @@ void run(const Options& options) {
         see_farther(enhancements(settings()).far_view);
         keep_living_ground(enhancements(settings()).living_ground);
         keep_wing_trails(enhancements(settings()).fine_spyro);
+        texture_maker.want(enhancements(settings()).hd_textures);
         keep_shade_casters(enhancements(settings()).sun_shadows || enhancements(settings()).live_air);
         port->picture.set_shape(display.shape(settings()));
         port->picture.set_extra_view(settings().field_of_view);
@@ -439,7 +445,9 @@ void run(const Options& options) {
         }
         const double now = console.seconds();
         if (count.update(renderer.frames(), renderer.made_up_frames(), now)) {
-            SDL_SetWindowTitle(window.get(), (kName + (" - " + count.text())).c_str());
+            std::string title = kName + (" - " + count.text());
+            if (const int made = texture_maker.progress(); made >= 0) title += " - HD " + std::to_string(made) + "%";
+            SDL_SetWindowTitle(window.get(), title.c_str());
             if (file) file->save();
         }
         if (!options.shots.empty() && now >= next_shot && renderer.frames() > 0) {

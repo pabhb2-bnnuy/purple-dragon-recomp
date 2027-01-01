@@ -8,6 +8,7 @@
 #include "formats/texture.h"
 #include "graphics/gx_commands.h"
 #include "graphics/gx_view.h"
+#include "textures/texture_pack.h"
 
 namespace purple {
 
@@ -32,6 +33,9 @@ public:
     // Keeps in this file the shaders that it makes, to have them ready the next time. After the
     // first `set_view`, and before drawing.
     void use_shader_file(const std::filesystem::path& path);
+
+    // Where the large textures are, if the view asks for them. They appear as they are added to it.
+    void use_textures(const TexturePack& pack);
 
     // Whether the view can ask for FSR.
     [[nodiscard]] bool has_fsr() const;

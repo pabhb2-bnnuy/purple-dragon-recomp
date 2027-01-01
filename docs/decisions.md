@@ -69,3 +69,14 @@ is the one that its drivers know, so the build downloads that one and checks tha
 
 The price is that we add some lines to SDL when we build it, because it has no public way to reach what AMD's
 library needs. If SDL changes there, the build says so and stops.
+
+## 11. HD textures are made on the player's PC
+**January 2027.** Packs of larger textures are usually passed on already made. But these are the game's own drawings, and
+passing them on would be passing on a part of the game. So we pass on what makes them, and each player has those of their
+own disc. It takes a minute, once.
+
+The model could run inside our program, but that needs a large library. Another program that is already made, and that runs
+on any card, does the same, and if it fails the game goes on. HDcube was chosen after comparing it with the two general models of
+Real-ESRGAN with eight of the game's textures: one made them too smooth, and the other drew black lines around everything.
+
+The price is 75 MB more to download when the game is built.

@@ -194,7 +194,7 @@ Image decode_pixels(PixelFormat format, std::uint32_t width, std::uint32_t heigh
     return image;
 }
 
-Image decode_texture(std::span<const std::uint8_t> file) {
+TextureFile read_texture(std::span<const std::uint8_t> file) {
     if (file.size() < kHeaderSize) {
         throw FormatError("texture is too small");
     }
@@ -202,8 +202,16 @@ Image decode_texture(std::span<const std::uint8_t> file) {
     if (format != 0 && format != 2) {
         throw FormatError("unknown texture format");
     }
-    return decode_pixels(format == 2 ? PixelFormat::Cmpr : PixelFormat::Rgb5a3, load_be32(file, 4),
-                         load_be32(file, 8), file.subspan(kHeaderSize));
+    TextureFile texture{format == 2 ? PixelFormat::Cmpr : PixelFormat::Rgb5a3, load_be32(file, 4), load_be32(file, 8), {}};
+    const std::size_t size = pixels_size(texture.format, texture.width, texture.height);
+    if (size > file.size() - kHeaderSize) throw FormatError("texture is cut short");
+    texture.pixels = file.subspan(kHeaderSize, size);
+    return texture;
+}
+
+Image decode_texture(std::span<const std::uint8_t> file) {
+    const TextureFile texture = read_texture(file);
+    return decode_pixels(texture.format, texture.width, texture.height, texture.pixels);
 }
 
 }  // namespace purple

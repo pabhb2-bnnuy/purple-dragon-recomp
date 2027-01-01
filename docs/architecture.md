@@ -201,6 +201,25 @@ frame it waits until the one before has been sent.
 
 Shaders are HLSL, compiled during the build with the Windows SDK's `dxc`.
 
+## `src/textures`
+HD textures. Nothing of this is used with the original look.
+
+- `TextureMaker`, in `src/app`, works while the game goes on. It reads the 583 textures from the disc, gives them to another
+  program (`upscaler/`, next to ours), and takes each one as soon as it is made. First those of menus, letters and Spyro.
+  The program runs HDcube, a model that has learnt from GameCube and Wii textures, and works with any brand of card.
+- `enlarge.cpp` does what the model does not know. Most textures go on at the other side, so each one gets a margin with
+  what comes next, or a mirror of itself if it does not go on: that is found by looking at the edges. Alpha goes apart. What
+  cannot be seen takes the colour of what is next to it. And the model changes the colours a little, so afterwards they
+  are corrected to be, seen from afar, those of the game.
+- `bc7.cpp` packs them, a byte for each pixel, in a way that graphics cards read as it is, with their smaller copies.
+- `TexturePack` is the file. The name of each texture is the hash of its pixels as the console has them in memory, so the
+  renderer needs to know nothing about files: when it finds a texture that it has not seen, it asks if there is a large one.
+
+The rest of the renderer goes on working with the sizes of the game's textures. Only the relief of Detailed Light had to know,
+because it looks at the points next to each one.
+
+What is not a texture stays as it is: the videos.
+
 ## `src/app`
 Owns the window, the speaker, the controls and the options. `Display` makes the window and the picture
 follow the settings, and `SettingsFile` keeps them in `settings.ini`.

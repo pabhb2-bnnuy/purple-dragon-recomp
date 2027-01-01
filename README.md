@@ -86,8 +86,8 @@ slower card, FSR. The generative one is for when your PC does not reach the fram
 and has at least 60 of its own: those it makes up look smoother, but the game does not answer any sooner. *Show
 FPS* counts them apart. It is AMD's FSR 3.1, and works with cards of any brand.
 
-**Options → Enhancements: Light** and **Enhancements: World** change how the game looks. Menus, texts and videos stay
-as they are:
+**Options → Enhancements: Light** and **Enhancements: World** change how the game looks. Videos stay as
+they are, and menus and texts only change with HD Textures:
 
 | | |
 |---|---|
@@ -109,11 +109,17 @@ as they are:
 | Living Ground | Grass moves out of the way, snow keeps the tracks, and water makes waves |
 | Rounder Models | Spyro, his enemies and his friends have curves instead of corners |
 | Global Light | Each thing lights up and darkens those around it. It takes the place of Contact Shadows and Bounced Light |
+| HD Textures | All the textures are four times larger and sharp from near: the world, the characters, the energy, the menus and the letters. They are made once, from your disc, while you play |
 | Deluxe Spyro | His skin and his gold shine, his wings let the light through, and they leave a violet trail when he glides |
 
 They are kept in `settings.ini`, next to your saved games: `Saved Games\Purple Dragon Recomp`, in your user
 folder. Those are ordinary `.gci` files, one kind that GameCube tools use for copies of a memory card.
 `shaders.bin` is only there to avoid stutters: if you delete it, it is made again as you play.
+
+The HD textures are in `hd-textures.bin`, also there, and take 250 MB. The first time that you choose Enhanced or HD
+Textures, your graphics card makes them in a minute or two, and the title of the window says how many there are. You can go
+on playing, and if you close the game it goes on the next time. They come from your own copy of the game, so please do not
+pass them on.
 
 ## Tools
 
@@ -142,6 +148,7 @@ Left and right change model, the mouse turns it, its wheel zooms and `Space` pau
 |---|---|
 | `src/core` | Frame clock, frame limiter and maths |
 | `src/formats` | Readers for the disc and Krome's file formats |
+| `src/textures` | Prepares, packs and keeps the HD textures |
 | `src/game` | Functions of the game written again in readable C++ |
 | `src/runtime` | What the translated game needs around it: memory, threads, disc, video |
 | `src/graphics` | Draws the game's own graphics commands with Direct3D 12 |
@@ -164,11 +171,14 @@ Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md).
   version. If you want to play on PC today, look there.
 - [SDL](https://libsdl.org).
 - [AMD FidelityFX](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK), for FSR.
+- [HDcube](https://github.com/Venomalia/HDcube) by Venomalia, the model that makes the HD textures, and
+  [Real-ESRGAN-ncnn-vulkan](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan), the program that runs it.
 
 ## Legal
 
-The code is licensed under the [GPL-3.0](LICENSE). SDL is under the zlib licence, and AMD's FSR under
-the MIT licence. Neither is in this repository: the build downloads them.
+The code is licensed under the [GPL-3.0](LICENSE). SDL is under the zlib licence, AMD's FSR
+and Real-ESRGAN-ncnn-vulkan under the MIT licence, and HDcube under its own, which lets anyone use it and pass it on as it is.
+None of them is in this repository: the build downloads them.
 
 This is an unofficial fan project, not affiliated with or endorsed by Krome Studios, Sierra
 Entertainment, Activision or any other rights holder. Spyro and *The Legend of Spyro* are
