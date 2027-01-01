@@ -711,3 +711,31 @@ six languages. With GameCube's buttons, a tutorial and the pause are the same as
 
 **Not checked:** real controllers of PlayStation and Switch. Each of the tutorials, one by one. With the keyboard alone, the
 game still shows GameCube's buttons.
+
+## 2 January 2027: HD videos, for everybody
+
+**Asked for:** videos of more quality in all the game. And, when there was already an option for it in the menu, that it was
+not an option: they should just look well.
+
+**What worked**
+- Comparing models with pictures of nine scenes before writing anything. The one for videos was in the program that we already
+  download for the textures. It takes away the squares that the compression left, and it was also the fastest.
+- Measuring before choosing how to keep them. Windows' own H.264 writes 378 pictures of 1536x1536 each second and reads 305, so
+  there was no need for anything else.
+- Letting the game do its work as always: it decodes its own video and decides when each picture is shown. We only put the
+  large one in its place, so the sound is in time without doing anything.
+
+**What didn't**
+- At first the graphics card waited while the pictures were prepared. Now the next ones are prepared meanwhile, and all take
+  half an hour instead of forty minutes.
+- The title of the window said "HD 11%", and the first person who saw it had to ask what that was. Now it says what it is making.
+- A damaged file would have stayed there forever. Now it goes away, and is made again the next time.
+
+**Checked by script:** each large picture, made small again, against the one on the disc, to know that it is in its place and
+that nothing trembles more than before. The logos, the title, the menu when its video starts again, and the prologue, also with
+FSR, 4:3 and 32:9. Without large videos, the pictures are the same as before, byte by byte. Damaged and missing files, and
+closing the game in the middle. Playing them costs nothing that can be measured, except for 0.07 s when each one starts, in black.
+While they are made, a heavy level with all the enhancements goes from 205 frames each second to 142 at its worst, without
+stutters.
+
+**Not checked:** graphics cards of NVIDIA and Intel, and editions of Windows without videos.

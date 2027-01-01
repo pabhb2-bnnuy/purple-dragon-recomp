@@ -1,13 +1,10 @@
 #include "app/texture_maker.h"
 
 #include <SDL3/SDL.h>
-#include <share.h>
 
 #include <algorithm>
 #include <array>
 #include <cstdio>
-#include <cstring>
-#include <fstream>
 #include <memory>
 #include <optional>
 #include <set>
@@ -16,6 +13,7 @@
 #include <string_view>
 #include <vector>
 
+#include "app/upscaler.h"
 #include "core/hash_bytes.h"
 #include "formats/ciso.h"
 #include "formats/gamecube_disc.h"
@@ -29,89 +27,6 @@ namespace purple {
 namespace {
 
 namespace fs = std::filesystem;
-
-std::string to_text(const fs::path& path) {
-    const std::u8string text = path.u8string();
-    return {text.begin(), text.end()};
-}
-
-fs::path tool_folder() {
-    const std::string_view base = SDL_GetBasePath() ? SDL_GetBasePath() : "";
-    return fs::path(std::u8string(base.begin(), base.end())) / "upscaler";
-}
-
-struct Destroy {
-    void operator()(SDL_Surface* surface) const { SDL_DestroySurface(surface); }
-};
-using Surface = std::unique_ptr<SDL_Surface, Destroy>;
-
-void write_png(Image& image, const fs::path& path) {
-    const Surface surface(SDL_CreateSurfaceFrom(static_cast<int>(image.width), static_cast<int>(image.height),
-                                                SDL_PIXELFORMAT_RGBA32, image.rgba.data(),
-                                                static_cast<int>(image.width * 4)));
-    const Surface opaque(surface ? SDL_ConvertSurface(surface.get(), SDL_PIXELFORMAT_RGB24) : nullptr);
-    if (!opaque || !SDL_SavePNG(opaque.get(), to_text(path).c_str())) throw std::runtime_error(SDL_GetError());
-}
-
-Image read_png(const fs::path& path) {
-    const Surface file(SDL_LoadPNG(to_text(path).c_str()));
-    const Surface surface(file ? SDL_ConvertSurface(file.get(), SDL_PIXELFORMAT_RGBA32) : nullptr);
-    if (!surface) throw std::runtime_error(SDL_GetError());
-    Image image{static_cast<std::uint32_t>(surface->w), static_cast<std::uint32_t>(surface->h), {}};
-    const std::size_t row = std::size_t{image.width} * 4;
-    image.rgba.resize(row * image.height);
-    for (std::size_t y = 0; y < image.height; ++y) {
-        std::memcpy(&image.rgba[y * row],
-                    static_cast<const std::uint8_t*>(surface->pixels) + y * static_cast<std::size_t>(surface->pitch), row);
-    }
-    return image;
-}
-
-// The other program may still be writing it: then it cannot be opened like this. All PNG files end alike.
-bool is_whole(const fs::path& path) {
-    constexpr std::string_view kEnd = "IEND\xAE\x42\x60\x82";
-    std::ifstream file(path, std::ios::binary, _SH_DENYWR);
-    std::array<char, kEnd.size()> end{};
-    return file && file.seekg(-static_cast<std::streamoff>(kEnd.size()), std::ios::end) &&
-           file.read(end.data(), end.size()) && std::string_view(end.data(), end.size()) == kEnd;
-}
-
-// The program, which is gone when this is.
-class Upscaler {
-public:
-    Upscaler(const fs::path& from, const fs::path& to) {
-        const fs::path folder = tool_folder();
-        const std::array<std::string, 11> words{to_text(folder / "realesrgan-ncnn-vulkan.exe"), "-i", to_text(from),
-                                                "-o", to_text(to), "-m", to_text(folder / "models"), "-n", "fp16",
-                                                "-s", std::to_string(kLarger)};
-        std::array<const char*, words.size() + 1> arguments{};
-        for (std::size_t i = 0; i < words.size(); ++i) arguments[i] = words[i].c_str();
-        const SDL_PropertiesID about = SDL_CreateProperties();
-        SDL_SetPointerProperty(about, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, arguments.data());
-        SDL_SetBooleanProperty(about, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true);
-        process_ = SDL_CreateProcessWithProperties(about);
-        SDL_DestroyProperties(about);
-        if (!process_) throw std::runtime_error(SDL_GetError());
-    }
-    ~Upscaler() {
-        if (!has_ended()) {
-            SDL_KillProcess(process_, true);
-            SDL_WaitProcess(process_, true, nullptr);
-        }
-        SDL_DestroyProcess(process_);
-    }
-    Upscaler(const Upscaler&) = delete;
-    Upscaler& operator=(const Upscaler&) = delete;
-
-    [[nodiscard]] bool has_ended() {
-        if (!ended_) ended_ = SDL_WaitProcess(process_, false, nullptr);
-        return ended_;
-    }
-
-private:
-    SDL_Process* process_ = nullptr;
-    bool ended_ = false;
-};
 
 // First what is always seen: the menus, the letters, and Spyro.
 int place_in_line(std::string_view name) {
@@ -143,11 +58,7 @@ TextureMaker::~TextureMaker() {
     if (thread_.joinable()) thread_.join();
 }
 
-bool TextureMaker::is_possible() {
-    std::error_code ignored;
-    const fs::path folder = tool_folder();
-    return fs::exists(folder / "realesrgan-ncnn-vulkan.exe", ignored) && fs::exists(folder / "models/fp16.bin", ignored);
-}
+bool TextureMaker::is_possible() { return Upscaler::has(EnlargeModel::Textures); }
 
 void TextureMaker::want(bool wanted) {
     if (wanted_ == wanted) return;
@@ -201,7 +112,7 @@ void TextureMaker::make(const std::vector<Missing>& missing) {
         if (parts.alpha) write_png(*parts.alpha, from / file_of(i, true));
     }
 
-    Upscaler upscaler(from, to);
+    Upscaler upscaler(EnlargeModel::Textures, from, to);
     std::atomic<std::size_t> next = 0, done = 0;
     std::atomic<bool> failed = false;
     std::mutex mutex;
@@ -209,10 +120,10 @@ void TextureMaker::make(const std::vector<Missing>& missing) {
     std::atomic<bool> ended = false;
     const auto finish = [&](std::size_t i) {
         const fs::path colours = to / file_of(i, false), alpha = to / file_of(i, true);
-        while (!is_whole(colours) || (has_alpha[i] && !is_whole(alpha))) {
+        while (!is_whole_png(colours) || (has_alpha[i] && !is_whole_png(alpha))) {
             if (must_stop() || failed) return;
             // Looks once more after it has ended.
-            if (ended && !(is_whole(colours) && (!has_alpha[i] || is_whole(alpha)))) {
+            if (ended && !(is_whole_png(colours) && (!has_alpha[i] || is_whole_png(alpha)))) {
                 throw std::runtime_error("the upscaler could not make it larger");
             }
             SDL_Delay(50);

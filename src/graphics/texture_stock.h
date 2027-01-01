@@ -20,6 +20,7 @@ public:
         Uint32 width, height;
         Uint32 levels;  // it and its smaller copies
         bool packed = false;  // in BC7, and they come made
+        bool only_alpha = false;  // one number for each pixel
         auto operator<=>(const Size&) const = default;
     };
 

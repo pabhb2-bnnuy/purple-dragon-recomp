@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -11,6 +12,7 @@
 #include "graphics/gx_commands.h"
 #include "graphics/gx_view.h"
 #include "textures/texture_pack.h"
+#include "video/video_file.h"
 
 namespace purple {
 
@@ -167,6 +169,8 @@ struct TextureUpload {
     Image image;
     bool mipmaps = false;  // whether it has smaller copies
     std::optional<LargeTexture> large = {};  // instead of the image
+    std::shared_ptr<const VideoPicture> video = {};  // or one of its three parts
+    int part = 0;
 };
 
 // Everything needed to draw a picture and show it.

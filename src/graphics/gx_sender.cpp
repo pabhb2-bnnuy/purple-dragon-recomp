@@ -335,12 +335,28 @@ void GxSender::upload_textures() {
         }
     };
     const auto packed_size = [](Uint32 row, Uint32 h) { return (std::size_t{row} * h + 511) / 512 * 512; };
+    // Those of a video have one byte for each pixel.
+    struct VideoPart {
+        const std::uint8_t* pixels;
+        Uint32 width, height, row;
+    };
+    const auto part_of = [](const TextureUpload& upload) -> VideoPart {
+        const VideoPicture& all = *upload.video;
+        const Uint32 times = upload.part == 0 ? 1 : 2, w = all.width / times;
+        const auto& pixels = upload.part == 0 ? all.y : upload.part == 1 ? all.u : all.v;
+        return {pixels.data(), w, all.height / times, (w + 255) / 256 * 256};
+    };
     std::vector<std::size_t> places;
     std::size_t size = 0;
     for (const TextureUpload& upload : frame_.uploads) {
         places.push_back(size);
         if (upload.large) {
             for_each_level(*upload.large, [&](Uint32, Uint32, Uint32 h, Uint32 row, std::size_t) { size += packed_size(row, h); });
+            continue;
+        }
+        if (upload.video) {
+            const VideoPart part = part_of(upload);
+            size += packed_size(part.row, part.height);
             continue;
         }
         size += (std::size_t{row_pixels(upload.image)} * 4 * upload.image.height + 511) / 512 * 512;
@@ -355,6 +371,13 @@ void GxSender::upload_textures() {
                 }
                 place += packed_size(row, h);
             });
+            continue;
+        }
+        if (frame_.uploads[i].video) {
+            const VideoPart part = part_of(frame_.uploads[i]);
+            for (std::size_t y = 0; y < part.height; ++y) {
+                std::memcpy(to + places[i] + y * part.row, part.pixels + y * part.width, part.width);
+            }
             continue;
         }
         const Image& image = frame_.uploads[i].image;
@@ -381,6 +404,18 @@ void GxSender::upload_textures() {
                 SDL_UploadToGPUTexture(pass, &from, &region, false);
                 place += packed_size(row, h);
             });
+            continue;
+        }
+        if (frame_.uploads[i].video) {
+            const VideoPart part = part_of(frame_.uploads[i]);
+            const SDL_GPUTextureTransferInfo from{texture_staging_.buffer, static_cast<Uint32>(places[i]), part.row,
+                                                  part.height};
+            SDL_GPUTextureRegion region{};
+            region.texture = frame_.uploads[i].texture;
+            region.w = part.width;
+            region.h = part.height;
+            region.d = 1;
+            SDL_UploadToGPUTexture(pass, &from, &region, false);
             continue;
         }
         const Image& image = frame_.uploads[i].image;

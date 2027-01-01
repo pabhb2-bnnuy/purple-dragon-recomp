@@ -21,6 +21,8 @@
 #include "app/settings_file.h"
 #include "app/speaker.h"
 #include "app/texture_maker.h"
+#include "app/video_maker.h"
+#include "core/hash_bytes.h"
 #include "core/precise_sleep.h"
 #include "game/button_prompts.h"
 #include "game/cutscene_skip.h"
@@ -34,6 +36,7 @@
 #include "game/picture.h"
 #include "game/player_camera.h"
 #include "game/shade_casters.h"
+#include "game/video_watch.h"
 #include "graphics/gx_renderer.h"
 #include "graphics/gx_thread.h"
 #include "runtime/console.h"
@@ -232,6 +235,7 @@ struct Port {
     CutsceneSkip skip;
     PcMenu options;
     ButtonPrompts prompts;
+    VideoWatch videos;
 
     Port(Console& console, const OptionsPage& page)
         : loop(console),
@@ -241,7 +245,8 @@ struct Port {
           skip(console.machine()),
           options(console.machine(), menus,
                   [&page](std::string_view language) { return make_options_pages(page, language); }),
-          prompts(console.machine()) {}
+          prompts(console.machine()),
+          videos(console.machine()) {}
 };
 
 // Whose buttons the game has to show.
@@ -312,6 +317,9 @@ void run(const Options& options) {
     TexturePack textures(folder / "hd-textures.bin");
     TextureMaker texture_maker(to_path(options.disc), textures, folder / "making-textures");
     renderer.use_textures(textures);
+    const VideoFolder videos(folder / "hd-videos");
+    VideoMaker video_maker(to_path(options.disc), videos, folder / "making-videos");
+    VideoPlayer video_player(videos);
     const OptionsPage page{settings, [&](const auto& how) { file->change(how); }, display.resolutions(),
                            display.screen_size(), display.refresh_rate(), renderer.has_fsr(),
                            textures.has_any() || TextureMaker::is_possible()};
@@ -441,6 +449,7 @@ void run(const Options& options) {
         keep_living_ground(enhancements(settings()).living_ground);
         keep_wing_trails(enhancements(settings()).fine_spyro);
         texture_maker.want(enhancements(settings()).hd_textures);
+        video_maker.want(texture_maker.progress() < 0);  // one thing at a time
         keep_shade_casters(enhancements(settings()).sun_shadows || enhancements(settings()).live_air);
         port->picture.set_shape(display.shape(settings()));
         port->picture.set_extra_view(settings().field_of_view);
@@ -455,6 +464,17 @@ void run(const Options& options) {
             follow_settings();
             take_or_free_mouse();
             if (options.times) times.add_frame(console, renderer, drawing);
+        };
+        port->videos.on_end = [&] { video_player.stop(); };
+        port->videos.on_picture = [&](const VideoWatch::Picture& now) {
+            auto picture = video_player.picture(now.video, now.pictures, now.number);
+            if (!picture) return;
+            std::array<TextureName, 3> names;
+            for (std::size_t i = 0; i < names.size(); ++i) {
+                const std::uint32_t times = i == 0 ? 1 : 2;
+                names.at(i) = {hash_bytes(now.parts.at(i)), now.width / times, now.height / times};
+            }
+            renderer.add_video_picture(names, std::move(picture));
         };
         port->picture.corner_text = [&] { return settings().show_fps ? count.text() : std::string(); };
     }
@@ -474,7 +494,11 @@ void run(const Options& options) {
         const double now = console.seconds();
         if (count.update(renderer.frames(), renderer.made_up_frames(), now)) {
             std::string title = kName + (" - " + count.text());
-            if (const int made = texture_maker.progress(); made >= 0) title += " - HD " + std::to_string(made) + "%";
+            const auto add_progress = [&](const char* what, int made) {
+                if (made >= 0) title += std::string(" - making HD ") + what + ": " + std::to_string(made) + "%";
+            };
+            add_progress("textures", texture_maker.progress());
+            add_progress("videos", video_maker.progress());
             SDL_SetWindowTitle(window.get(), title.c_str());
             if (file) file->save();
         }

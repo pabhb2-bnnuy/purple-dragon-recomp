@@ -9,6 +9,7 @@
 #include "graphics/gx_commands.h"
 #include "graphics/gx_view.h"
 #include "textures/texture_pack.h"
+#include "video/video_file.h"
 
 namespace purple {
 
@@ -38,6 +39,8 @@ public:
     void use_textures(const TexturePack& pack);
     // Another one instead of one of the game's, always. With null, the game's again.
     void replace_texture(const TextureName& name, std::shared_ptr<const LargeTexture> texture);
+    // The same for the three textures of a picture of a video, which is only shown for a moment. From any thread.
+    void add_video_picture(const std::array<TextureName, 3>& names, std::shared_ptr<const VideoPicture> picture);
 
     // Whether the view can ask for FSR.
     [[nodiscard]] bool has_fsr() const;

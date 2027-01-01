@@ -52,6 +52,10 @@ SDL_GPUTexture* TextureStock::make(const Size& size) const {
         return create_texture(device_, SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM, SDL_GPU_TEXTUREUSAGE_SAMPLER, size.width,
                               size.height, size.levels);
     }
+    if (size.only_alpha) {
+        return create_texture(device_, SDL_GPU_TEXTUREFORMAT_A8_UNORM, SDL_GPU_TEXTUREUSAGE_SAMPLER, size.width, size.height,
+                              size.levels);
+    }
     constexpr SDL_GPUTextureUsageFlags kUsage =
         SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;  // for making the smaller copies
     return create_texture(device_, kColourFormat, kUsage, size.width, size.height, size.levels);

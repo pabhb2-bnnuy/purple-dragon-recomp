@@ -13,7 +13,7 @@ tools/viewer ──► src/renderer ──► SDL3, src/core, src/formats
 tools/extract ─► src/formats
 ```
 
-`src/core`, `src/formats`, `src/sound`, `src/video` and `src/saves` depend on nothing.
+`src/core`, `src/formats`, `src/sound` and `src/saves` depend on nothing, and `src/video` only on `src/formats`.
 
 ## How the game runs
 
@@ -106,6 +106,17 @@ adjusts its speed very slightly so that it neither runs out nor falls behind.
 ## `src/video`
 Decodes the pictures of `.thp` videos: the logos, some scenes and the background of the title. The
 console's decoder has a small mistake that draws faint vertical lines, and ours does not.
+
+Large copies are shown instead of them:
+
+- `VideoMaker`, in `src/app`, makes them, in parts of ten seconds. `ThpFile` reads the pictures of each video from the
+  disc, `Upscaler` runs the program that makes them larger, and `VideoWriter` keeps them in H.264. That and `VideoReader` are
+  Media Foundation, which is part of Windows. If an edition of Windows does not have it, the game shows its own videos.
+- `VideoWatch`, in `src/game`, says which picture of which video the game has just decoded.
+- `VideoPlayer` has that one ready. It reads some ahead, in another thread.
+- `GxRenderer::add_video_picture` puts it instead of the game's three textures: brightness and two colours.
+
+The game goes on decoding its own videos, and decides when each picture is shown. That keeps the sound in time.
 
 ## `src/saves`
 `MemoryCard` keeps each saved file as a `.gci` in a folder. A file is written under another name

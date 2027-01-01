@@ -1,6 +1,7 @@
-# What makes the large textures, once, on the player's PC: a program that runs a model on any graphics card, and
-# HDcube, a model for GameCube and Wii textures. Both can be passed on with their licenses, and as they are. The game
-# starts without them, but has no HD textures, unless they are already made.
+# What makes the large textures and videos, once, on the player's PC: a program that runs a model on any graphics card,
+# HDcube, a model for GameCube and Wii textures, and one for videos that comes with the program, from Real-ESRGAN. All
+# can be passed on with their licenses, and as they are. The game starts without them, but has nothing in HD, unless it
+# is already made.
 set(UPSCALER_FOLDER ${CMAKE_BINARY_DIR}/_deps/upscaler)
 
 function(fetch_upscaler url hash as)
@@ -23,9 +24,9 @@ fetch_upscaler(https://github.com/Venomalia/HDcube/releases/download/3.0/4xHDcub
   3231450f007a8f6747b93631a2453f9a9a0c2190d1d4a2f96b9b48b3fe1ee272 hdcube.zip)
 fetch_upscaler(https://raw.githubusercontent.com/Venomalia/HDcube/dbbe8c0fbf348ddf032da8391f367e615e538ca1/LICENSE
   c04ef6a59c90d51a1ffa66bc8711ba455130e4e3ace7e68ffa4e1865c21d6136 hdcube-license.txt)
-if(NOT EXISTS ${UPSCALER_FOLDER}/program/realesrgan-ncnn-vulkan.exe)
+if(NOT EXISTS ${UPSCALER_FOLDER}/program/models/realesr-animevideov3-x3.bin)
   file(ARCHIVE_EXTRACT INPUT ${UPSCALER_FOLDER}/program.zip DESTINATION ${UPSCALER_FOLDER}/program
-    PATTERNS realesrgan-ncnn-vulkan.exe vcomp140.dll)
+    PATTERNS realesrgan-ncnn-vulkan.exe vcomp140.dll *realesr-animevideov3-x3.*)
 endif()
 if(NOT EXISTS ${UPSCALER_FOLDER}/hdcube/fp16.bin)
   file(ARCHIVE_EXTRACT INPUT ${UPSCALER_FOLDER}/hdcube.zip DESTINATION ${UPSCALER_FOLDER}/hdcube)
@@ -42,6 +43,9 @@ function(purple_copy_upscaler target)
             ${UPSCALER_FOLDER}/realesrgan-ncnn-vulkan-license.txt ${to}
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             ${UPSCALER_FOLDER}/hdcube/fp16.bin ${UPSCALER_FOLDER}/hdcube/fp16.param
+            ${UPSCALER_FOLDER}/program/models/realesr-animevideov3-x3.bin
+            ${UPSCALER_FOLDER}/program/models/realesr-animevideov3-x3.param
+            ${PROJECT_SOURCE_DIR}/cmake/realesrgan-license.txt
             ${UPSCALER_FOLDER}/hdcube-license.txt ${to}/models
     VERBATIM)
 endfunction()

@@ -80,3 +80,14 @@ on any card, does the same, and if it fails the game goes on. HDcube was chosen 
 Real-ESRGAN with eight of the game's textures: one made them too smooth, and the other drew black lines around everything.
 
 The price is 75 MB more to download when the game is built.
+
+## 12. Large videos for everybody, kept as videos
+**January 2027.** All that changes how the game looks is an option, except this. The videos are the same ones, and nobody
+would choose to see the marks of their compression.
+
+They are made once and kept, because the best model for it makes about 30 pictures each second with a good graphics card, with
+nothing left for the game. It is one that learnt from videos, comes with the program that we already had, and does not tremble
+from one picture to the next. Three times larger and not four: from near they can hardly be told apart, and take a third less.
+Windows already knows how to write and read H.264, so there is nothing else to download.
+
+The price is 2 GB of disk, and half an hour of work the first time.

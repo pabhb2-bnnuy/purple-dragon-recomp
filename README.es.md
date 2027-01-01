@@ -82,8 +82,8 @@ Entra en **Options → PC Options**, en el menú principal o en la pausa:
 | Mouse Camera | El ratón mueve la cámara. Su botón izquierdo es B, el derecho X y el central Y |
 | Button Icons (iconos de botones) | Los de tu mando: Xbox, PlayStation, Switch o GameCube. En automático siguen al que uses. Elígelo tú si el PC lo toma por otro |
 
-**Options → Enhancements: Light** (luz) y **Enhancements: World** (mundo) cambian el aspecto del juego. Los vídeos
-no cambian, y los menús y los textos solo con HD Textures:
+**Options → Enhancements: Light** (luz) y **Enhancements: World** (mundo) cambian el aspecto del juego. Los menús y
+los textos solo cambian con HD Textures:
 
 | | |
 |---|---|
@@ -116,6 +116,14 @@ hacer mientras juegas.
 Las texturas HD están en `hd-textures.bin`, en la misma carpeta, y ocupan 250 MB. La primera vez que eliges Enhanced o HD
 Textures, tu tarjeta gráfica las crea en uno o dos minutos, y el título de la ventana dice cuántas lleva. Puedes seguir
 jugando y, si cierras el juego, sigue la próxima vez. Salen de tu propia copia del juego, así que no las compartas.
+
+### Vídeos
+
+Los vídeos del juego eran pequeños y estaban llenos de marcas de cuadraditos. Aquí son el triple de grandes y se ven limpios.
+No es una opción: la primera vez que juegas, tu tarjeta gráfica empieza a crearlos desde tu disco, y los usa según
+los va teniendo. Primero van los logos, el menú principal y el prólogo. Tarda una media hora, una sola vez, y el título de la
+ventana dice cuánto lleva. Mientras tanto, el juego tiene preferencia en la gráfica y, si lo cierras, sigue la próxima vez.
+Están en `hd-videos`, junto a tus partidas, y ocupan unos 2 GB. Tampoco los compartas.
 
 ## Herramientas
 

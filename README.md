@@ -87,8 +87,8 @@ slower card, FSR. The generative one is for when your PC does not reach the fram
 and has at least 60 of its own: those it makes up look smoother, but the game does not answer any sooner. *Show
 FPS* counts them apart. It is AMD's FSR 3.1, and works with cards of any brand.
 
-**Options → Enhancements: Light** and **Enhancements: World** change how the game looks. Videos stay as
-they are, and menus and texts only change with HD Textures:
+**Options → Enhancements: Light** and **Enhancements: World** change how the game looks. Menus and texts
+only change with HD Textures:
 
 | | |
 |---|---|
@@ -121,6 +121,14 @@ The HD textures are in `hd-textures.bin`, also there, and take 250 MB. The first
 Textures, your graphics card makes them in a minute or two, and the title of the window says how many there are. You can go
 on playing, and if you close the game it goes on the next time. They come from your own copy of the game, so please do not
 pass them on.
+
+### Videos
+
+The game's videos were small and had marks of squares everywhere. Here they are three times larger, and clean. This is
+not an option: the first time that you play, your graphics card starts to make them from your disc, and they are used as
+they are made. The logos, the main menu and the prologue come first. It takes about half an hour, once, and the
+title of the window says how far it is. Meanwhile the game goes first on the graphics card, and if you close it, it goes on
+the next time. They are in `hd-videos`, next to your saved games, and take about 2 GB. Please do not pass them on either.
 
 ## Tools
 
@@ -174,11 +182,12 @@ Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 - [AMD FidelityFX](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK), for FSR.
 - [HDcube](https://github.com/Venomalia/HDcube) by Venomalia, the model that makes the HD textures, and
   [Real-ESRGAN-ncnn-vulkan](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan), the program that runs it.
+- [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) by Xintao Wang and others, for the model that makes the HD videos.
 
 ## Legal
 
 The code is licensed under the [GPL-3.0](LICENSE). SDL is under the zlib licence, AMD's FSR
-and Real-ESRGAN-ncnn-vulkan under the MIT licence, and HDcube under its own, which lets anyone use it and pass it on as it is.
+and Real-ESRGAN-ncnn-vulkan under the MIT licence, the model of Real-ESRGAN under the BSD one, and HDcube under its own, which lets anyone use it and pass it on as it is.
 None of them is in this repository: the build downloads them.
 
 This is an unofficial fan project, not affiliated with or endorsed by Krome Studios, Sierra

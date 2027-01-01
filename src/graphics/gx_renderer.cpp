@@ -1,5 +1,8 @@
 #include "graphics/gx_renderer.h"
 
+#include <memory>
+#include <deque>
+#include <array>
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -137,9 +140,16 @@ struct GxRenderer::Impl {
         bool opaque = false;
         bool from_pack = false;  // even if the pack turned out to be damaged there
         std::shared_ptr<const LargeTexture> replaced;
+        std::shared_ptr<const VideoPicture> video;
     };
     const TexturePack* pack = nullptr;
     std::map<TextureName, std::shared_ptr<const LargeTexture>> replacements;
+    std::mutex video_mutex;
+    struct VideoTextures {
+        std::array<TextureName, 3> names;
+        std::shared_ptr<const VideoPicture> picture;
+    };
+    std::deque<VideoTextures> video;  // the last ones first
     std::map<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>, CachedTexture> textures;
     std::unique_ptr<TextureStock> stock;
     struct CopiedTexture {
@@ -370,6 +380,7 @@ struct GxRenderer::Impl {
         std::uint32_t width, height;
         bool opaque = false;
         bool large = false;               // it is more times larger than that size says
+        bool only_alpha = false;          // it has nothing else, and the game wants the same everywhere
         CopiedTexture* copied = nullptr;  // if it is a copy
     };
 
@@ -423,6 +434,19 @@ struct GxRenderer::Impl {
         return first.whole;
     }
 
+    struct VideoPart {
+        std::shared_ptr<const VideoPicture> picture;
+        int part = 0;
+    };
+    VideoPart find_video(const TextureName& name) {
+        const std::scoped_lock lock(video_mutex);
+        for (const VideoTextures& one : video) {
+            const auto found = std::ranges::find(one.names, name);
+            if (found != one.names.end()) return {one.picture, static_cast<int>(found - one.names.begin())};
+        }
+        return {};
+    }
+
     Bound texture_for(const GxState& state, std::uint32_t map) {
         const std::uint32_t reg = map < 4 ? map : 0x20 + map - 4;
         const std::uint32_t size = state.bp[0x88 + reg], mode = state.bp[0x80 + reg];
@@ -445,7 +469,7 @@ struct GxRenderer::Impl {
         }
         if (const auto it = copies.find(address); it != copies.end()) {
             SDL_GPUTexture* whole = join_copies(address, format, w, h);
-            return {whole ? whole : it->second.texture, w, h, false, false, &it->second};
+            return {whole ? whole : it->second.texture, w, h, false, false, false, &it->second};
         }
 
         std::size_t bytes = 0;
@@ -458,7 +482,10 @@ struct GxRenderer::Impl {
         const bool mipmaps = bits(mode, 5, 2) != 0;
         CachedTexture& cached = textures[{address, size, mipmaps}];
         cached.used = frames;
-        if (cached.checked == moment) return {cached.texture, w, h, cached.opaque, cached.size.packed};
+        const auto bound = [&] {
+            return Bound{cached.texture, w, h, cached.opaque, cached.size.packed, cached.size.only_alpha};
+        };
+        if (cached.checked == moment) return bound();
         cached.checked = moment;
         const std::uint64_t hash = hash_bytes(from.first(bytes));
         const TextureName name{hash, w, h};
@@ -466,14 +493,17 @@ struct GxRenderer::Impl {
         const std::shared_ptr<const LargeTexture> replaced =
             replacement == replacements.end() ? nullptr : replacement->second;
         const bool from_pack = !replaced && pack && sender->view().hd_textures && pack->has(name);
-        if (cached.texture && hash == cached.hash && from_pack == cached.from_pack && replaced == cached.replaced) {
-            return {cached.texture, w, h, cached.opaque, cached.size.packed};
+        const auto [video_picture, part] = format == PixelFormat::I8 ? find_video(name) : VideoPart{};
+        if (cached.texture && hash == cached.hash && from_pack == cached.from_pack && replaced == cached.replaced &&
+            video_picture == cached.video) {
+            return bound();
         }
 
         const SlowNote note("reading a texture");
         cached.hash = hash;
         cached.from_pack = from_pack;
         cached.replaced = replaced;
+        cached.video = video_picture;
         Uint32 levels = 1;
         while (mipmaps && std::max(w, h) >> levels) ++levels;
         if (cached.texture) stock->give_back(cached.size, cached.texture);
@@ -482,14 +512,19 @@ struct GxRenderer::Impl {
         if (replaced) large = *replaced;
         cached.size = {w, h, levels};
         if (large) cached.size = {large->width, large->height, bc7_levels(large->width, large->height), true};
+        if (video_picture) {
+            const std::uint32_t times = part == 0 ? 1 : 2;
+            cached.size = {video_picture->width / times, video_picture->height / times, 1, false, true};
+        }
         cached.texture = stock->take(cached.size);
         Image image = decode_pixels(format, w, h, from);
         std::uint8_t alphas = 255;
         for (std::size_t i = 3; i < image.rgba.size(); i += 4) alphas &= image.rgba[i];
         cached.opaque = alphas == 255;
-        frame.uploads.push_back({cached.texture, std::move(image), !large && levels > 1, std::move(large)});
+        const bool needs_mipmaps = !large && !video_picture && levels > 1;
+        frame.uploads.push_back({cached.texture, std::move(image), needs_mipmaps, std::move(large), video_picture, part});
         ++current.textures;
-        return {cached.texture, w, h, cached.opaque, cached.size.packed};
+        return bound();
     }
 
     // Adds numbers for the shaders if they are not there yet, or not so many of them. `write` gets
@@ -796,6 +831,7 @@ struct GxRenderer::Impl {
                 prepared.copies.push_back(bound.copied);
                 if (bound.copied->only_alpha) p.stages[i].order |= 1024;
             }
+            if (bound.only_alpha) p.stages[i].order |= 1024;
             item.textures[map] = {bound.texture, sampler_for(mode, bound.large)};
             // Coordinates are multiplied by one size and then divided by the texture's own.
             const auto stretch = [&](std::uint32_t set, std::uint32_t size) {
@@ -1378,6 +1414,12 @@ void GxRenderer::replace_texture(const TextureName& name, std::shared_ptr<const 
     finish();
     if (texture) impl_->replacements[name] = std::move(texture);
     else impl_->replacements.erase(name);
+}
+void GxRenderer::add_video_picture(const std::array<TextureName, 3>& names, std::shared_ptr<const VideoPicture> picture) {
+    constexpr std::size_t kKept = 4;  // the game has three ready, at most
+    const std::scoped_lock lock(impl_->video_mutex);
+    impl_->video.push_front({names, std::move(picture)});
+    if (impl_->video.size() > kKept) impl_->video.pop_back();
 }
 void GxRenderer::finish() { impl_->sender->finish(); }
 
