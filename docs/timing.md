@@ -39,7 +39,8 @@ for a moment instead of making it jump.
 
 `src/game/main_loop.cpp` replaces the game's own loop: it tells the game how long the last frame took,
 updates it once and draws it once. Every frame shown is a frame the game really simulated. Nothing is
-interpolated. The controller is read in every frame too.
+interpolated. The controller is read in every frame too. The exception is FSR Generative, which only the player can
+turn on: see below.
 
 The original lost part of each millisecond even at 30 fps, where it counted 33 ms for every 33.37. So
 ours is about 1.1% faster than a console. `--original` brings the old loop back, with its 30 fps.
@@ -143,6 +144,24 @@ With the highest antialiasing the graphics card sets the pace, and without it, t
 not help and are not in the code: sending each picture in parts, letting the card choose the detail of
 textures, and telling it only about the textures that each shader uses.
 
+### FSR
+
+In frames per second, without limit, with a Radeon RX 6800 XT:
+
+| | No antialiasing | 16x | FSR, native | FSR, quality | FSR, performance |
+|---|---:|---:|---:|---:|---:|
+| 3840x2160, earth level | 542 | 85 | 158 | 178 | 188 |
+| 3840x2160, ice level | 641 | 181 | 164 | 186 | 197 |
+| 1920x1080, two places of the first level | 877 in one | 690, 719 | 571, 562 | 619, 641 | 643, 658 |
+
+FSR itself takes the card almost the same time in every scene, so it is worth it where the rest is heavy. It is
+not a way to run faster than without antialiasing, which this game already does very fast.
+
+FSR Generative shows as many pictures of its own as the game makes. The limit of frames, and the monitor, count
+both: at 180 Hz the game runs at 90. It never goes under 30 for this, and in menus and while loading nothing is
+made up. So on a PC that can already reach what the monitor shows, it makes the game
+answer later and gives nothing back.
+
 ### The slowest frames
 
 They matter as much as the average. `--times` also prints each frame that takes much longer than usual, and
@@ -155,6 +174,7 @@ asked for before:
 | General shaders, the first time the game is played | 258 ms and 91 ms | Made while the logos are shown |
 | Up to 50 textures for the first picture of a level | 16 to 29 ms | 7 to 10 ms: some are always ready |
 | The first drawing with each shader, which the driver leaves for then | up to 11 ms | Done by another thread, with a drawing that is never sent |
+| FSR, the first time in a PC | 1724 ms | Used once, with nothing to draw, before the logos |
 | SDL's memory and tables of textures | up to 9 ms | Asked for at the start |
 
 ## Waiting

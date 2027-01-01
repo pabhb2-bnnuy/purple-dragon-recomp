@@ -22,9 +22,9 @@ compila para PC. Los gráficos, el sonido, los controles y las opciones que lo r
 
 - **Que sea nativo.** Le das la imagen de tu disco y crea con ella un programa de PC. Sin emulador.
 - **Cualquier tasa de FPS, de verdad.** 180 FPS o más moviendo el propio reloj del juego, sin
-  interpolar frames ni trucos de suavizado. [Cómo funciona](docs/timing.md).
+  interpolar frames ni trucos de suavizado, salvo que los pidas: mira FSR en las opciones. [Cómo funciona](docs/timing.md).
 - **Opciones en el menú del propio juego.** Resolución, pantalla completa, cualquier formato de imagen,
-  campo de visión, antialiasing, VSync, límite de FPS y cámara con ratón.
+  campo de visión, antialiasing o FSR, VSync, límite de FPS y cámara con ratón.
 - **Packs de texturas 4K.**
 - **Código que se pueda mantener.** Legible, con pruebas y documentado.
 
@@ -43,7 +43,7 @@ posterior, [Ninja](https://ninja-build.org) y
 herramientas de C++.
 
 Después, **arrastra la imagen de tu disco sobre `play.cmd`**. Saca el programa de tu disco, lo
-traduce a C, lo compila para PC y lo abre. La primera vez tarda unos minutos y descarga SDL3.
+traduce a C, lo compila para PC y lo abre. La primera vez tarda unos minutos y descarga SDL3 y FSR.
 Luego basta con hacer doble clic en `play.cmd`. O, en PowerShell:
 
 ```powershell
@@ -75,7 +75,8 @@ Entra en **Options → PC Options**, en el menú principal o en la pausa:
 | Resolution | La de la ventana, o la de la imagen cuando ocupa toda la pantalla |
 | Picture Shape | En automático llena la ventana. O 4:3, 16:10, 16:9, 21:9 y 32:9 |
 | Field of View | Cuánto más ves, en grados. Con mucho, puedes ver zonas que el juego deja vacías |
-| Antialiasing | Bordes más suaves. Dibuja más píxeles, así que pide una gráfica mejor |
+| Antialiasing | Bordes más suaves. De 4x a 16x dibuja más píxeles, así que pide una gráfica mejor. **FSR** dibuja menos, y saca el resto de las imágenes anteriores. **FSR Generativo** además inventa una imagen entre cada dos |
+| Calidad FSR | Cuántos píxeles dibuja FSR. Nativa los dibuja todos, y Rendimiento uno de cada cuatro |
 | V-Sync, Frame Limit | Tantos fotogramas como tu monitor, un número fijo o sin ningún límite |
 | Mouse Camera | El ratón mueve la cámara. Su botón izquierdo es B, el derecho X y el central Y |
 

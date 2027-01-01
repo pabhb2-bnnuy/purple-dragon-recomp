@@ -326,3 +326,34 @@ Found by a person playing, at 180 fps.
 with a speed of 300, also when the player jumps as soon as he grabs it. 45 pictures of other levels did not change.
 
 **Not checked:** ledges that move, such as platforms.
+
+## 1 January 2027: FSR
+
+**Asked for:** to choose between antialiasing as it was, FSR, and FSR with generated frames, in a version that
+works with any graphics card.
+
+**What worked**
+- Reading the licences before the code. FSR 4 was left out for that and because it needs certain cards.
+- Nobody had to change the game. It never says how things move, but it sends the matrices of every model in every
+  picture, and comparing them is enough to know how the camera and each character have moved.
+- Looking at the made-up pictures alone. The library can show only those, and the numbers on the screen and the
+  characters were clean in them.
+
+**What didn't**
+- Following a thousand bunches of grass took 10 ms, because each one was compared with all the others. They come in
+  the same order in each picture, and looking there first takes 0.1 ms.
+- For some frames the camera seemed not to move. It was the sky, which turns with it and never gets nearer, and
+  it got as many votes as the ground. Now the votes have to be much more alike, and the grass votes too.
+- AMD's library could not take the window, and the message said nothing. SDL was asking for it a second time.
+- It stopped the game for 1.7 s when the first scene appeared. We only saw it by giving the program a new name, because
+  the driver remembers each program that it has seen.
+
+- A level stayed on "Loading" with generated frames. The game loads a little in each frame, and at 15 of its own it
+  takes minutes. Now it never goes under 30.
+
+**Checked by script:** with FSR off, 45 pictures of other levels are the same as before, byte by byte. That is only so
+while the PC does nothing else: with the processor busy, two runs of the old version were not the same either. Six levels in movement with FSR, changing every option while it
+runs, 60 sizes of the window one after another, minimizing it, and starting without AMD's library.
+
+**Not checked:** NVIDIA and Intel cards. How it feels to play with the made-up pictures. Changing the size of the
+window with the mouse goes at about 13 fps while it lasts, with generated frames.

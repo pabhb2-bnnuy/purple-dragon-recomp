@@ -18,6 +18,15 @@ struct Resolution {
     bool operator==(const Resolution&) const = default;
 };
 
+enum class FsrMode {
+    Off,
+    On,
+    Generative,  // and it makes up one more picture between every two
+};
+
+// How many times smaller the scene is drawn.
+enum class FsrQuality { Native, Quality, Balanced, Performance };
+
 // What the player can choose in the game's menu, besides the game's own options.
 struct Settings {
     WindowMode mode = WindowMode::Window;
@@ -30,6 +39,9 @@ struct Settings {
     int field_of_view = 0;
     // The picture is drawn this many times wider and taller, and then made smaller.
     int antialiasing = 1;
+    // Instead of it: AMD's FSR, which draws the scene smaller and finds the rest in the pictures before.
+    FsrMode fsr = FsrMode::Off;
+    FsrQuality fsr_quality = FsrQuality::Quality;
     bool vsync = true;
     // Frames in a second, at most; 0 for no limit.
     std::uint32_t frame_limit = 0;

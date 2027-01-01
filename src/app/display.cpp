@@ -36,6 +36,11 @@ GxView Display::view_for(const Settings& settings) const {
     // Together: 1, 4, 8 or 16 places of each pixel on the screen.
     view.enlarged = settings.antialiasing > 1 ? 2 : 1;
     view.samples = settings.antialiasing > 2 ? 1 << (settings.antialiasing - 2) : 1;
+    if (settings.fsr != FsrMode::Off && renderer_.has_fsr()) {
+        view.enlarged = view.samples = 1;
+        view.fsr = std::array{1.0f, 1.5f, 1.7f, 2.0f}.at(static_cast<std::size_t>(settings.fsr_quality));
+        view.generates = settings.fsr == FsrMode::Generative;
+    }
     if (settings.mode != WindowMode::Window && place_.mode == settings.mode) {
         view.width = static_cast<std::uint32_t>(settings.screen.width);
         view.height = static_cast<std::uint32_t>(settings.screen.height);

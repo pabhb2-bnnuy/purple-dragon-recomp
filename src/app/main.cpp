@@ -238,19 +238,25 @@ struct Port {
 class FrameCount {
 public:
     // Returns whether there is a new one.
-    bool update(std::uint64_t frames, double now) {
+    bool update(std::uint64_t frames, std::uint64_t made_up, double now) {
         if (now - since_ < 1) return false;
         in_a_second_ = std::lround(static_cast<double>(frames - before_) / (now - since_));
+        made_up_in_a_second_ = std::lround(static_cast<double>(made_up - made_up_before_) / (now - since_));
         before_ = frames;
+        made_up_before_ = made_up;
         since_ = now;
         return true;
     }
-    [[nodiscard]] std::string text() const { return std::to_string(in_a_second_) + " fps"; }
+    // Those of the game and those of FSR are not the same thing.
+    [[nodiscard]] std::string text() const {
+        const std::string own = std::to_string(in_a_second_) + " fps";
+        return made_up_in_a_second_ == 0 ? own : own + " + " + std::to_string(made_up_in_a_second_) + " FSR";
+    }
 
 private:
     double since_ = 0;
-    std::uint64_t before_ = 0;
-    long in_a_second_ = 0;
+    std::uint64_t before_ = 0, made_up_before_ = 0;
+    long in_a_second_ = 0, made_up_in_a_second_ = 0;
 };
 
 void run(const Options& options) {
@@ -283,7 +289,7 @@ void run(const Options& options) {
     if (options.one_shader) renderer.use_one_shader();
     else if (file) renderer.use_shader_file(folder / "shaders.bin");
     const OptionsPage page{settings, [&](const auto& how) { file->change(how); }, display.resolutions(),
-                           display.screen_size(), display.refresh_rate()};
+                           display.screen_size(), display.refresh_rate(), renderer.has_fsr()};
     std::optional<Port> port;
     if (!options.original) port.emplace(console, page);
     GxCommands commands(memory, renderer);
@@ -388,7 +394,10 @@ void run(const Options& options) {
             renderer.finish();
             display.update(settings());
         }
-        port->loop.set_limit(settings().frame_limit);
+        // The limit is for what is seen, and with FSR half of it may not be from the game. But the game
+        // was not made for less than 30: it takes very long to load.
+        const std::uint32_t limit = settings().frame_limit;
+        port->loop.set_limit(renderer.makes_up_frames() && limit > 0 ? std::max((limit + 1) / 2, 30u) : limit);
         port->picture.set_shape(display.shape(settings()));
         port->picture.set_extra_view(settings().field_of_view);
         port->camera.set_stick_speed(settings().camera_speed / 100.0);
@@ -419,7 +428,7 @@ void run(const Options& options) {
             }
         }
         const double now = console.seconds();
-        if (count.update(renderer.frames(), now)) {
+        if (count.update(renderer.frames(), renderer.made_up_frames(), now)) {
             SDL_SetWindowTitle(window.get(), (kName + (" - " + count.text())).c_str());
             if (file) file->save();
         }

@@ -11,6 +11,8 @@ namespace purple {
 namespace {
 
 constexpr std::array<std::string_view, 3> kModes{"window", "borderless", "fullscreen"};
+constexpr std::array<std::string_view, 3> kFsr{"off", "on", "generative"};
+constexpr std::array<std::string_view, 4> kFsrQualities{"native", "quality", "balanced", "performance"};
 
 std::string_view trim(std::string_view text) {
     constexpr std::string_view kSpaces = " \t\r";
@@ -41,6 +43,12 @@ void read_into(bool& out, std::string_view text) {
     if (text == "no") out = false;
 }
 
+template <class Choice, std::size_t count>
+void read_into(Choice& out, const std::array<std::string_view, count>& names, std::string_view text) {
+    const auto found = std::ranges::find(names, text);
+    if (found != names.end()) out = static_cast<Choice>(found - names.begin());
+}
+
 void read_into(Resolution& out, std::string_view text) {
     const std::size_t x = text.find('x');
     if (x == text.npos) return;
@@ -52,8 +60,7 @@ void read_into(Resolution& out, std::string_view text) {
 
 void read_setting(Settings& s, std::string_view name, std::string_view value) {
     if (name == "display") {
-        const auto mode = std::ranges::find(kModes, value);
-        if (mode != kModes.end()) s.mode = static_cast<WindowMode>(mode - kModes.begin());
+        read_into(s.mode, kModes, value);
     } else if (name == "window_size") {
         read_into(s.window, value);
     } else if (name == "resolution") {
@@ -66,6 +73,10 @@ void read_setting(Settings& s, std::string_view name, std::string_view value) {
         read_into(s.field_of_view, value, 0, 40);
     } else if (name == "antialiasing") {
         read_into(s.antialiasing, value, 1, 4);
+    } else if (name == "fsr") {
+        read_into(s.fsr, kFsr, value);
+    } else if (name == "fsr_quality") {
+        read_into(s.fsr_quality, kFsrQualities, value);
     } else if (name == "vsync") {
         read_into(s.vsync, value);
     } else if (name == "frame_limit") {
@@ -103,6 +114,10 @@ std::string write_settings(const Settings& s) {
     add("field_of_view", std::to_string(s.field_of_view), "Degrees more than in the original, up to 40");
     add("antialiasing", std::to_string(s.antialiasing),
         "Softer edges. 1 is off, 2 is 4x, 3 is 8x and 4 is 16x");
+    add("fsr", kFsr.at(static_cast<std::size_t>(s.fsr)),
+        "Instead of antialiasing: off, on, or generative, which also makes up pictures in between");
+    add("fsr_quality", kFsrQualities.at(static_cast<std::size_t>(s.fsr_quality)),
+        "native, quality, balanced or performance: how small the scene is drawn for FSR");
     add("vsync", yes_or_no(s.vsync), "yes waits for the screen, so that the picture does not tear");
     add("frame_limit", std::to_string(s.frame_limit), "The most frames in a second. 0 is no limit");
     add("show_fps", yes_or_no(s.show_fps), "yes shows the frames of each second on the screen");

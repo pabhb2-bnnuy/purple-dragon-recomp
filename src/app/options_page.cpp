@@ -25,6 +25,14 @@ constexpr Text kFieldOfView{"Field of View", "Campo de visión", "Champ de visio
 constexpr Text kNormal{"Normal", "Normal", "Normal", "Normal", "Normale", "Normaal"};
 constexpr Text kAntialiasing{"Antialiasing", "Antialiasing", "Anticrénelage", "Kantenglättung", "Antialiasing",
                              "Anti-aliasing"};
+constexpr Text kGenerative{"FSR Generative", "FSR Generativo", "FSR Génératif", "FSR Generativ", "FSR Generativo",
+                           "FSR Generatief"};
+constexpr Text kFsrQuality{"FSR Quality", "Calidad FSR", "Qualité FSR", "FSR-Qualität", "Qualità FSR",
+                           "FSR-kwaliteit"};
+constexpr Text kNative{"Native", "Nativa", "Native", "Nativ", "Nativa", "Origineel"};
+constexpr Text kQuality{"Quality", "Calidad", "Qualité", "Qualität", "Qualità", "Kwaliteit"};
+constexpr Text kBalanced{"Balanced", "Equilibrada", "Équilibrée", "Ausgewogen", "Bilanciata", "Gebalanceerd"};
+constexpr Text kPerformance{"Performance", "Rendimiento", "Performance", "Leistung", "Prestazioni", "Prestaties"};
 constexpr Text kVsync{"V-Sync", "Sinc. vertical", "Synchro verticale", "V-Sync", "Sincr. verticale", "V-Sync"};
 constexpr Text kLimit{"Frame Limit", "Límite de FPS", "Limite de FPS", "FPS-Limit", "Limite di FPS", "FPS-limiet"};
 constexpr Text kNoLimit{"No Limit", "Sin límite", "Sans limite", "Ohne", "Nessuno", "Geen"};
@@ -168,10 +176,31 @@ MenuPage make_options_page(const OptionsPage& page, std::string_view language) {
 
     out.options.push_back(
         numbers(kFieldOfView, {0, 5, 10, 15, 20, 25, 30}, 0, normal, "+", &Settings::field_of_view));
+    // FSR does the same and more, so it is one choice. After 16x there are FSR and the one that makes up pictures.
+    constexpr int kBest = 4;
+    std::vector<int> ways{1, 2, 3, kBest};
+    if (page.has_fsr) ways.insert(ways.end(), {kBest + 1, kBest + 2});
     out.options.push_back(make_option<int>(
-        page, text(kAntialiasing), {1, 2, 3, 4},
-        [=](const int& v) { return v == 1 ? off : std::to_string(1 << v) + "x"; },
-        [](const Settings& s) { return s.antialiasing; }, [](Settings& s, const int& v) { s.antialiasing = v; }));
+        page, text(kAntialiasing), ways,
+        [=, generative = text(kGenerative)](const int& v) {
+            return v == 1 ? off : v <= kBest ? std::to_string(1 << v) + "x" : v == kBest + 1 ? "FSR" : generative;
+        },
+        [&page](const Settings& s) {
+            return page.has_fsr && s.fsr != FsrMode::Off ? kBest + static_cast<int>(s.fsr) : s.antialiasing;
+        },
+        [](Settings& s, const int& v) {
+            s.fsr = v <= kBest ? FsrMode::Off : static_cast<FsrMode>(v - kBest);
+            if (v <= kBest) s.antialiasing = v;
+        }));
+    if (page.has_fsr) {
+        const std::array qualities{text(kNative), text(kQuality), text(kBalanced), text(kPerformance)};
+        out.options.push_back(make_option<FsrQuality>(
+            page, text(kFsrQuality),
+            {FsrQuality::Native, FsrQuality::Quality, FsrQuality::Balanced, FsrQuality::Performance},
+            [=](const FsrQuality& v) { return qualities.at(static_cast<std::size_t>(v)); },
+            [](const Settings& s) { return s.fsr_quality; },
+            [](Settings& s, const FsrQuality& v) { s.fsr_quality = v; }));
+    }
     out.options.push_back(yes_or_no(kVsync, &Settings::vsync));
 
     std::vector<int> limits{30, 60, 75, 90, 120, 144, 165, 180, 240, 360};

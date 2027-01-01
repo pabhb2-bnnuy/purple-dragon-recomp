@@ -21,9 +21,10 @@ and compiles it for PC. The graphics, sound, controls and options around it are 
 
 - **Native.** You give it your disc image and it makes a PC program from it. No emulator.
 - **Any frame rate, for real.** 180 fps and beyond by driving the game's own clock. No frame
-  interpolation and no smoothing tricks. [How it works](docs/timing.md).
+  interpolation and no smoothing tricks, unless you ask for them: see FSR in the options.
+  [How it works](docs/timing.md).
 - **Options inside the game's own menu.** Resolution, fullscreen, any picture shape, field of view,
-  antialiasing, VSync, frame limit, how fast the camera turns, and a camera for the mouse.
+  antialiasing or FSR, VSync, frame limit, how fast the camera turns, and a camera for the mouse.
 - **4K texture packs.**
 - **Code people can maintain.** Readable, tested and documented.
 
@@ -42,7 +43,7 @@ On Windows 10 or 11, with a processor from 2013 or later (it has to have AVX2), 
 workload.
 
 Then **drag your disc image onto `play.cmd`**. It takes the program from your disc, translates it to
-C, compiles it for PC and starts it. The first time takes a few minutes and downloads SDL3. After
+C, compiles it for PC and starts it. The first time takes a few minutes and downloads SDL3 and FSR. After
 that, double-click `play.cmd`. Or, in PowerShell:
 
 ```powershell
@@ -73,10 +74,16 @@ Go to **Options → PC Options**, in the main menu or in the pause:
 | Resolution | Of the window, or of the picture when it covers the screen |
 | Picture Shape | Automatic fills the window. Or 4:3, 16:10, 16:9, 21:9 and 32:9 |
 | Field of View | How much more you see, in degrees. With a lot, you may see places that the game leaves empty |
-| Antialiasing | Smoother edges. It draws more pixels, so it needs a better graphics card |
+| Antialiasing | Smoother edges. From 4x to 16x it draws more pixels, so it needs a better graphics card. **FSR** draws fewer, and finds the rest in the pictures before. **FSR Generative** also makes up one picture between every two |
+| FSR Quality | How many pixels FSR draws. Native draws them all, and Performance one of every four |
 | V-Sync, Frame Limit | As many frames as your monitor, a fixed number, or no limit at all |
 | Camera Speed | How fast the stick and the arrow keys turn the camera. 100% is as in the original |
 | Mouse Camera | The mouse turns the camera, as fast as you choose. Its left button is B, the right one X and the middle one Y |
+
+Which one? At 1920x1080 with a good card, 16x is the cleanest and FSR runs about as fast. With a 4K screen or a
+slower card, FSR. The generative one is for when your PC does not reach the frames that your monitor can show,
+and has at least 60 of its own: those it makes up look smoother, but the game does not answer any sooner. *Show
+FPS* counts them apart. It is AMD's FSR 3.1, and works with cards of any brand.
 
 They are kept in `settings.ini`, next to your saved games: `Saved Games\Purple Dragon Recomp`, in your user
 folder. Those are ordinary `.gci` files, one kind that GameCube tools use for copies of a memory card.
@@ -130,10 +137,12 @@ Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 - [Starkka15/spyro-anb-pc](https://github.com/Starkka15/spyro-anb-pc), a PC port of the Xbox
   version. If you want to play on PC today, look there.
 - [SDL](https://libsdl.org).
+- [AMD FidelityFX](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK), for FSR.
 
 ## Legal
 
-The code is licensed under the [GPL-3.0](LICENSE). SDL is under the zlib licence.
+The code is licensed under the [GPL-3.0](LICENSE). SDL is under the zlib licence, and AMD's FSR under
+the MIT licence. Neither is in this repository: the build downloads them.
 
 This is an unofficial fan project, not affiliated with or endorsed by Krome Studios, Sierra
 Entertainment, Activision or any other rights holder. Spyro and *The Legend of Spyro* are

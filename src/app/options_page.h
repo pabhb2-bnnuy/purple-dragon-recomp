@@ -16,6 +16,7 @@ struct OptionsPage {
     std::vector<Resolution> resolutions;  // those that the screen can have
     Resolution screen;                    // the one it has
     int refresh_rate = 60;
+    bool has_fsr = false;  // there is no FSR without its library
 };
 
 // Our page of the Options menu, in one of the game's languages.

@@ -44,6 +44,7 @@ Yes, with a change of plan. [What we found](feasibility.md).
 - [x] A camera for the mouse, except when flying
 - [x] A button to skip cutscenes, also the prologue and the logos, which the original does not let you skip
 - [x] How fast the camera turns, to taste: for the stick, and in finer steps for the mouse
+- [x] FSR instead of antialiasing, for any brand of graphics card, and with pictures in between for who wants them
 - [ ] Choose which key or button does each thing
 - [ ] Things that the original also leaves in the middle of a wide picture: the icon of the automatic
       saving, and the glare of the sun near the edges
