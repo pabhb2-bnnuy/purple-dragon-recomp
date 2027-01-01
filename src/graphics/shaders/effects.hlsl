@@ -633,7 +633,10 @@ float4 tracks_main(PixelInput input) : SV_Target0 {
     float2 uv = (here.xz - map_corner) / map_size;
     if (any(uv < 0.002) || any(uv > 0.998) || seen.z > offset / (1 + slope) * 0.5) discard;
     float4 ground = picture.SampleLevel(smooth_sampler, uv, 0);
-    if (abs(ground.g - here.y) > 45) discard;
+    // Not the legs and the tail of who walks there: they are higher, or do not look up.
+    float3 a, b, normal = in_world(surface(int2(input.uv * whole), seen, a, b));
+    float snow = smoothstep(26, 12, here.y - ground.g) * smoothstep(0.35, 0.6, normal.y);
+    if (ground.g - here.y > 45 || snow <= 0) discard;
     // The snow is under what we see: go down along the way we look until we find it.
     float2 along = way.xz / max(-way.y, length(way) * 0.25) * kSnowDepth / map_size;
     float deep = 0;
@@ -645,7 +648,7 @@ float4 tracks_main(PixelInput input) : SV_Target0 {
     if (deep < 0.004 && all(abs(rises) < 0.004)) discard;
     float light = clamp(slope_light(rises * kSnowDepth / far), 0.35, 1.5);
     float3 tint = lerp(1, float3(0.72, 0.79, 0.93), saturate(deep) * 0.8) * light;
-    tint = lerp(tint, 1, fogginess(seen.z));
+    tint = lerp(1, tint, snow * (1 - fogginess(seen.z)));
     return float4(saturate(tint * 0.5), 1);
 }
 
