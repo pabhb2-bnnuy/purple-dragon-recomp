@@ -54,7 +54,7 @@ that take a while to make. `SlowNote` notes what may have held up a frame, for `
 ## `src/game`
 The game's own functions, written again. `MainLoop` drives it at any frame rate, `trails.cpp` and
 `spyro_speed.cpp` do what cannot be corrected with a simple rule. [Timing](timing.md) explains why.
-`ground_marks.cpp` corrects a mistake of the original: its footprints covered the fire.
+`ground_marks.cpp` corrects a mistake of the original: footprints, and the earth of each step, covered the fire.
 
 The rest is for the options:
 

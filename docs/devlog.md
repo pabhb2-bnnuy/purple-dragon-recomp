@@ -373,3 +373,7 @@ window with the mouse goes at about 13 fps while it lasts, with generated frames
 
 **Checked by script:** pictures of fire over footprints in two levels, and in one of them with FSR. Of 45 pictures of
 other levels only two changed, and only in the footprints: the dust had been cutting one in half.
+
+**Later the same day:** it still happened when Spyro walked towards the screen with fire. What covered it then were the
+bits of earth and snow that his steps raise, which are in the same list. We had looked for footprints, because that was
+the word we had been given, and our pictures were of Spyro standing still. Now they come right after the footprints.
