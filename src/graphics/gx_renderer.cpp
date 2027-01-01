@@ -165,6 +165,14 @@ struct GxRenderer::Impl {
     } prepared;
     bool joinable = false;  // whether more shapes can be added to the last items
     float picture_end = kPictureHeight;  // the row where the picture ended the last time it was shown
+
+    // The alpha that the picture has, from 0 to 255, wherever something was drawn since its depth was
+    // cleared, which is wherever the depth is no longer the farthest. It is one and the same for nearly
+    // everything. If a shape would have to be drawn again only to write it, it is owed, and a single
+    // rectangle writes it for all of them before anything looks at it.
+    static constexpr float kNothingDrawn = -1, kDifferent = -2;
+    float drawn_alpha = kDifferent;
+    bool owes_alpha = false;
     std::atomic<std::uint64_t> frames = 0;
     Stats current, last;
     mutable std::mutex last_mutex;  // the game looks at the last one while we draw
@@ -605,12 +613,14 @@ struct GxRenderer::Impl {
         const auto is_source_alpha = [&](unsigned at) { return bits(key.blend, at, 2) == 2; };
         const bool alpha_mixes = blends && !(key.blend & 0x800) && (is_source_alpha(6) || is_source_alpha(9));
         const float fixed_alpha = p.fixed_alpha;
-        const bool second = fixed_alpha >= 0 && (key.blend & 16) && alpha_mixes;
+        const bool writes_alpha = (key.blend & 16) != 0;
+        bool second = fixed_alpha >= 0 && writes_alpha && alpha_mixes;
         if (second) key.blend &= ~16u;
         if (alpha_mixes) p.fixed_alpha = -1;
         else if (blends && fixed_alpha >= 0) key.blend |= PipelineKey::kPlainAlpha;
         const bool each_sample = alpha < 0 && cuts(p.alpha_test);
-        const bool reads_alpha = (key.blend & 1) && !(key.blend & 0x800) && (bits(key.blend, 9, 2) == 3 || bits(key.blend, 6, 2) == 3);
+        const bool reads_alpha = (key.blend & 1) && !(key.blend & 0x800) &&
+                                 (bits(key.blend, 9, 2) == 3 || bits(key.blend, 6, 2) == 3);
         prepared.all_joinable = !item.logic && !(second && reads_alpha);
 
         // The chip counts from 342 pixels up and left of the corner.
@@ -634,6 +644,20 @@ struct GxRenderer::Impl {
         item.viewport.y -= offset_y;
         item.area = {left, top, right - left, bottom - top};
         if (item.viewport.w <= 0 || item.viewport.h <= 0 || right <= left || bottom <= top) return;
+
+        if (is_on(false, item.area)) {
+            const bool writes_depth = (key.depth & 17) == 17;
+            const bool same = writes_alpha && fixed_alpha >= 0 &&
+                              (drawn_alpha == fixed_alpha || drawn_alpha == kNothingDrawn);
+            const bool changes = (writes_alpha || writes_depth) && !same;
+            if (changes || reads_alpha || item.logic) write_owed_alpha();
+            if (changes) drawn_alpha = kDifferent;
+            else if (writes_depth) drawn_alpha = fixed_alpha;
+            if (second && writes_depth && same && !reads_alpha && !is_on(true, item.area)) {
+                second = false;
+                owes_alpha = true;
+            }
+        }
 
         std::size_t maps = 0;  // up to the last one that it uses
         for (std::uint32_t i = 0; i < p.stage_count; ++i) {
@@ -667,18 +691,38 @@ struct GxRenderer::Impl {
         }
     }
 
+    // See `drawn_alpha`.
+    void write_owed_alpha() {
+        if (!std::exchange(owes_alpha, false)) return;
+        Item fill;
+        fill.kind = Item::Fill;
+        fill.area = {0, 0, kCanvasWidth, picture_end};
+        fill.colour = {0, 0, 0, drawn_alpha / 255};
+        fill.depth = 1;
+        fill.pipeline = fill_pipeline(kAlphaPart | kWhereDrawn, frame.canvas.samples);
+        frame.items.push_back(fill);
+    }
+
+    // For when the picture is no longer the same one.
+    void forget_alpha() {
+        write_owed_alpha();
+        drawn_alpha = kDifferent;
+    }
+
     // Whether some of the last shape may be in the picture. Only looks at small ones.
     [[nodiscard]] bool can_be_seen(const GxState& state, const GxDraw& draw) const {
         if (draw.vertices == GxVertices::Kept || draw.index_count > 1000) return true;
         unsigned outside = 63;  // of which sides of what the camera sees they all are
         for (std::size_t i = 0; i < draw.index_count; ++i) {
             const std::uint32_t at = shapes.indices.data()[draw.first_index + i];
-            const GxVertex& vertex = draw.vertices == GxVertices::Wide ? shapes.wide_vertices.data()[at] : shapes.vertices.data()[at];
+            const GxVertex& vertex = draw.vertices == GxVertices::Wide ? shapes.wide_vertices.data()[at]
+                                                                       : shapes.vertices.data()[at];
             const auto [x, y, z] = vertex.position;
             Float4 place{0, 0, 0, 1}, seen{};
             for (std::size_t row = 0; row < 3; ++row) {
                 const std::size_t from = (vertex.matrices[0] + row) % GxRows::kCount * 4;
-                place[row] = state.xf_float(from) * x + state.xf_float(from + 1) * y + state.xf_float(from + 2) * z + state.xf_float(from + 3);
+                place[row] = state.xf_float(from) * x + state.xf_float(from + 1) * y +
+                             state.xf_float(from + 2) * z + state.xf_float(from + 3);
             }
             for (std::size_t row = 0; row < 4; ++row) {
                 for (std::size_t n = 0; n < 4; ++n) seen[row] += transform.projection[row][n] * place[n];
@@ -729,7 +773,9 @@ struct GxRenderer::Impl {
         current.triangles += count / 3;
         // Two shapes with the same settings are one longer shape. If they are drawn in two steps, all
         // of the first step can go before the second one, unless it looks at what that one writes.
-        const auto follows = [&] { return frame.items.back().first_index + frame.items.back().index_count == draw.first_index; };
+        const auto follows = [&] {
+            return frame.items.back().first_index + frame.items.back().index_count == draw.first_index;
+        };
         if (same && joinable && prepared.all_joinable && follows()) {
             for (std::size_t i = 0; i < prepared.items.size(); ++i) {
                 frame.items[frame.items.size() - 1 - i].index_count += count;
@@ -779,14 +825,20 @@ struct GxRenderer::Impl {
         }
     }
 
+    // What to fill. With the last one, only where the depth is not the farthest.
+    enum : std::uint32_t { kColourPart = 1, kAlphaPart = 2, kDepthPart = 4, kWhereDrawn = 8 };
+
     SDL_GPUGraphicsPipeline* fill_pipeline(std::uint32_t parts, std::uint32_t samples) {
         SDL_GPUGraphicsPipeline*& pipeline = fills[parts | samples << 4];
         if (!pipeline) {
             SDL_GPUColorComponentFlags channels = 0;
-            if (parts & 1) channels |= SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G | SDL_GPU_COLORCOMPONENT_B;
-            if (parts & 2) channels |= SDL_GPU_COLORCOMPONENT_A;
+            if (parts & kColourPart) {
+                channels |= SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G | SDL_GPU_COLORCOMPONENT_B;
+            }
+            if (parts & kAlphaPart) channels |= SDL_GPU_COLORCOMPONENT_A;
+            const auto compare = parts & kWhereDrawn ? SDL_GPU_COMPAREOP_GREATER : SDL_GPU_COMPAREOP_ALWAYS;
             pipeline = create_simple_pipeline(device, copy_vertex, copy_fill, kColourFormat, channels, true,
-                                              (parts & 4) != 0, samples);
+                                              (parts & kDepthPart) != 0, samples, compare);
         }
         return pipeline;
     }
@@ -799,6 +851,7 @@ struct GxRenderer::Impl {
         item.area = {static_cast<float>(bits(corner, 0, 10)), static_cast<float>(bits(corner, 10, 10)),
                      static_cast<float>(bits(size, 0, 10) + 1), static_cast<float>(bits(size, 10, 10) + 1)};
         item.below = !is_on(false, item.area);
+        if (!item.below) write_owed_alpha();
         const Scale scale = frame.canvas.surface(item.below).scale;
         const auto w = std::clamp(static_cast<Uint32>(std::lround(item.area[2] * scale.x)), 1u, kLargestSide);
         const auto h = std::clamp(static_cast<Uint32>(std::lround(item.area[3] * scale.y)), 1u, kLargestSide);
@@ -859,17 +912,25 @@ struct GxRenderer::Impl {
             fill.colour = unpack_colour((ar & 255) << 24 | (gb & 0xFF00) << 8 | (gb & 255) << 8 | bits(ar, 8, 8));
             fill.depth = static_cast<float>(state.bp[0x51]) / 16777215;
             const std::uint32_t parts = bits(state.bp[0x41], 3, 2) | bits(state.bp[0x40], 4, 1) << 2;
+            const bool whole = item.area[0] == 0 && item.area[1] == 0 && item.area[2] >= kCanvasWidth &&
+                               item.area[3] >= picture_end;
+            if (is_on(false, fill.area) && (parts & (kAlphaPart | kDepthPart))) {
+                drawn_alpha = whole && (parts & kDepthPart) && fill.depth == 1 ? kNothingDrawn : kDifferent;
+            }
             for (const bool below : {false, true}) {
                 if (!is_on(below, fill.area)) continue;
                 fill.below = below;
                 fill.pipeline = fill_pipeline(parts, below ? 1 : frame.canvas.samples);
-                const bool whole = !below && item.area[0] == 0 && item.area[1] == 0 &&
-                                   item.area[2] >= kCanvasWidth && item.area[3] >= picture_end;
-                fill.clears = whole && parts == 7 ? Item::Everything : whole && parts == 4 ? Item::OnlyDepth : Item::Some;
+                fill.clears = Item::Some;
+                if (whole && !below) {
+                    if (parts == (kColourPart | kAlphaPart | kDepthPart)) fill.clears = Item::Everything;
+                    if (parts == kDepthPart) fill.clears = Item::OnlyDepth;
+                }
                 frame.items.push_back(fill);
             }
         }
         if (to_screen) {
+            if (picture_end != item.area[1] + item.area[3]) forget_alpha();
             const float before = std::exchange(picture_end, item.area[1] + item.area[3]);
             show(std::max(before, picture_end));
         }
@@ -879,15 +940,20 @@ struct GxRenderer::Impl {
     void use_canvas(float rows) {
         const Canvas& now = frame.canvas;
         const Canvas next = canvas_for(now.picture.scale, now.below.scale, now.samples, rows);
-        frame.canvas_is_new |= next.flat != frame.canvas.flat;
+        if (next.flat != frame.canvas.flat) {
+            forget_alpha();
+            frame.canvas_is_new = true;
+        }
         frame.canvas = next;
     }
 
     // `rows` is how many the next picture may have.
     void show(float rows) {
         sender->finish();
-        const Canvas next = canvas_for(sender->wanted_scale(true), sender->wanted_scale(false), sender->wanted_samples(), rows);
+        const Canvas next = canvas_for(sender->wanted_scale(true), sender->wanted_scale(false),
+                                       sender->wanted_samples(), rows);
         const bool is_new = next.flat != frame.canvas.flat;
+        if (is_new) forget_alpha();
         frame.shown = shown;
         const std::size_t kept = shapes.kept_before + shapes.kept.size();
         const std::size_t kept_indices = shapes.kept_indices_before + shapes.kept_indices.size();

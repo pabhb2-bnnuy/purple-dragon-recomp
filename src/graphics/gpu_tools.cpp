@@ -64,9 +64,11 @@ void upload_texture(SDL_GPUDevice* device, SDL_GPUTexture* texture, const Image&
     check(SDL_SubmitGPUCommandBuffer(commands), "The graphics card is not responding");
 }
 
-SDL_GPUGraphicsPipeline* create_simple_pipeline(SDL_GPUDevice* device, SDL_GPUShader* vertex, SDL_GPUShader* pixel, SDL_GPUTextureFormat format,
-                                                SDL_GPUColorComponentFlags channels,
-                                                bool on_canvas, bool write_depth, std::uint32_t samples) {
+SDL_GPUGraphicsPipeline* create_simple_pipeline(SDL_GPUDevice* device, SDL_GPUShader* vertex,
+                                                SDL_GPUShader* pixel, SDL_GPUTextureFormat format,
+                                                SDL_GPUColorComponentFlags channels, bool on_canvas,
+                                                bool write_depth, std::uint32_t samples,
+                                                SDL_GPUCompareOp compare) {
     SDL_GPUColorTargetDescription target{};
     target.format = format;
     target.blend_state.enable_color_write_mask = true;
@@ -84,7 +86,7 @@ SDL_GPUGraphicsPipeline* create_simple_pipeline(SDL_GPUDevice* device, SDL_GPUSh
         info.target_info.depth_stencil_format = kDepthFormat;
         info.depth_stencil_state.enable_depth_test = true;
         info.depth_stencil_state.enable_depth_write = write_depth;
-        info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_ALWAYS;
+        info.depth_stencil_state.compare_op = compare;
     }
     return check(SDL_CreateGPUGraphicsPipeline(device, &info), "Could not set up drawing");
 }
