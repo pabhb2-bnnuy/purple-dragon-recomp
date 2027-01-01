@@ -31,6 +31,8 @@ struct PipelineKey {
     bool each_sample = false;  // whether to work out the colour of each one
     // For particles: what of them fades near what is behind, which has a bit for the alpha and one for the colour.
     std::uint8_t soft = 0;
+    // 1 for light in each pixel, if the shader is a special one. Of this size so that there are no gaps.
+    std::uint32_t rich = 0;
     auto operator<=>(const PipelineKey&) const = default;
 };
 
@@ -91,7 +93,7 @@ private:
     SDL_GPUGraphicsPipeline* make_general(const PipelineKey& key, General& general);
     // In the other threads.
     void make_special(const Combination& combination, Special& special);
-    SDL_GPUShader* special_shader(const std::string& settings, const char* entry, bool pixel);
+    SDL_GPUShader* special_shader(const std::string& settings, const char* entry, bool pixel, Uint32 blocks);
     void remember(const Combination& combination);
     SDL_GPUGraphicsPipeline* make(const PipelineKey& key, SDL_GPUShader* vertex, SDL_GPUShader* pixel);
     void rehearse(SDL_GPUGraphicsPipeline* pipeline, std::uint32_t samples);

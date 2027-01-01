@@ -75,6 +75,7 @@ GxPipelines::Found GxPipelines::find(const PipelineKey& key, const Transform& tr
     PipelineKey general = key;
     general.each_sample = false;
     general.soft = 0;
+    general.rich = 0;
     return {make_general(general, general_[general]), false};
 }
 
@@ -147,7 +148,7 @@ GxPipelines::Combination GxPipelines::combine(const PipelineKey& key, const Tran
     }
     c.swaps = p.swaps;
     c.alpha_tests = p.alpha_test >> 16;
-    c.fog = bits(p.fog_settings, 21, 3) ? p.fog_settings >> 20 : 0;
+    c.fog = bits(p.fog_settings, 21, 3) ? bits(p.fog_settings, 20, 4) : 0;
     c.logic = key.logic ? p.logic_operation : 0;
     return c;
 }
@@ -170,6 +171,19 @@ std::string GxPipelines::describe(const Combination& c) {
     }
     if (!(c.key.blend & 8)) define("ONLY_ALPHA", "");
     if (c.key.soft) define("SOFT", std::to_string(c.key.soft));
+    if (c.key.rich) {
+        define("RICH", "");
+        // The relief comes from the first texture that is not a reflection.
+        for (std::uint32_t i = 0; i < c.stage_count; ++i) {
+            const std::uint32_t order = c.stages[i].order, map = bits(order, 0, 3), coordinate = bits(order, 3, 3);
+            const std::uint32_t texgen = c.texgens[coordinate][0];
+            const bool is_drawing = bits(texgen, 4, 3) == 0 && bits(texgen, 7, 5) >= 5;
+            if (!(order & 64) || (order & 1024) || coordinate >= c.texgen_count || !is_drawing) continue;
+            define("RELIEF_MAP", std::to_string(map));
+            define("RELIEF_COORDINATE", std::to_string(coordinate));
+            break;
+        }
+    }
     define("COLOUR_COUNT", list({c.colour_count}));
     define("CHANNEL_LIST", list({c.channels[0], c.channels[1], c.channels[2], c.channels[3]}));
     define("TEXGEN_COUNT", list({c.texgen_count}));
@@ -228,9 +242,10 @@ void GxPipelines::make_special(const Combination& combination, Special& special)
     try {
         const SlowNote note("making special shaders");
         const std::string settings = describe(combination);
-        SDL_GPUShader* const vertex = special_shader(settings, "vertex_main", false);
+        SDL_GPUShader* const vertex = special_shader(settings, "vertex_main", false, kVertexBlocks);
         SDL_GPUShader* const pixel =
-            special_shader(settings, combination.key.logic ? "logic_main" : "pixel_main", true);
+            special_shader(settings, combination.key.logic ? "logic_main" : "pixel_main", true,
+                           combination.key.rich ? 2 : 1);
         SDL_GPUGraphicsPipeline* const pipeline = make(combination.key, vertex, pixel);
         rehearse(pipeline, combination.key.samples);
         special.pipeline = pipeline;
@@ -240,7 +255,8 @@ void GxPipelines::make_special(const Combination& combination, Special& special)
     }
 }
 
-SDL_GPUShader* GxPipelines::special_shader(const std::string& settings, const char* entry, bool pixel) {
+SDL_GPUShader* GxPipelines::special_shader(const std::string& settings, const char* entry, bool pixel,
+                                           Uint32 blocks) {
     const std::string name = entry + settings;
     const std::uint64_t key = hash_bytes({reinterpret_cast<const std::uint8_t*>(name.data()), name.size()});
     SpecialShader* special = nullptr;
@@ -252,14 +268,15 @@ SDL_GPUShader* GxPipelines::special_shader(const std::string& settings, const ch
         std::vector<std::uint8_t> code = std::exchange(special->code, {});
         if (code.empty()) {
             const std::string_view source(reinterpret_cast<const char*>(k_gx_source), sizeof k_gx_source);
-            code = compile_shader(settings + std::string(source), entry, pixel ? "ps" : "vs");
+            const std::string side = pixel ? "#define PIXEL_SIDE\n" : "";
+            code = compile_shader(side + settings + std::string(source), entry, pixel ? "ps" : "vs");
             std::vector<std::uint8_t> record(sizeof key);
             std::memcpy(record.data(), &key, sizeof key);
             record.insert(record.end(), code.begin(), code.end());
             if (file_) file_->add(kCode, record);
         }
         special->shader = load_shader(device_, code, entry, pixel, pixel ? kTextureCount : 0,
-                                      pixel ? 1 : kVertexBlocks, SDL_GPU_SHADERFORMAT_DXBC);
+                                      blocks, SDL_GPU_SHADERFORMAT_DXBC);
     });
     return special->shader;
 }
@@ -303,7 +320,9 @@ void GxPipelines::rehearse(SDL_GPUGraphicsPipeline* pipeline, std::uint32_t samp
     for (Uint32 block = 0; block < kVertexBlocks; ++block) {
         SDL_PushGPUVertexUniformData(commands, block, &nothing, sizeof nothing);
     }
-    SDL_PushGPUFragmentUniformData(commands, 0, &nothing, sizeof nothing);
+    for (Uint32 block = 0; block < 2; ++block) {
+        SDL_PushGPUFragmentUniformData(commands, block, &nothing, sizeof nothing);
+    }
     SDL_DrawGPUIndexedPrimitives(pass, 3, 1, 0, 0, 0);
     SDL_EndGPURenderPass(pass);
     SDL_CancelGPUCommandBuffer(commands);

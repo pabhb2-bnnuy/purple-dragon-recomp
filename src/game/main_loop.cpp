@@ -4,6 +4,7 @@
 
 #include "core/slow_notes.h"
 #include "game/drawing_marks.h"
+#include "game/far_view.h"
 #include "game/ground_marks.h"
 #include "game/spyro_speed.h"
 #include "game/trails.h"
@@ -35,6 +36,7 @@ MainLoop::MainLoop(Console& console) : console_(console) {
     m.replace("System_Update_Normal__Fv", update);
     m.replace("GPDoneRender__Fv", finish_frame);
     install_drawing_marks(m);
+    install_far_view(m);
     install_ground_marks(m);
     install_trails(m);
     install_spyro_speed(m);

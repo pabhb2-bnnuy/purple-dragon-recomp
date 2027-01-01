@@ -8,6 +8,8 @@ namespace {
 Function g_draw_cutscene = nullptr;
 bool g_wanted = false;
 std::uint32_t g_levels = 0;  // how many times a level has been drawn
+Function g_find_lights = nullptr;
+std::uint32_t g_near_lights = 0;  // where the game keeps which ones are near
 
 void mark(Cpu* c, std::uint8_t setting, std::uint32_t value) {
     constexpr std::uint32_t kQueue = 0xCC008000;  // where the chip gets its commands from
@@ -20,6 +22,13 @@ void mark(Cpu* c, std::uint8_t setting, std::uint32_t value) {
 void draw_cutscene(Cpu* c) {
     if (g_wanted) mark(c, kSceneMark, ++g_levels);
     g_draw_cutscene(c);
+}
+
+// For each thing, the game finds the lights that are near: fire, crystals, Sparx... But most things
+// ignore them, and so nobody would know which ones there are.
+void find_lights(Cpu* c) {
+    g_find_lights(c);
+    if (g_wanted) mark(c, kLightsMark, load8(c, g_near_lights));
 }
 
 // Makes a function of the game say when it starts and when it ends.
@@ -46,6 +55,11 @@ void install_drawing_marks(Machine& machine) {
     constexpr const char* kCutscene = "Draw__14CutsceneSystemFv";
     g_draw_cutscene = machine.original(kCutscene);
     machine.replace(kCutscene, draw_cutscene);
+    constexpr const char* kLights = "HandleOmniLights__Fv";
+    g_near_lights = machine.symbol("MKLight_LightMask");
+    g_find_lights = machine.original(kLights);
+    machine.replace(kLights, find_lights);
+    Marked<kSkyMark>::install(machine, "DrawEnvDome__5LevelFv");
     Marked<kParticleMark>::install(machine, "Draw__20MKBaseParticleSystemFP6MatrixP9MKVector4");
     Marked<kCastMark>::install(machine, "MKShadow_EndScene__FbbP9MKVector4");
     Marked<kGlowMark>::install(machine, "MKMat_MK2_ApplyGlow__Ff19MKMat_Glow_Viewport");

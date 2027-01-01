@@ -496,14 +496,14 @@ struct GxRenderer::Impl {
         return false;
     }
 
-    static Transform read_transform(const GxState& state) {
+    static Transform read_transform(const GxState& state, bool all_lights) {
         Transform t{};
         for (std::size_t i = 0; i < 4; ++i) t.channels[i] = state.xf[0x100E + i];
         for (std::size_t i = 0; i < 8; ++i) t.texgen[i] = {state.xf[0x1040 + i], state.xf[0x1050 + i], 0, 0};
         t.colour_count = state.xf[0x1009] & 3;
         t.texgen_count = std::min(state.xf[0x103F] & 15, 8u);
         t.use_finals = uses_finals(state, t);
-        const std::size_t lights = light_count(t);
+        const std::size_t lights = all_lights ? t.lights.size() : light_count(t);
         for (std::size_t i = 0; i < lights; ++i) {
             const std::size_t at = 0x600 + i * 16;
             const auto three = [&](std::size_t from) {
@@ -770,6 +770,14 @@ struct GxRenderer::Impl {
                                   static_cast<float>(about.times)};
             maps = kLastMap + 1;
         }
+        // Not the sky, and not leaves and grass: they are thin, and each of their samples would need its own light.
+        const bool covers = (key.blend & 8) && (!(key.blend & 1) || (key.blend & 0xFE1) == 0x4A1);
+        if (sender->view().rich_light && item.solid && item.from_camera && covers && !key.logic && !each_sample &&
+            !state.bp[kSkyMark] && prepared.copies.empty() && is_on(false, item.area) && !is_on(true, item.area)) {
+            key.rich = 1;
+            item.rich = true;
+            p.fog_settings |= state.bp[kLightsMark] << 24;
+        }
         const auto add = [&] {
             const std::size_t first = prepared.items.size();
             bool all_special = true;
@@ -793,7 +801,8 @@ struct GxRenderer::Impl {
         if (second) {
             key.blend = 16;
             key.soft = 0;
-            item.solid = item.soft = false;
+            key.rich = 0;
+            item.solid = item.soft = item.rich = false;
             if ((key.depth & 17) == 17) key.depth = 1 | 2 << 1;  // where the first one was drawn
             p.fixed_alpha = fixed_alpha;
             add();
@@ -860,7 +869,7 @@ struct GxRenderer::Impl {
         }
         if (transform_version != state.transform_version) {
             transform_version = state.transform_version;
-            transform = read_transform(state);
+            transform = read_transform(state, sender->view().rich_light);
         }
         if (prepared.pixels_version != state.pixels_version ||
             prepared.transform_version != state.transform_version || prepared.shape != draw.shape ||
@@ -881,7 +890,9 @@ struct GxRenderer::Impl {
         if (prepared.kind != Item::Draw) return add_effect(prepared.kind, prepared.items.front());
         same &= give_matrices(state, draw.rows);
         const std::size_t transform_size =
-            prepared.all_special ? offsetof(Transform, lights) + light_count(transform) * sizeof(Light) : sizeof transform;
+            !prepared.all_special       ? sizeof transform
+            : sender->view().rich_light ? offsetof(Transform, channels)
+                                        : offsetof(Transform, lights) + light_count(transform) * sizeof(Light);
         same &= give(transform_given, state.transform_version, transform_size / 4,
                      [&](std::uint32_t* to) { std::memcpy(to, &transform, transform_size); });
         if (sender->fsr() > 0 && draw.vertices == GxVertices::Kept && state.xf[0x1026] == 0) {

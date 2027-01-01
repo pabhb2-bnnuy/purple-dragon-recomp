@@ -483,7 +483,7 @@ void GxSender::add_effect(SDL_GPUCommandBuffer* commands, const Item& item) {
 SDL_GPUCommandBuffer* GxSender::send_and_go_on(SDL_GPUCommandBuffer* commands) {
     check(SDL_SubmitGPUCommandBuffer(commands), "The graphics card is not responding");
     given_ = {};
-    given_pixels_ = {};
+    given_pixels_ = given_lights_ = {};
     return check(SDL_AcquireGPUCommandBuffer(device_), "The graphics card is not responding");
 }
 
@@ -605,7 +605,7 @@ void GxSender::enlarge(SDL_GPUCommandBuffer*& commands) {
 void GxSender::draw_items(SDL_GPUCommandBuffer*& commands) {
     upload_shapes(commands);
     given_ = {};
-    given_pixels_ = {};
+    given_pixels_ = given_lights_ = {};
     flat_ = nullptr;
     const std::vector<Item>& items = frame_.items;
     if (std::exchange(frame_.canvas_is_new, false)) {
@@ -775,6 +775,7 @@ void GxSender::draw_on(SDL_GPUCommandBuffer* commands, Layer layer, std::size_t 
         };
         give(given_[0], item.positions, SDL_PushGPUVertexUniformData, 0);
         give(given_[1], item.transform, SDL_PushGPUVertexUniformData, 1);
+        if (item.rich) give(given_lights_, item.transform, SDL_PushGPUFragmentUniformData, 1);
         give(given_[2], item.normals, SDL_PushGPUVertexUniformData, 2);
         give(given_[3], item.finals, SDL_PushGPUVertexUniformData, 3);
         give(given_pixels_, item.pixels, SDL_PushGPUFragmentUniformData, 0);

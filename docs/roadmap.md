@@ -67,13 +67,15 @@ a fight in the first level went down to 80 fps. Now it stays over 300.
 
 ## Phase 6: Better graphics, for who wants them
 A page in the options, where **Original** is the default and looks exactly as before. The colours, the models and
-the mood of 2006 stay. It has to work with any antialiasing, FSR, picture shape and brand of graphics card.
+the mood of 2006 stay, though what is added may be easy to notice, if it is made from what the game
+already has. It has to work with any antialiasing, FSR, picture shape and brand of graphics card.
 
 - [x] The page, with Original, Enhanced, and Custom to choose each one
 - [x] Soft particles: fire and smoke do not end in a straight line where they touch something
 - [x] Contact shadows: a little darker where things meet, like under a rock
 - [x] Shadows with soft edges, and a glow without steps or stripes
-- [ ] See further, and light worked out for each pixel. First, find out if it can be done
+- [x] See farther: things do not appear as Spyro walks, and there is less fog
+- [x] Light worked out for each pixel, with relief and shine that come from the game's own textures and lights
 
 ## Phase 7: Texture packs
 - [ ] Load replacement textures up to 4K

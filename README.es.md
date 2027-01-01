@@ -90,6 +90,8 @@ Entra en **Options → PC Options**, en el menú principal o en la pausa:
 | Contact Shadows | Un poco más oscuro donde las cosas se juntan: bajo las rocas, entre las hojas, a los pies de Spyro |
 | Soft Shadows | Las sombras de Spyro, los enemigos y las cosas ya no tienen el borde cortado a tijera |
 | Smooth Glow | El brillo de cristales, lava y luces no tiene escalones ni rayas. Es un cambio pequeño |
+| See Farther | Vallas, árboles y piedras se ven desde el triple de lejos, y la niebla tarda más en taparlo todo |
+| Detailed Light | La piedra, la arena, la madera y las escamas de Spyro tienen relieve y brillan, y el fuego ilumina lo que tiene cerca |
 
 Se guardan en `settings.ini`, junto a tus partidas: `Juegos guardados\Purple Dragon Recomp` (`Saved
 Games`), en tu carpeta de usuario. Las partidas son archivos `.gci` normales, un formato que usan las herramientas de

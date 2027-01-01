@@ -57,6 +57,8 @@ The game's own functions, written again. `MainLoop` drives it at any frame rate,
 `ground_marks.cpp` corrects a mistake of the original: footprints, and the earth of each step, covered the fire.
 `drawing_marks.cpp` tells the renderer when the level is complete and which shapes are particles, shadows or glow, with
 settings that the graphics chip did not have. It writes them only if an enhancement needs them.
+`far_view.cpp` makes things be seen from farther away, and moves the fog. The game decides with the same numbers
+which enemies wake up, so they only change while it looks for what to draw.
 
 The rest is for the options:
 
@@ -151,6 +153,11 @@ frame it waits until the one before has been sent.
   The game leaves in the alpha of the picture where the shadows of things fall, and then darkens it with one large
   shape. With soft shadows we draw that step instead: the same darkness, spread over the surface where it falls. The
   glow is the game's own too, and only the last step, where it is added to the picture, is ours.
+- Detailed light is in `gx.hlsl` itself, after `#ifdef RICH`, and only in the shaders made for a single combination:
+  until one is ready, that shape is drawn as in the original. It takes the relief from the first texture of each
+  shape, as if what is dark were deep. The game paints most of its light in the vertices, so the relief only makes that
+  light stronger or weaker, and the average stays. The lights that are near, like fire, come from the game, which
+  finds them for each shape even if it then ignores them.
 
 Shaders are HLSL, compiled during the build with the Windows SDK's `dxc`.
 

@@ -56,6 +56,10 @@ constexpr Text kSoftShadows{"Soft Shadows", "Sombras suaves", "Ombres douces", "
                             "Ombre morbide", "Zachte schaduw"};
 constexpr Text kSmoothGlow{"Smooth Glow", "Brillo suave", "Lueur douce", "Sanftes Leuchten", "Bagliore morbido",
                            "Zachte gloed"};
+constexpr Text kFarView{"See Farther", "Ver más lejos", "Voir plus loin", "Größere Sichtweite", "Vista più lontana",
+                        "Verder kijken"};
+constexpr Text kRichLight{"Detailed Light", "Luz con relieve", "Lumière en relief", "Plastisches Licht",
+                          "Luce in rilievo", "Licht met reliëf"};
 constexpr Text kOn{"On", "Sí", "Oui", "Ein", "Sì", "Aan"};
 constexpr Text kOff{"Off", "No", "Non", "Aus", "No", "Uit"};
 
@@ -259,6 +263,8 @@ std::vector<MenuPage> make_options_pages(const OptionsPage& page, std::string_vi
     looks.options.push_back(enhancement(kContactShadows, &Enhancements::contact_shadows));
     looks.options.push_back(enhancement(kSoftShadows, &Enhancements::soft_shadows));
     looks.options.push_back(enhancement(kSmoothGlow, &Enhancements::smooth_glow));
+    looks.options.push_back(enhancement(kFarView, &Enhancements::far_view));
+    looks.options.push_back(enhancement(kRichLight, &Enhancements::rich_light));
     return {std::move(out), std::move(looks)};
 }
 

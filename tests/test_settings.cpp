@@ -53,7 +53,7 @@ void test_nonsense_is_ignored() {
 
 void test_enhancements() {
     Settings s;
-    s.custom = {true, false, false, true};
+    s.custom = {true, false, false, true, false, true};
     CHECK(enhancements(s) == Enhancements{});  // nothing changes until the player asks for it
     s.graphics = Graphics::Enhanced;
     CHECK(enhancements(s) == kAllEnhancements);

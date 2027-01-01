@@ -21,7 +21,12 @@ struct Light {
     float4 direction;
 };
 
-cbuffer Transform : register(b1, space1) {
+#ifdef PIXEL_SIDE  // with RICH, pixels need the lights too
+#define TRANSFORM_PLACE register(b1, space3)
+#else
+#define TRANSFORM_PLACE register(b1, space1)
+#endif
+cbuffer Transform : TRANSFORM_PLACE {
     float4 projection[4];
     float4 ambient[2];
     float4 material[2];
@@ -78,6 +83,12 @@ struct PixelInput {
     PLACE float4 colour0 : TEXCOORD0;
     PLACE float4 colour1 : TEXCOORD1;
     PLACE float3 uv[8] : TEXCOORD2;
+#ifdef RICH
+    float3 place : TEXCOORD10;  // from the camera
+    float3 normal : TEXCOORD11;
+    float4 raw0 : TEXCOORD12;  // the colours before the lights
+    float4 raw1 : TEXCOORD13;
+#endif
 };
 
 float4 light_channel(uint settings, float4 vertex, float4 ambient_colour, float4 material_colour,
@@ -144,6 +155,12 @@ PixelInput vertex_main(VertexInput input) {
             lit[c].a = light_channel(CHANNELS[c + 2], colours[c], ambient[c], material[c], position, normal).a;
         }
     }
+#ifdef RICH
+    output.place = position;
+    output.normal = normal;
+    output.raw0 = input.colour0;
+    output.raw1 = input.colour1;
+#endif
     output.colour0 = lit[0];
     output.colour1 = lit[1];
 
@@ -348,6 +365,110 @@ void run_stage(inout Mixer mixer, Stage stage) {
     mixer.sure_alphas[as >> 22 & 3] = clamps_alpha;
 }
 
+#ifdef RICH
+// Light for each pixel, which the game does not have: it lights the corners of each shape, or has the
+// light painted in them. All of this comes from what is already there: the relief from the drawing in
+// the texture, where what is darker is deeper, and the shine from the level's own lights.
+static const float kRelief = 12, kShine = 1, kGlare = 1.5;
+
+float grey(float3 colour) { return dot(colour, float3(0.299, 0.587, 0.114)); }
+
+struct Surface {
+    float3 smooth, rough;  // which way it faces, without and with the relief
+    float3 to_eye;
+    float gloss;           // pale parts of a texture shine more
+};
+
+Surface find_surface(PixelInput input, Mixer mixer) {
+    Surface surface;
+    float3 across = ddx(input.place), down = ddy(input.place);
+    surface.to_eye = -normalize(input.place);
+    float3 flat = normalize(cross(across, down));
+    if (dot(flat, surface.to_eye) < 0) flat = -flat;
+    surface.smooth = dot(input.normal, input.normal) > 0.01 ? normalize(input.normal) : flat;
+    surface.rough = surface.smooth;
+    surface.gloss = 0.3;
+#ifdef RELIEF_MAP
+    float2 scale = scales[RELIEF_MAP].xy, uv = mixer.uvs[RELIEF_COORDINATE] * scale;
+    float2 dx = mixer.dx[RELIEF_COORDINATE] * scale, dy = mixer.dy[RELIEF_COORDINATE] * scale;
+    float2 size;
+    textures[RELIEF_MAP].GetDimensions(size.x, size.y);
+    // A point of the texture to each side, or a pixel if they are smaller than that.
+    float2 far = max(1 / size, abs(dx) + abs(dy));
+    float left = grey(sample_texture(RELIEF_MAP, uv - float2(far.x, 0), dx, dy).rgb);
+    float right = grey(sample_texture(RELIEF_MAP, uv + float2(far.x, 0), dx, dy).rgb);
+    float up = grey(sample_texture(RELIEF_MAP, uv - float2(0, far.y), dx, dy).rgb);
+    float below = grey(sample_texture(RELIEF_MAP, uv + float2(0, far.y), dx, dy).rgb);
+    // Which way the texture goes over the surface.
+    float3 a = cross(down, surface.smooth), b = cross(surface.smooth, across);
+    float3 along_u = a * dx.x + b * dy.x, along_v = a * dx.y + b * dy.y;
+    float longest = max(dot(along_u, along_u), dot(along_v, along_v));
+    if (longest > 0) {
+        float2 rises = float2(right - left, below - up);
+        // The console's textures are compressed in little squares, which are not part of the drawing.
+        float amount = dot(rises, rises);
+        rises *= amount / (amount + 0.004);
+        float3 slope = (rises.x * along_u + rises.y * along_v) / sqrt(longest);
+        surface.rough = normalize(surface.smooth - kRelief * slope);
+    }
+    surface.gloss = saturate((left + right + up + below) * 0.25 + 0.1);
+#endif
+    return surface;
+}
+
+// Mostly what the relief adds: if all of a floor shone at once, it would only be paler.
+float shine(Surface surface, float3 towards) {
+    float3 middle = normalize(towards + surface.to_eye);
+    float2 facing = saturate(float2(dot(surface.rough, middle), dot(surface.smooth, middle)));
+    float2 shines = pow(facing, 28);
+    return max(0, shines.x - 0.7 * shines.y) * saturate(dot(surface.smooth, towards) * 4);
+}
+
+// Two of the level's three far lights come from above, one from each side. The other one comes from
+// below. The first one rules, or the relief of one would undo that of the other.
+static const float kAbove[3] = {0, 1, 0.3};
+
+float3 towards_far(uint i) { return normalize(lights[i].position.xyz + float3(0, 1e-6, 0)); }  // never nothing
+
+// How much lighter or darker the relief makes it. It is around 1, as the light itself is already painted.
+float relief(Surface surface) {
+    float rough = 0.25, smooth = 0.25;
+    [unroll] for (uint i = 1; i < 3; ++i) {
+        float3 towards = towards_far(i);
+        float r = dot(surface.rough, towards) * 0.5 + 0.5, s = dot(surface.smooth, towards) * 0.5 + 0.5;
+        rough += kAbove[i] * r * r;
+        smooth += kAbove[i] * s * s;
+    }
+    return rough / smooth;
+}
+
+float3 enrich(float3 colour, PixelInput input, Surface surface, bool lit) {
+    float3 painted = saturate(input.colour0.rgb);
+    float3 light = relief(surface), added = 0;
+    // The shine has the colour of the light that is painted there, and is not seen where there is none.
+    [unroll] for (uint i = 1; i < 3; ++i) {
+        added += painted * kAbove[i] * shine(surface, towards_far(i));
+    }
+    uint near = fog_settings >> 24;
+    [unroll] for (uint n = 3; n < 8; ++n) {
+        [branch] if (near >> n & 1) {
+            float3 towards = lights[n].position.xyz - input.place;
+            float squared = max(dot(towards, towards), 1e-6);
+            towards /= sqrt(squared);
+            float strength = 1 / max(dot(lights[n].distance.xyz, float3(1, sqrt(squared), squared)), 1e-3);
+            float3 arrives = lights[n].colour.rgb * min(strength, 4);
+            if (!lit) light += arrives * kGlare * saturate(dot(surface.rough, towards));
+            added += arrives * shine(surface, towards);
+        }
+    }
+    // What is black, like a shadow on the ground, has no shine.
+    added *= kShine * surface.gloss * saturate(grey(colour) * 4);
+    // What is already pale gets less, so that it does not end up white.
+    float3 result = colour * light / (1 + colour * max(0, light - 1));
+    return result + added * (1 - saturate(result));
+}
+#endif
+
 // The colour of a pixel, before it is mixed with what is behind. Ends here if it is invisible.
 float4 shade(PixelInput input) {
     Mixer mixer;
@@ -359,6 +480,17 @@ float4 shade(PixelInput input) {
     }
     mixer.vertex_colours[0] = round(saturate(input.colour0) * 255);
     mixer.vertex_colours[1] = round(saturate(input.colour1) * 255);
+#ifdef RICH
+    Surface surface = find_surface(input, mixer);
+    bool lit = false;  // whether the game itself adds the lights that are near
+    float4 raw[2] = {input.raw0, input.raw1};
+    [unroll] for (uint c = 0; c < 2; ++c) {
+        if (c >= COLOUR_COUNT || !(CHANNELS[c] & 2) || !(CHANNELS[c] >> 2 & 0x1E0F)) continue;
+        lit = true;
+        mixer.vertex_colours[c].rgb = round(saturate(light_channel(CHANNELS[c], raw[c], ambient[c], material[c],
+                                                                   input.place, surface.rough).rgb) * 255);
+    }
+#endif
     for (uint r = 0; r < 4; ++r) {
         mixer.regs[r] = registers[r];
         mixer.sure_colours[r] = mixer.sure_alphas[r] = false;
@@ -383,6 +515,9 @@ float4 shade(PixelInput input) {
 #endif
 
     float3 colour = result.rgb / 255.0;
+#ifdef RICH
+    colour = enrich(colour, input, surface, lit);
+#endif
     uint fog = FOG >> 1 & 7;
     if (fog != 0) {
         float depth = input.position.z;

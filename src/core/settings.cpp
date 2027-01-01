@@ -88,6 +88,10 @@ void read_setting(Settings& s, std::string_view name, std::string_view value) {
         read_into(s.custom.soft_shadows, value);
     } else if (name == "smooth_glow") {
         read_into(s.custom.smooth_glow, value);
+    } else if (name == "far_view") {
+        read_into(s.custom.far_view, value);
+    } else if (name == "rich_light") {
+        read_into(s.custom.rich_light, value);
     } else if (name == "vsync") {
         read_into(s.vsync, value);
     } else if (name == "frame_limit") {
@@ -142,6 +146,8 @@ std::string write_settings(const Settings& s) {
         "A little shadow in corners, and where things touch");
     add("soft_shadows", yes_or_no(s.custom.soft_shadows), "The shadows of characters and things have soft edges");
     add("smooth_glow", yes_or_no(s.custom.smooth_glow), "What shines around lights and lava has no steps");
+    add("far_view", yes_or_no(s.custom.far_view), "Things are seen from farther away, with less fog");
+    add("rich_light", yes_or_no(s.custom.rich_light), "Surfaces have relief and shine, and fire lights up what is near");
     add("vsync", yes_or_no(s.vsync), "yes waits for the screen, so that the picture does not tear");
     add("frame_limit", std::to_string(s.frame_limit), "The most frames in a second. 0 is no limit");
     add("show_fps", yes_or_no(s.show_fps), "yes shows the frames of each second on the screen");

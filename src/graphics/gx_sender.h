@@ -118,6 +118,7 @@ private:
     // What the shaders were given last. SDL keeps it until something else takes its place.
     std::array<Block, 4> given_;  // to the vertices, by number
     Block given_pixels_;
+    Block given_lights_;  // also to the pixels
     GxView view_;
     Uint32 window_width_ = 0, window_height_ = 0;
     std::atomic<double> send_time_ = 0, wait_time_ = 0;

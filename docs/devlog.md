@@ -441,3 +441,34 @@ of antialiasing, both kinds of FSR, 4:3 and 32:9, and changing it from the pause
 **Not checked:** NVIDIA and Intel cards. 4K. The new texts, on screen in other languages than English. The heaviest
 fights of the later levels. And there was again one long frame, of 240 ms, waiting for the card. It did not
 come back in two more measurements nor in two long ones, and we still do not know why.
+
+## 1 January 2027: seeing farther, and light with relief
+
+**Asked for:** the last part of the enhancements. First, only whether it could be done. We advised against the light for
+each pixel, as it was hardly visible. The answer was to do both, and to make them something to be impressed by, even if
+they leave 2006 a little, as long as they are made from what the game already has.
+
+**What worked**
+- Asking what the textures already know. Whoever painted them drew cracks, scales and ripples with their light and
+  shadow. Taking what is dark as deep gives relief to all of it, with no new textures.
+- Using the game's own lights. For each thing it finds the fire, crystals and Sparx that are near, and then mostly
+  ignores them. Now Sparx lights up the dark walls that he flies by.
+- Looking for everything that reads a number before changing it. The distance at which things are drawn also decides
+  which enemies wake up. It only changes while the game looks for what to draw, so they wake up where they always did.
+
+**What didn't**
+- The first version put a blue haze on the ground. One of the three lights of each level comes from below.
+- The sky had relief too, and looked like plaster.
+- Pale sand shone so much that Spyro's shadow was lost in it. Now only the relief shines, and what is already pale
+  gets less.
+- A light around the edge of the characters, which never reached them. We took it out.
+- One of our tests wrote the setting of FSR wrong, so it tested something else. We saw it and did it again.
+
+**Checked by script:** with the original look, 45 pictures in 15 parts of the levels are the same as before, byte by
+byte. In one round of three, one picture was different. It was not in the next one, and we do not know why.
+Enhanced, 15 parts of levels, without antialiasing and with it, both kinds of FSR, 4:3 and 32:9, and changing it
+from the pause. The page on screen in Spanish, German and French. The slowest place measured runs at 204 fps.
+[All the numbers](timing.md#the-enhancements).
+
+**Not checked:** NVIDIA and Intel cards. 4K. Dutch and Italian on screen. The heaviest fights of the later levels.
+Leaves and grass do not have relief: they are lit in another way.

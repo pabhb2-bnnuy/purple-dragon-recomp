@@ -46,7 +46,7 @@ struct Pixels {
     std::array<Float4, 4> registers, constants;  // whole numbers
     Float4 fog_colour;
     float fog_a, fog_b, fog_c;
-    std::uint32_t fog_settings, alpha_test;
+    std::uint32_t fog_settings, alpha_test;  // the highest 8 bits of the first are the lights that are near
     float fixed_alpha;
     std::uint32_t logic_operation, stage_count;
     std::array<Float4, 8> scales;
@@ -76,6 +76,7 @@ struct Item {
     bool of_scene = false;  // from the camera, or made out of what it sees
     bool solid = false;  // writes its depth
     bool soft = false;   // needs to know how far what is behind is
+    bool rich = false;   // needs the lights for each pixel
     Uint32 first_index = 0, index_count = 0;
     Block positions, normals, finals, transform, pixels;  // in the effects, the last one is GxEffects::About
     std::array<SDL_GPUTextureSamplerBinding, kTextureCount> textures{};
