@@ -147,9 +147,9 @@ void test_kept_list() {
     };
     GxShapes& shapes = chip.seen.shapes;
     const auto x = [&](const GxDraw& of, std::size_t i) {
-        const std::size_t vertex = shapes.indices.data()[of.first_index + i];
-        const auto& from = of.vertices == GxVertices::Kept ? shapes.kept : shapes.vertices;
-        return from.data()[vertex - (of.vertices == GxVertices::Kept ? shapes.kept_before : 0)].position[0];
+        if (of.vertices != GxVertices::Kept) return shapes.vertices.data()[shapes.indices.data()[of.first_index + i]].position[0];
+        const std::size_t vertex = shapes.kept_indices.data()[of.first_index + i - shapes.kept_indices_before];
+        return shapes.kept.data()[vertex - shapes.kept_before].position[0];
     };
     CHECK(draw().vertices == GxVertices::Plain);
     CHECK(chip.seen.draws.size() == 2 && shapes.kept.size() == 0);
@@ -163,7 +163,8 @@ void test_kept_list() {
 
     // The next picture. What is behind the elements that it uses does not matter.
     shapes.kept.shorten(0);
-    shapes.kept_before = 6;
+    shapes.kept_indices.shorten(0);
+    shapes.kept_before = shapes.kept_indices_before = 6;
     chip.memory[16 + 5 * 2] = 9;
     draw();
     CHECK(shapes.kept.size() == 0);

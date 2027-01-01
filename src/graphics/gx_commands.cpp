@@ -347,7 +347,7 @@ void GxCommands::set_bp(std::uint32_t value) {
         listener_.copy(state_);
         if ((value & 0x4000) && listener_.shapes.kept_before > kMostKept) {  // the picture is finished
             kept_lists_.clear();
-            listener_.shapes.kept_before = 0;
+            listener_.shapes.kept_before = listener_.shapes.kept_indices_before = 0;
         }
     }
 }
@@ -522,23 +522,20 @@ bool GxCommands::draw_kept(std::uint32_t address, std::span<const std::uint8_t> 
             return false;
         }
     }
-    if (kept.indices.empty()) return true;
-    GxShapes& shapes = listener_.shapes;
+    if (kept.index_count == 0) return true;
     draw_.shape = GxShape::Triangles;
     draw_.vertices = GxVertices::Kept;
     draw_.first_vertex = 0;
-    draw_.first_index = shapes.indices.size();
-    draw_.index_count = kept.indices.size();
-    std::ranges::copy(kept.indices, shapes.indices.add(kept.indices.size()));
+    draw_.first_index = kept.first_index;
+    draw_.index_count = kept.index_count;
     draw(kept.about);
     return true;
 }
 
 bool GxCommands::keep(std::span<const std::uint8_t> list, const GxLayout& l, KeptList& kept) {
     GxShapes& shapes = listener_.shapes;
-    const std::size_t before = shapes.kept.size();
+    const std::size_t before = shapes.kept.size(), indices_before = shapes.kept_indices.size();
     std::array<Used, 12> used;
-    kept.indices.clear();
     kept.about = {};
     for (std::size_t at = 0; at < list.size();) {
         const std::uint8_t command = list[at];
@@ -551,6 +548,7 @@ bool GxCommands::keep(std::span<const std::uint8_t> list, const GxLayout& l, Kep
         if (command < 0x80 || (command & 7) != (list[0] & 7) || are_lines(command) || at + size > list.size() ||
             at + 3 > list.size()) {
             shapes.kept.shorten(before);
+            shapes.kept_indices.shorten(indices_before);
             return false;
         }
         const auto first = static_cast<std::uint32_t>(shapes.kept_before + shapes.kept.size());
@@ -560,14 +558,14 @@ bool GxCommands::keep(std::span<const std::uint8_t> list, const GxLayout& l, Kep
         kept.about.rows.positions = std::max(kept.about.rows.positions, about.rows.positions);
         kept.about.rows.normals = std::max(kept.about.rows.normals, about.rows.normals);
         used_ = nullptr;
-        const std::size_t joined = kept.indices.size();
-        kept.indices.resize(joined + count * 3);
-        std::uint32_t* const start = kept.indices.data() + joined;
+        const std::size_t joined = shapes.kept_indices.size();
+        std::uint32_t* const start = shapes.kept_indices.add(count * 3);
         const auto* const end = join(command, first, static_cast<std::uint32_t>(count), start);
-        kept.indices.resize(joined + static_cast<std::size_t>(end - start));
+        shapes.kept_indices.shorten(joined + static_cast<std::size_t>(end - start));
         at += size;
     }
-    kept.indices.shrink_to_fit();
+    kept.first_index = shapes.kept_indices_before + indices_before;
+    kept.index_count = shapes.kept_indices.size() - indices_before;
     kept.parts.clear();
     for (std::size_t i = 0; i < used.size(); ++i) {
         if (used[i].size == 0) continue;

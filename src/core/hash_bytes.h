@@ -1,33 +1,40 @@
 #pragma once
 
 #include <array>
-#include <bit>
 #include <cstdint>
 #include <cstring>
 #include <span>
 
+#include <immintrin.h>
+
 namespace purple {
 
 // Not for secrets: only to notice whether something changed. Megabytes go through this in every
-// frame, so it mixes four words at a time, each on its own.
+// frame, so it uses a step of AES, which processors do in hardware: eight blocks of 16 bytes at a
+// time, each on its own. Two that differ in a single block never give the same.
 inline std::uint64_t hash_bytes(std::span<const std::uint8_t> data) {
-    const auto mix = [](std::uint64_t hash, std::uint64_t word) {
-        return std::rotl(hash ^ word * 0xC2B2AE3D27D4EB4Full, 31) * 0x9E3779B185EBCA87ull;
-    };
-    std::array<std::uint64_t, 4> hashes{1, 2, 3, 4};
-    for (; data.size() >= 32; data = data.subspan(32)) {
-        std::array<std::uint64_t, 4> words;
-        std::memcpy(words.data(), data.data(), 32);
-        for (std::size_t i = 0; i < 4; ++i) hashes[i] = mix(hashes[i], words[i]);
+    constexpr std::size_t kBlock = 16, kLanes = 8;
+    const auto load = [](const std::uint8_t* from) { return _mm_loadu_si128(reinterpret_cast<const __m128i*>(from)); };
+    std::array<__m128i, kLanes> lanes;
+    for (std::size_t i = 0; i < kLanes; ++i) lanes[i] = _mm_set_epi64x(static_cast<long long>(i + 1), 0x9E3779B185EBCA87);
+
+    const std::uint8_t* at = data.data();
+    std::size_t left = data.size();
+    for (; left >= kBlock * kLanes; left -= kBlock * kLanes, at += kBlock * kLanes) {
+        for (std::size_t i = 0; i < kLanes; ++i) lanes[i] = _mm_aesenc_si128(lanes[i], load(at + i * kBlock));
     }
-    std::uint64_t hash = data.size();
-    for (const std::uint64_t one : hashes) hash = mix(hash, one);
-    for (; !data.empty(); data = data.subspan(std::min<std::size_t>(data.size(), 8))) {
-        std::uint64_t word = 0;
-        std::memcpy(&word, data.data(), std::min<std::size_t>(data.size(), 8));
-        hash = mix(hash, word);
+    std::size_t lane = 0;
+    for (; left >= kBlock; left -= kBlock, at += kBlock, ++lane) lanes[lane] = _mm_aesenc_si128(lanes[lane], load(at));
+    if (left > 0) {
+        std::array<std::uint8_t, kBlock> rest{};
+        std::memcpy(rest.data(), at, left);
+        lanes[lane] = _mm_aesenc_si128(lanes[lane], load(rest.data()));
     }
-    return hash;
+
+    __m128i all = _mm_set_epi64x(static_cast<long long>(data.size()), 0x27D4EB2F165667C5);
+    for (const __m128i& one : lanes) all = _mm_aesenc_si128(all, one);
+    for (int i = 0; i < 3; ++i) all = _mm_aesenc_si128(all, lanes[0]);
+    return static_cast<std::uint64_t>(_mm_cvtsi128_si64(all));
 }
 
 }  // namespace purple

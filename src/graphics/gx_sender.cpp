@@ -70,7 +70,7 @@ GxSender::~GxSender() {
     SDL_ReleaseGPUSampler(device_, sampler_);
     SDL_ReleaseGPUGraphicsPipeline(device_, copy_pipeline_);
     SDL_ReleaseGPUGraphicsPipeline(device_, show_pipeline_);
-    for (const Buffer& used : {vertices_, kept_vertices_, indices_}) SDL_ReleaseGPUBuffer(device_, used.buffer);
+    for (const Buffer& used : {vertices_, indices_, kept_vertices_, kept_indices_}) SDL_ReleaseGPUBuffer(device_, used.buffer);
     SDL_ReleaseGPUTransferBuffer(device_, shape_staging_.buffer);
     SDL_ReleaseGPUTransferBuffer(device_, texture_staging_.buffer);
 }
@@ -263,16 +263,22 @@ SDL_GPUBuffer* GxSender::create_buffer(std::size_t size, SDL_GPUBufferUsageFlags
 void GxSender::upload_shapes(SDL_GPUCommandBuffer* commands) {
     const GxShapes& shapes = frame_.shapes;
     const std::size_t plain_bytes = shapes.vertices.bytes(), wide_bytes = shapes.wide_vertices.bytes();
-    const std::size_t index_bytes = shapes.indices.bytes(), new_bytes = shapes.kept.bytes();
-    const std::size_t old_bytes = shapes.kept_before * sizeof(GxVertex);
-    const std::size_t all = plain_bytes + wide_bytes + index_bytes + new_bytes;
+    const std::size_t index_bytes = shapes.indices.bytes();
+    const std::size_t kept_bytes = shapes.kept.bytes(), kept_index_bytes = shapes.kept_indices.bytes();
+    const std::size_t all = plain_bytes + wide_bytes + index_bytes + kept_bytes + kept_index_bytes;
     if (all == 0) return;
     const SlowNote note("sending shapes");
     std::uint8_t* const to = open(shape_staging_, all);
-    std::memcpy(to, shapes.vertices.data(), plain_bytes);
-    std::memcpy(to + plain_bytes, shapes.wide_vertices.data(), wide_bytes);
-    std::memcpy(to + plain_bytes + wide_bytes, shapes.indices.data(), index_bytes);
-    std::memcpy(to + all - new_bytes, shapes.kept.data(), new_bytes);
+    std::size_t written = 0;
+    const auto write = [&](const auto& list) {
+        std::memcpy(to + written, list.data(), list.bytes());
+        written += list.bytes();
+    };
+    write(shapes.vertices);
+    write(shapes.wide_vertices);
+    write(shapes.indices);
+    write(shapes.kept);
+    write(shapes.kept_indices);
     SDL_UnmapGPUTransferBuffer(device_, shape_staging_.buffer);
 
     SDL_GPUCopyPass* const pass = SDL_BeginGPUCopyPass(commands);
@@ -293,15 +299,20 @@ void GxSender::upload_shapes(SDL_GPUCommandBuffer* commands) {
     upload(vertices_, 0, plain_bytes + wide_bytes, true);
     make_room(indices_, index_bytes, SDL_GPU_BUFFERUSAGE_INDEX);
     upload(indices_, 0, index_bytes, true);
-    if (old_bytes + new_bytes > kept_vertices_.room) {
-        const std::size_t room = std::max<std::size_t>((old_bytes + new_bytes) * 2, 8 << 20);
-        const Buffer larger{create_buffer(room, SDL_GPU_BUFFERUSAGE_VERTEX), room};
-        const SDL_GPUBufferLocation old{kept_vertices_.buffer, 0}, start{larger.buffer, 0};
-        if (old_bytes > 0) SDL_CopyGPUBufferToBuffer(pass, &old, &start, static_cast<Uint32>(old_bytes), false);
-        SDL_ReleaseGPUBuffer(device_, kept_vertices_.buffer);
-        kept_vertices_ = larger;
-    }
-    upload(kept_vertices_, old_bytes, new_bytes, old_bytes == 0);
+    // Adds the new ones after those that were there.
+    const auto keep = [&](Buffer& buffer, std::size_t old_bytes, std::size_t new_bytes, SDL_GPUBufferUsageFlags usage) {
+        if (old_bytes + new_bytes > buffer.room) {
+            const std::size_t room = std::max<std::size_t>((old_bytes + new_bytes) * 2, 8 << 20);
+            const Buffer larger{create_buffer(room, usage), room};
+            const SDL_GPUBufferLocation old{buffer.buffer, 0}, start{larger.buffer, 0};
+            if (old_bytes > 0) SDL_CopyGPUBufferToBuffer(pass, &old, &start, static_cast<Uint32>(old_bytes), false);
+            SDL_ReleaseGPUBuffer(device_, buffer.buffer);
+            buffer = larger;
+        }
+        upload(buffer, old_bytes, new_bytes, old_bytes == 0);
+    };
+    keep(kept_vertices_, shapes.kept_before * sizeof(GxVertex), kept_bytes, SDL_GPU_BUFFERUSAGE_VERTEX);
+    keep(kept_indices_, shapes.kept_indices_before * sizeof(std::uint32_t), kept_index_bytes, SDL_GPU_BUFFERUSAGE_INDEX);
     SDL_EndGPUCopyPass(pass);
 }
 
@@ -383,6 +394,7 @@ void GxSender::draw_items(SDL_GPUCommandBuffer* commands) {
     frame_.shapes.vertices.shorten(0);
     frame_.shapes.wide_vertices.shorten(0);
     frame_.shapes.kept.shorten(0);
+    frame_.shapes.kept_indices.shorten(0);
     frame_.shapes.indices.shorten(0);
     frame_.numbers.shorten(0);
 }
@@ -478,12 +490,14 @@ void GxSender::draw_on(SDL_GPUCommandBuffer* commands, bool below, std::size_t f
             bound_pipeline = item.pipeline;
         }
         if (bound_vertices != item.vertices) {
-            const SDL_GPUBufferBinding index{indices_.buffer, 0};
             const bool kept = item.vertices == GxVertices::Kept, wide = item.vertices == GxVertices::Wide;
             const SDL_GPUBufferBinding vertex{kept ? kept_vertices_.buffer : vertices_.buffer,
                                               wide ? static_cast<Uint32>(frame_.shapes.vertices.bytes()) : 0};
+            const SDL_GPUBufferBinding index{kept ? kept_indices_.buffer : indices_.buffer, 0};
             SDL_BindGPUVertexBuffers(pass, 0, &vertex, 1);
-            if (!bound_vertices) SDL_BindGPUIndexBuffer(pass, &index, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            if (!bound_vertices || kept != (bound_vertices == GxVertices::Kept)) {
+                SDL_BindGPUIndexBuffer(pass, &index, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            }
             bound_vertices = item.vertices;
         }
         const auto same_texture = [](const SDL_GPUTextureSamplerBinding& a, const SDL_GPUTextureSamplerBinding& b) {

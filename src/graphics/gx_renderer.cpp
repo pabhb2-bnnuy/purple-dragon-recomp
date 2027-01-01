@@ -714,7 +714,7 @@ struct GxRenderer::Impl {
         // nothing uses a copy of the picture, it is not made.
         const bool seen = !prepared.items.empty() && (prepared.copies.empty() || can_be_seen(state, draw));
         if (!seen) {
-            shapes.indices.shorten(draw.first_index);
+            if (draw.vertices != GxVertices::Kept) shapes.indices.shorten(draw.first_index);
             if (draw.vertices == GxVertices::Wide) shapes.wide_vertices.shorten(draw.first_vertex);
             if (draw.vertices == GxVertices::Plain) shapes.vertices.shorten(draw.first_vertex);
             return;
@@ -729,7 +729,8 @@ struct GxRenderer::Impl {
         current.triangles += count / 3;
         // Two shapes with the same settings are one longer shape. If they are drawn in two steps, all
         // of the first step can go before the second one, unless it looks at what that one writes.
-        if (same && joinable && prepared.all_joinable) {
+        const auto follows = [&] { return frame.items.back().first_index + frame.items.back().index_count == draw.first_index; };
+        if (same && joinable && prepared.all_joinable && follows()) {
             for (std::size_t i = 0; i < prepared.items.size(); ++i) {
                 frame.items[frame.items.size() - 1 - i].index_count += count;
             }
@@ -889,10 +890,12 @@ struct GxRenderer::Impl {
         const bool is_new = next.flat != frame.canvas.flat;
         frame.shown = shown;
         const std::size_t kept = shapes.kept_before + shapes.kept.size();
+        const std::size_t kept_indices = shapes.kept_indices_before + shapes.kept_indices.size();
         std::swap(shapes, frame.shapes);
         sender->send(frame);
         std::swap(shapes, frame.shapes);
         shapes.kept_before = kept;
+        shapes.kept_indices_before = kept_indices;
         frame.canvas = next;
         frame.canvas_is_new = is_new;
 

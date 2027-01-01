@@ -60,11 +60,12 @@ private:
 struct GxShapes {
     GxList<GxVertex> vertices;
     GxList<GxWideVertex> wide_vertices;
-    // Those of models that do not change. They stay in the graphics card: these are only the new
-    // ones, and there were `kept_before` when the picture started.
-    GxList<GxVertex> kept;
-    std::size_t kept_before = 0;
     GxList<std::uint32_t> indices;
+    // Those of models that do not change. They stay in the graphics card: these are only the new
+    // ones, and there were as many as the other two numbers say when the picture started.
+    GxList<GxVertex> kept;
+    GxList<std::uint32_t> kept_indices;
+    std::size_t kept_before = 0, kept_indices_before = 0;
 };
 
 enum class GxShape { Triangles, Lines };
@@ -92,7 +93,8 @@ struct GxDraw {
     GxVertices vertices = GxVertices::Plain;
     bool opaque_colours = true;  // no vertex colour is see-through
     GxRows rows;  // of the matrices that it uses
-    std::size_t first_vertex = 0, first_index = 0;  // the first vertex does not matter if they are kept
+    // In the lists. If they are kept, the first vertex does not matter, and the index is one of the kept.
+    std::size_t first_vertex = 0, first_index = 0;
     std::size_t index_count = 0;
 };
 
@@ -194,7 +196,7 @@ private:
             std::uint32_t address, size;
         };
         std::vector<Part> parts;
-        std::vector<std::uint32_t> indices;
+        std::size_t first_index = 0, index_count = 0;  // of those that are kept
         About about;
         unsigned changes = 0;  // times that the game wrote something else there
     };

@@ -75,7 +75,7 @@ private:
         SDL_GPUBuffer* buffer = nullptr;
         std::size_t room = 0;
     };
-    Buffer vertices_, kept_vertices_, indices_;  // GxShapes says what the kept ones are
+    Buffer vertices_, indices_, kept_vertices_, kept_indices_;  // GxShapes says what the kept ones are
     // Memory that the graphics card can copy from. It is used again in every frame.
     struct Staging {
         SDL_GPUTransferBuffer* buffer = nullptr;
