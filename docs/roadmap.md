@@ -79,6 +79,7 @@ already has. It has to work with any antialiasing, FSR, picture shape and brand 
 - [x] Rays of the sun between trees, rocks and ruins
 - [x] Light that bounces: lava, crystals and fire give their colour to what is near
 - [x] Reflections in ice, pools, crystals and polished floors
+- [x] Cutscenes with the background out of focus, as in a film
 
 ## Phase 7: Texture packs
 - [ ] Load replacement textures up to 4K

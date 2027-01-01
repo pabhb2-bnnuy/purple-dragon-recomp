@@ -171,6 +171,9 @@ frame it waits until the one before has been sent.
   name. Their shapes are drawn again with `mirror.hlsl`, only to know which pixels they cover and which way they face.
   From each of those we follow the light back over the picture until it meets something, or the sky. What is not on
   the screen cannot be reflected, so there the surface looks as usual.
+- Film focus works in the cutscenes that the game draws, not while playing or in videos. `game/film_camera.cpp` follows
+  the camera and the characters of the cutscene, and says from how far to how far things are in focus. The rest is
+  blurred before the energy, the texts and the subtitles are drawn, so none of those is.
 - The game says when each part of the picture is done with marks: see `core/drawing_marks.h`.
 
 Shaders are HLSL, compiled during the build with the Windows SDK's `dxc`.

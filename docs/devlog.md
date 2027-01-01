@@ -556,3 +556,26 @@ antialiasing, FSR, 4:3 and 32:9. [All the numbers](timing.md#the-enhancements).
 
 **Not checked:** NVIDIA and Intel cards. 4K. The swamp and the water of the later levels, which are on the list by
 their textures. Each room of each level.
+
+## 1 January 2027: cutscenes as in a film
+
+**What worked**
+- The cutscenes of the disc never blur anything, though the game has an event for it. But their camera says where it
+  is and what it looks at, and the list of characters says where each one is. That is all a lens needs.
+- Blurring before the energy, the texts and the subtitles are drawn. None of them had to be left out by hand.
+
+**What didn't**
+- Trusting what the camera looks at. Sometimes it is a place far behind, and the one who speaks was blurred. Now the
+  nearest character is in focus, with any other that is near.
+- Measuring each character from its front to its back at once: a very near one put the limit of who is near too close,
+  and the one beside it was left out. Now the middle of each one counts.
+- Waiting for the game to say that a cutscene is over. It does not if the player leaves the level in the middle of it,
+  and the next level was blurred while playing. It was seen by chance, in the pictures for something else.
+
+**Checked by script:** while playing, also just after skipping a cutscene, the pictures with and without it are the same.
+With the original look, 44 of 45 pictures are the same, byte by byte. The other one is the third of `earth_06`. It has come
+out in two ways since before this change, one in every few times. Repeated 9 times, the new version always gave the same as
+the old one. We have not found what makes it change, and have not seen the oldest version do it. Enhanced, two cutscenes, and
+one of them with each kind of antialiasing, FSR, 4:3 and 32:9. [What it costs](timing.md#the-enhancements).
+
+**Not checked:** most of the cutscenes, so in some the focus may be on the wrong one. NVIDIA and Intel cards. 4K.

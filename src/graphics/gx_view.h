@@ -26,11 +26,11 @@ struct GxView {
 
     // What is added to how the game looks: see Enhancements.
     bool soft_particles = false, contact_shadows = false, soft_shadows = false, smooth_glow = false;
-    bool rich_light = false, sun_rays = false, bounced_light = false, reflections = false;
+    bool rich_light = false, sun_rays = false, bounced_light = false, reflections = false, film_focus = false;
 
     [[nodiscard]] bool has_effects() const {
         return soft_particles || contact_shadows || soft_shadows || smooth_glow || sun_rays ||
-               bounced_light || reflections;
+               bounced_light || reflections || film_focus;
     }
 
     bool operator==(const GxView&) const = default;

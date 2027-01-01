@@ -480,6 +480,9 @@ void GxSender::add_effect(SDL_GPUCommandBuffer* commands, const Item& item) {
     } else if (item.kind == Item::Bounce) {
         effects_.bounce(commands, frame_.canvas, make_flat(commands, nullptr), about);
         flat_ = nullptr;
+    } else if (item.kind == Item::Focus) {
+        effects_.focus(commands, frame_.canvas, make_flat(commands, nullptr), about);
+        flat_ = nullptr;
     } else if (item.kind == Item::Soften) {
         effects_.soften(commands, frame_.canvas, make_flat(commands, nullptr), about);
         flat_ = nullptr;

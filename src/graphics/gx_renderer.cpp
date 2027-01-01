@@ -183,7 +183,7 @@ struct GxRenderer::Impl {
     } prepared;
     // For the enhancements.
     GxEffects::About about;  // the last solid things of the scene
-    std::uint32_t scene_mark = 0, level_mark = 0;  // the last ones
+    std::uint32_t scene_mark = 0, level_mark = 0, over_mark = 0;  // the last ones
     bool polished = false;  // whether something in the picture reflects
     bool measured = false;  // whether the particles know how far everything is
     bool joinable = false;  // whether more shapes can be added to the last items
@@ -261,7 +261,7 @@ struct GxRenderer::Impl {
         canvas.samples = samples;
         const GxView& view = sender->view();
         canvas.reads_depth = finished_scale || view.soft_particles || view.contact_shadows || view.soft_shadows ||
-                             view.sun_rays || view.bounced_light || view.reflections;
+                             view.sun_rays || view.bounced_light || view.reflections || view.film_focus;
         canvas.enlarged = finished_scale ? 1 : sender->view().enlarged;
         const auto sized = [](Scale size, float all_rows) {
             return Surface{nullptr, nullptr, size, static_cast<Uint32>(std::lround(kCanvasWidth * size.x)),
@@ -887,6 +887,7 @@ struct GxRenderer::Impl {
     void notice_marks(const GxState& state) {
         const bool is_scene = std::exchange(scene_mark, state.bp[kSceneMark]) != state.bp[kSceneMark];
         const bool is_level = std::exchange(level_mark, state.bp[kLevelMark]) != state.bp[kLevelMark];
+        const bool is_over = std::exchange(over_mark, state.bp[kOverMark]) != state.bp[kOverMark];
         if (about.slope == 0) return;
         if (is_scene) {
             if (has_shadows()) add_effect(Item::Shade);
@@ -899,6 +900,12 @@ struct GxRenderer::Impl {
             if (reflects) add_effect(Item::Reflect);
             if (has_bounced_light()) add_effect(Item::Bounce);
             if (reflects || has_bounced_light()) measured = true;
+        }
+        const std::uint32_t focus = state.bp[kFocusMark] & 0xFFFFFF;
+        if (is_over && focus != 0 && frame.canvas.reads_depth && sender->view().film_focus) {
+            about.focus = {static_cast<float>(focus), static_cast<float>(state.bp[kFocusMark + 1] & 0xFFFFFF)};
+            add_effect(Item::Focus);
+            measured = true;
         }
     }
 

@@ -195,6 +195,8 @@ Reflections cost where there is something that reflects, at 16x:
 | The crystal cave, in `elec_03` | 693 | 482 |
 | Convexity | 446 | 334 |
 
+Film focus takes 0.4 ms, and only in cutscenes: that of `fire_08` goes from 278 to 250 fps with the other ones on.
+
 ### The slowest frames
 
 They matter as much as the average. `--times` also prints each frame that takes much longer than usual, and

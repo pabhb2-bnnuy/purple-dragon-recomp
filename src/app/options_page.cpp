@@ -48,6 +48,7 @@ constexpr Text kGraphics{"Graphics", "Gráficos", "Graphismes", "Grafik", "Grafi
 constexpr Text kOriginal{"Original", "Original", "Original", "Original", "Originale", "Origineel"};
 constexpr Text kEnhanced{"Enhanced", "Mejorado", "Amélioré", "Verbessert", "Migliorata", "Verbeterd"};
 constexpr Text kReflections{"Reflections", "Reflejos", "Reflets", "Spiegelungen", "Riflessi", "Weerspiegelingen"};
+constexpr Text kFilmFocus{"Film Focus", "Enfoque de cine", "Flou de cinema", "Filmfokus", "Fuoco da film", "Filmscherpte"};
 constexpr Text kCustom{"Custom", "Personalizado", "Personnalisé", "Eigene", "Personalizzata", "Aangepast"};
 constexpr Text kSoftParticles{"Soft Particles", "Partículas suaves", "Particules douces", "Weiche Partikel",
                               "Particelle morbide", "Zachte deeltjes"};
@@ -273,6 +274,7 @@ std::vector<MenuPage> make_options_pages(const OptionsPage& page, std::string_vi
     looks.options.push_back(enhancement(kSunRays, &Enhancements::sun_rays));
     looks.options.push_back(enhancement(kBouncedLight, &Enhancements::bounced_light));
     looks.options.push_back(enhancement(kReflections, &Enhancements::reflections));
+    looks.options.push_back(enhancement(kFilmFocus, &Enhancements::film_focus));
     return {std::move(out), std::move(looks)};
 }
 

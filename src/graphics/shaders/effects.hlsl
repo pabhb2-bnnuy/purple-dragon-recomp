@@ -13,6 +13,7 @@ cbuffer About : register(b0, space3) {
     uint fog;
     float4 sun;       // where it is, from the camera: to the right, up and ahead
     float4 sunlight;  // its colour, and the seconds of the game
+    float2 focus;     // from how far to how far things are sharp
 };
 
 struct PixelInput {
@@ -497,4 +498,57 @@ float4 mirror_main(PixelInput input) : SV_Target0 {
     float4 seen = rays_so_far.SampleLevel(rays_sampler, input.uv, 0);
     if (seen.a < 0.002) discard;
     return float4(seen.rgb * kMirrorLight, seen.a * 0.5);  // the surface is still seen under it
+}
+
+// ---- Out of focus ----
+// As with the lens of a film camera: what is not as far as the camera looks is seen as circles, larger the more it
+// is out of focus. It is done with half as many pixels across and down.
+
+static const float kLens = 6;            // how wide the lens is
+static const float kSharp = 0.0005;      // less than this cannot be noticed
+static const float kMostBlur = 0.013;    // the largest circles, in heights of the picture
+static const float kMostInFront = 0.008;
+static const int kBlurPlaces = 48;
+
+// How large the circle is, in heights of the picture: more than 0 behind what is in focus, and less before it.
+float circle(float away) {
+    float behind = kLens * (1 / max(focus.y, 1) - 1 / max(away, 1)), before = kLens * (1 / max(away, 1) - 1 / max(focus.x, 1));
+    if (before > kSharp) return -min(before - kSharp, kMostInFront);
+    return clamp(behind - kSharp, 0, kMostBlur);
+}
+
+// The colours are multiplied by themselves, so that small lights turn into bright circles.
+float4 lens_main(PixelInput input) : SV_Target0 {
+    float3 colour = picture.SampleLevel(smooth_sampler, input.uv, 0).rgb;
+    return float4(colour * colour, circle(distances.Load(int3(int2(input.position.xy) * 2, 0))));
+}
+
+// Each place around counts if its circle gets here. The ones behind cannot cover what is in focus.
+float4 blur_main(PixelInput input) : SV_Target0 {
+    float2 whole;
+    rays_so_far.GetDimensions(whole.x, whole.y);
+    float4 own = rays_so_far.SampleLevel(rays_sampler, input.uv, 0);
+    float3 sum = own.rgb;
+    float total = 1, front = 0, soft = 0.7 / whole.y;
+    for (int i = 0; i < kBlurPlaces; ++i) {
+        float away = sqrt((i + 0.5) / kBlurPlaces) * kMostBlur;
+        float2 way = float2(cos(i * 2.39996), sin(i * 2.39996)) * away;
+        float4 there = rays_so_far.SampleLevel(rays_sampler, input.uv + way * float2(whole.y / whole.x, 1), 0);
+        float size = there.a > own.a ? min(abs(there.a), abs(own.a) * 2) : abs(there.a);
+        float reaches = smoothstep(away - soft, away + soft, size);
+        sum += lerp(sum / total, there.rgb, reaches);
+        total += 1;
+        if (there.a < 0 && there.a < own.a) front += reaches;
+    }
+    return float4(sqrt(sum / total), saturate(front / kBlurPlaces * 3));
+}
+
+float4 focus_main(PixelInput input) : SV_Target0 {
+    float2 whole;
+    distances.GetDimensions(whole.x, whole.y);
+    float4 blurred = rays_so_far.SampleLevel(rays_sampler, input.uv, 0);
+    float size = abs(circle(distances.Load(int3(input.uv * whole, 0)))) * whole.y;
+    float amount = max(smoothstep(0.3, 2, size), blurred.a);
+    if (amount < 0.002) discard;
+    return float4(blurred.rgb * amount, amount);
 }

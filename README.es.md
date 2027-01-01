@@ -95,6 +95,7 @@ Entra en **Options → PC Options**, en el menú principal o en la pausa:
 | Sun Rays | La luz del sol, o la del volcán, se cuela entre los árboles, las rocas y las ruinas |
 | Bounced Light | La lava, los cristales y el fuego tiñen con su color las rocas, el suelo y a Spyro |
 | Reflections | El hielo, las pozas, los cristales y los suelos pulidos reflejan lo que tienen delante |
+| Film Focus | En las cinemáticas que dibuja el juego, los personajes salen nítidos y el fondo desenfocado |
 
 Se guardan en `settings.ini`, junto a tus partidas: `Juegos guardados\Purple Dragon Recomp` (`Saved
 Games`), en tu carpeta de usuario. Las partidas son archivos `.gci` normales, un formato que usan las herramientas de

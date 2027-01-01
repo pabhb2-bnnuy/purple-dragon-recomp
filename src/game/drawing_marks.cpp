@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "core/drawing_marks.h"
+#include "game/film_camera.h"
 #include "game/polish.h"
 #include "game/sun.h"
 #include "runtime/console.h"
@@ -15,6 +16,7 @@ namespace {
 
 Function g_draw_cutscene = nullptr;
 Function g_draw_level = nullptr;
+Function g_draw_over = nullptr;
 bool g_wanted = false;
 std::uint32_t g_levels = 0;  // how many times a level has been drawn
 Function g_find_lights = nullptr;
@@ -53,6 +55,16 @@ void draw_cutscene(Cpu* c) {
 void draw_level(Cpu* c) {
     g_draw_level(c);
     if (g_wanted) mark(c, kLevelMark, ++g_levels);
+}
+
+void draw_over(Cpu* c) {
+    if (g_wanted) {
+        const Focus focus = film_focus();
+        mark(c, kFocusMark, static_cast<std::uint32_t>(focus.near));
+        mark(c, kFocusMark + 1, static_cast<std::uint32_t>(focus.far));
+        mark(c, kOverMark, ++g_levels);
+    }
+    g_draw_over(c);
 }
 
 // For each thing, the game finds the lights that are near: fire, crystals, Sparx... But most things
@@ -134,6 +146,9 @@ void install_drawing_marks(Machine& machine) {
     constexpr const char* kLevel = "InGame_DrawLevel__Fv";
     g_draw_level = machine.original(kLevel);
     machine.replace(kLevel, draw_level);
+    constexpr const char* kOver = "InGame_DrawOverlays__Fv";
+    g_draw_over = machine.original(kOver);
+    machine.replace(kOver, draw_over);
     constexpr const char* kLights = "HandleOmniLights__Fv";
     g_near_lights = machine.symbol("MKLight_LightMask");
     g_find_lights = machine.original(kLights);

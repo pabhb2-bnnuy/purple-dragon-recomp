@@ -6,6 +6,10 @@ namespace purple {
 
 // The console's graphics chip has settings with numbers that nothing uses. With these, the game tells
 // whoever draws something that cannot be known from the shapes.
+// Two: in a cutscene, from how far to how far things are in focus. Otherwise, 0.
+constexpr std::uint8_t kFocusMark = 0x70;
+// It changes when only what goes over the picture is left to draw, like the energy and the texts.
+constexpr std::uint8_t kOverMark = 0x72;
 // How much what it draws reflects, from 0 to 100, and 128 more if it has waves.
 constexpr std::uint8_t kPolishMark = 0x74;
 constexpr std::uint8_t kLevelMark = 0x75;     // it changes when the level is whole, with its particles
