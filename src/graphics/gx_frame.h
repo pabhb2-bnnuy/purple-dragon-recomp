@@ -24,7 +24,6 @@ constexpr Uint32 kTextureCount = 8;
 
 using Float4 = std::array<float, 4>;
 using Uint4 = std::array<std::uint32_t, 4>;
-using Int4 = std::array<std::int32_t, 4>;
 
 // These match the cbuffers in gx.hlsl. Those numbers are sent for nearly every shape, so what is
 // always needed goes first, and only the start of each block is sent.
@@ -44,11 +43,11 @@ struct Stage {
     std::uint32_t colour, alpha, order, constants;
 };
 struct Pixels {
-    std::array<Int4, 4> registers, constants;
+    std::array<Float4, 4> registers, constants;  // whole numbers
     Float4 fog_colour;
     float fog_a, fog_b, fog_c;
     std::uint32_t fog_settings, alpha_test;
-    std::int32_t fixed_alpha;
+    float fixed_alpha;
     std::uint32_t logic_operation, stage_count;
     std::array<Float4, 8> scales;
     // From here on, the same.
@@ -81,7 +80,7 @@ struct Item {
     bool to_screen = false;
     Float4 colour{};
     float depth = 1;
-    bool everything = false;  // it writes the whole surface, with all its channels and depth
+    enum { Some, OnlyDepth, Everything } clears = Some;  // what a Fill writes of the whole surface
     // Join
     struct Part {
         SDL_GPUTexture* texture = nullptr;
@@ -97,6 +96,8 @@ struct Scale {
 
 struct Surface {
     SDL_GPUTexture *colour = nullptr, *depth = nullptr;
+    Scale scale;
+    Uint32 width = 0, height = 0;
 };
 
 // The picture that the game is drawing, at the size of the window.
@@ -110,11 +111,12 @@ struct Canvas {
     // The game uses the rows under the picture to prepare effects, with many small copies. Here
     // they are a surface of their own, always with one sample: making the whole picture flat for
     // each copy would be slow. Also, sizes are not exact when the picture is larger than in the
-    // console, and its last row would get into the effects.
+    // console, and its last row would get into the effects. It is not enlarged for antialiasing:
+    // those effects are all blurs.
     Surface below;
-    Scale scale;
     float rows = kPictureHeight;  // of the picture, in the game's pixels. The surface below has them all
-    Uint32 width = 0, height = 0, below_height = 0;
+
+    [[nodiscard]] const Surface& surface(bool is_below) const { return is_below ? below : picture; }
 };
 
 // A texture to fill before drawing.

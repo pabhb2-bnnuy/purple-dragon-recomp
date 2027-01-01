@@ -47,9 +47,12 @@ cbuffer Transform : register(b1, space1) {
 #define ALPHA_TESTS (alpha_test >> 16)
 #define FOG (fog_settings >> 20)
 #define LOGIC logic_operation
+#define DIVIDED(i) true
 #else
 static const uint CHANNELS[4] = {CHANNEL_LIST};
 static const uint2 TEXGENS[8] = {TEXGEN_LIST};
+// Whether the third number of a texture coordinate can be anything but 1: see vertex_main.
+#define DIVIDED(i) (USE_FINALS || ((TEXGENS[i].x >> 4 & 7) < 2 && (TEXGENS[i].x & 2)))
 #endif
 
 struct VertexInput {
@@ -180,20 +183,20 @@ SamplerState samplers[8] : register(s0, space2);
 struct Stage {
     uint colour;     // what goes in, and how it is mixed
     uint alpha;
-    uint order;      // which texture, coordinate and vertex colour
+    uint order;      // which texture, coordinate and vertex colour; 1024 if all but the alpha is to be ignored
     uint constants;  // which constants
 };
 
 cbuffer Pixels : register(b0, space3) {
-    int4 registers[4];
-    int4 constants[4];
+    float4 registers[4];
+    float4 constants[4];
     float4 fog_colour;
     float fog_a;
     float fog_b;
     float fog_c;
     uint fog_settings;
     uint alpha_test;
-    int fixed_alpha;      // written instead of the result; -1 for none
+    float fixed_alpha;    // written instead of the result; -1 for none
     uint logic_operation;
     uint stage_count;
     float4 scales[8];     // texture coordinates; x and y, then detail bias
@@ -217,34 +220,44 @@ float4 sample_texture(uint map, float2 uv, float2 dx, float2 dy) {
     }
 }
 
-int4 swap(int4 colour, uint order) {
+// The chip works with whole numbers, from -1024 to 1023. Graphics cards are faster with floats, and
+// up to 2^24 those are exact, so this has whole numbers in floats.
+
+// The lowest 8 bits, which is all that the chip looks at in most of what goes in. `sure` if there is
+// nothing above them.
+float3 low_bits(float3 value, bool sure) { return sure ? value : value - 256 * floor(value / 256); }
+float low_bits(float value, bool sure) { return sure ? value : value - 256 * floor(value / 256); }
+
+float4 swap(float4 colour, uint order) {
     uint s = SWAPS[order];
-    return int4(colour[s & 3], colour[s >> 2 & 3], colour[s >> 4 & 3], colour[s >> 6 & 3]);
+    return float4(colour[s & 3], colour[s >> 2 & 3], colour[s >> 4 & 3], colour[s >> 6 & 3]);
 }
 
-int3 constant_colour(uint choice) {
-    if (choice < 8) return (255 * (8 - int(choice)) + 4) / 8;
+// The first ones are eighths of 255.
+static const float kEighths[8] = {255, 223, 191, 159, 128, 96, 64, 32};
+float3 constant_colour(uint choice) {
+    if (choice < 8) return kEighths[choice & 7];
     if (choice < 12) return 0;
     if (choice < 16) return constants[choice & 3].rgb;
     return constants[choice & 3][choice >> 2 & 3].xxx;
 }
-int constant_alpha(uint choice) {
-    if (choice < 8) return (255 * (8 - int(choice)) + 4) / 8;
+float constant_alpha(uint choice) {
+    if (choice < 8) return kEighths[choice & 7];
     if (choice < 16) return 0;
     return constants[choice & 3][choice >> 2 & 3];
 }
 
-int3 mix(int3 a, int3 b, int3 c, int3 d, uint settings) {
+float3 mix(float3 a, float3 b, float3 c, float3 d, uint settings) {
     uint bias = settings >> 16 & 3, op = settings >> 18 & 1, scale = settings >> 20 & 3;
-    int offset = bias == 1 ? 128 : bias == 2 ? -128 : 0;
-    int3 between = (a << 8) + (b - a) * (c + (c >> 7));
-    int shift = scale == 3 ? 0 : int(scale);
-    between = ((between << shift) + (op ? 127 : 128)) >> 8;
-    int3 result = ((d + offset) << shift) + (op ? -between : between);
-    return scale == 3 ? result >> 1 : result;
+    float offset = bias == 1 ? 128 : bias == 2 ? -128 : 0;
+    float times = scale == 1 ? 2 : scale == 2 ? 4 : 1;
+    float3 between = a * 256 + (b - a) * (c + step(128, c));
+    between = floor((between * times + (op ? 127 : 128)) / 256);
+    float3 result = (d + offset) * times + (op ? -between : between);
+    return scale == 3 ? floor(result / 2) : result;
 }
 
-bool passes(int value, uint test, int reference) {
+bool passes(float value, uint test, float reference) {
     switch (test) {
     case 0: return false;
     case 1: return value < reference;
@@ -258,8 +271,9 @@ bool passes(int value, uint test, int reference) {
 }
 
 struct Mixer {
-    int4 regs[4];
-    int4 vertex_colours[2];
+    float4 regs[4];
+    bool sure_colours[4], sure_alphas[4];  // see low_bits
+    float4 vertex_colours[2];
     float2 uvs[8], dx[8], dy[8];
 };
 
@@ -270,76 +284,92 @@ Stage make_stage(uint colour, uint alpha, uint order, uint constants) {
 
 void run_stage(inout Mixer mixer, Stage stage) {
     uint map = stage.order & 7, coordinate = stage.order >> 3 & 7, channel = stage.order >> 7 & 7;
-    int4 tex = 255;
+    float4 tex = 255;
     if (stage.order & 64) {
         float2 scale = scales[map].xy;
-        tex = int4(round(sample_texture(map, mixer.uvs[coordinate] * scale, mixer.dx[coordinate] * scale,
-                                        mixer.dy[coordinate] * scale) * 255));
+        tex = round(sample_texture(map, mixer.uvs[coordinate] * scale, mixer.dx[coordinate] * scale,
+                                   mixer.dy[coordinate] * scale) * 255);
+        if (stage.order & 1024) tex = tex.aaaa;
     }
-    int4 vertex = channel < 2 ? mixer.vertex_colours[channel & 1] : int4(0, 0, 0, 0);
+    float4 vertex = channel < 2 ? mixer.vertex_colours[channel & 1] : float4(0, 0, 0, 0);
     vertex = swap(vertex, stage.alpha & 3);
     tex = swap(tex, stage.alpha >> 2 & 3);
-    int3 constant = constant_colour(stage.constants & 31);
-    int constant_a = constant_alpha(stage.constants >> 5 & 31);
+    uint constant_choice = stage.constants & 31, constant_a_choice = stage.constants >> 5 & 31;
+    float3 constant = constant_colour(constant_choice);
+    float constant_a = constant_alpha(constant_a_choice);
 
-    int3 colours[16] = {mixer.regs[0].rgb, mixer.regs[0].aaa, mixer.regs[1].rgb, mixer.regs[1].aaa,
-                        mixer.regs[2].rgb, mixer.regs[2].aaa, mixer.regs[3].rgb, mixer.regs[3].aaa,
-                        tex.rgb,     tex.aaa,     vertex.rgb,  vertex.aaa,
-                        int3(255, 255, 255), int3(128, 128, 128), constant, int3(0, 0, 0)};
-    int alphas[8] = {mixer.regs[0].a, mixer.regs[1].a, mixer.regs[2].a, mixer.regs[3].a, tex.a, vertex.a, constant_a, 0};
+    float3 colours[16] = {mixer.regs[0].rgb, mixer.regs[0].aaa, mixer.regs[1].rgb, mixer.regs[1].aaa,
+                          mixer.regs[2].rgb, mixer.regs[2].aaa, mixer.regs[3].rgb, mixer.regs[3].aaa,
+                          tex.rgb, tex.aaa, vertex.rgb, vertex.aaa,
+                          float3(255, 255, 255), float3(128, 128, 128), constant, float3(0, 0, 0)};
+    bool sure_colours[16] = {mixer.sure_colours[0], mixer.sure_alphas[0], mixer.sure_colours[1], mixer.sure_alphas[1],
+                             mixer.sure_colours[2], mixer.sure_alphas[2], mixer.sure_colours[3], mixer.sure_alphas[3],
+                             true, true, true, true, true, true, constant_choice < 12, true};
+    float alphas[8] = {mixer.regs[0].a, mixer.regs[1].a, mixer.regs[2].a, mixer.regs[3].a, tex.a, vertex.a, constant_a, 0};
+    bool sure_alphas[8] = {mixer.sure_alphas[0], mixer.sure_alphas[1], mixer.sure_alphas[2], mixer.sure_alphas[3],
+                           true, true, constant_a_choice < 16, true};
 
     uint cs = stage.colour, as = stage.alpha;
-    int4 a = int4(colours[cs >> 12 & 15], alphas[as >> 13 & 7]) & 255;
-    int4 b = int4(colours[cs >> 8 & 15], alphas[as >> 10 & 7]) & 255;
-    int4 c = int4(colours[cs >> 4 & 15], alphas[as >> 7 & 7]) & 255;
-    int4 d = int4(colours[cs & 15], alphas[as >> 4 & 7]);
+    float4 a = float4(low_bits(colours[cs >> 12 & 15], sure_colours[cs >> 12 & 15]),
+                      low_bits(alphas[as >> 13 & 7], sure_alphas[as >> 13 & 7]));
+    float4 b = float4(low_bits(colours[cs >> 8 & 15], sure_colours[cs >> 8 & 15]),
+                      low_bits(alphas[as >> 10 & 7], sure_alphas[as >> 10 & 7]));
+    float4 c = float4(low_bits(colours[cs >> 4 & 15], sure_colours[cs >> 4 & 15]),
+                      low_bits(alphas[as >> 7 & 7], sure_alphas[as >> 7 & 7]));
+    float4 d = float4(colours[cs & 15], alphas[as >> 4 & 7]);
 
-    int3 colour;
-    int alpha;
-    int2 packed16 = int2(a.g << 8 | a.r, b.g << 8 | b.r);
-    int2 packed24 = int2(a.b << 16 | packed16.x, b.b << 16 | packed16.y);
+    float3 colour;
+    float alpha;
+    float2 packed16 = float2(a.g * 256 + a.r, b.g * 256 + b.r);
+    float2 packed24 = float2(a.b * 65536 + packed16.x, b.b * 65536 + packed16.y);
     if ((cs >> 16 & 3) == 3) {  // compares instead of mixing
         uint width = cs >> 20 & 3;
         bool equal = cs >> 18 & 1;
-        int2 pair = width == 0 ? int2(a.r, b.r) : width == 1 ? packed16 : packed24;
+        float2 pair = width == 0 ? float2(a.r, b.r) : width == 1 ? packed16 : packed24;
         bool3 yes = equal ? pair.x == pair.y : pair.x > pair.y;
         if (width == 3) yes = equal ? a.rgb == b.rgb : a.rgb > b.rgb;
-        colour = d.rgb + c.rgb * int3(yes);
+        colour = d.rgb + c.rgb * float3(yes);
     } else {
         colour = mix(a.rgb, b.rgb, c.rgb, d.rgb, cs);
     }
     if ((as >> 16 & 3) == 3) {
         uint width = as >> 20 & 3;
         bool equal = as >> 18 & 1;
-        int2 pair = width == 0 ? int2(a.r, b.r) : width == 1 ? packed16
-                  : width == 2 ? packed24 : int2(a.a, b.a);
+        float2 pair = width == 0 ? float2(a.r, b.r) : width == 1 ? packed16
+                    : width == 2 ? packed24 : float2(a.a, b.a);
         alpha = d.a + ((equal ? pair.x == pair.y : pair.x > pair.y) ? c.a : 0);
     } else {
         alpha = mix(a.aaa, b.aaa, c.aaa, d.aaa, as).x;
     }
-    colour = (cs >> 19 & 1) ? clamp(colour, 0, 255) : clamp(colour, -1024, 1023);
-    alpha = (as >> 19 & 1) ? clamp(alpha, 0, 255) : clamp(alpha, -1024, 1023);
-    mixer.regs[cs >> 22 & 3].rgb = colour;
-    mixer.regs[as >> 22 & 3].a = alpha;
+    bool clamps_colour = cs >> 19 & 1, clamps_alpha = as >> 19 & 1;
+    mixer.regs[cs >> 22 & 3].rgb = clamps_colour ? clamp(colour, 0, 255) : clamp(colour, -1024, 1023);
+    mixer.regs[as >> 22 & 3].a = clamps_alpha ? clamp(alpha, 0, 255) : clamp(alpha, -1024, 1023);
+    mixer.sure_colours[cs >> 22 & 3] = clamps_colour;
+    mixer.sure_alphas[as >> 22 & 3] = clamps_alpha;
 }
 
 // The colour of a pixel, before it is mixed with what is behind. Ends here if it is invisible.
 float4 shade(PixelInput input) {
     Mixer mixer;
     for (uint n = 0; n < 8; ++n) {
-        mixer.uvs[n] = input.uv[n].xy / (input.uv[n].z == 0 ? 1 : input.uv[n].z);
+        mixer.uvs[n] = input.uv[n].xy;
+        if (DIVIDED(n)) mixer.uvs[n] /= input.uv[n].z == 0 ? 1 : input.uv[n].z;
         mixer.dx[n] = ddx(mixer.uvs[n]);
         mixer.dy[n] = ddy(mixer.uvs[n]);
     }
-    mixer.vertex_colours[0] = int4(round(saturate(input.colour0) * 255));
-    mixer.vertex_colours[1] = int4(round(saturate(input.colour1) * 255));
-    for (uint r = 0; r < 4; ++r) mixer.regs[r] = registers[r];
+    mixer.vertex_colours[0] = round(saturate(input.colour0) * 255);
+    mixer.vertex_colours[1] = round(saturate(input.colour1) * 255);
+    for (uint r = 0; r < 4; ++r) {
+        mixer.regs[r] = registers[r];
+        mixer.sure_colours[r] = mixer.sure_alphas[r] = false;
+    }
     STAGES
 
     // The last stage's own output is what is drawn, whichever register it wrote.
     Stage last = LAST_STAGE;
-    int4 result = int4(mixer.regs[last.colour >> 22 & 3].rgb,
-                       mixer.regs[last.alpha >> 22 & 3].a) & 255;
+    uint colour_at = last.colour >> 22 & 3, alpha_at = last.alpha >> 22 & 3;
+    float4 result = float4(low_bits(mixer.regs[colour_at].rgb, mixer.sure_colours[colour_at]),
+                           low_bits(mixer.regs[alpha_at].a, mixer.sure_alphas[alpha_at]));
 
     bool first = passes(result.a, ALPHA_TESTS & 7, alpha_test & 255);
     bool second = passes(result.a, ALPHA_TESTS >> 3 & 7, alpha_test >> 8 & 255);
@@ -347,6 +377,10 @@ float4 shade(PixelInput input) {
     bool visible = join == 0 ? first && second : join == 1 ? first || second
                  : join == 2 ? first != second : first == second;
     if (!visible) discard;
+    float alpha = (fixed_alpha >= 0 ? fixed_alpha : result.a) / 255.0;
+#ifdef ONLY_ALPHA  // nothing else is going to be written
+    return float4(0, 0, 0, alpha);
+#endif
 
     float3 colour = result.rgb / 255.0;
     uint fog = FOG >> 1 & 7;
@@ -360,7 +394,7 @@ float4 shade(PixelInput input) {
         else if (fog == 7) amount = exp2(-8 * (1 - amount) * (1 - amount));
         colour = lerp(colour, fog_colour.rgb, amount);
     }
-    return float4(colour, (fixed_alpha >= 0 ? fixed_alpha : result.a) / 255.0);
+    return float4(colour, alpha);
 }
 
 float4 pixel_main(PixelInput input) : SV_Target0 { return shade(input); }

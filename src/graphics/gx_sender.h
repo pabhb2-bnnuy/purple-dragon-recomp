@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 #include "core/worker.h"
 #include "graphics/gx_frame.h"
@@ -28,12 +29,16 @@ public:
     // How the picture goes in the window, and the scale to draw it at for that. It may be new after
     // each frame. Both only while there is nothing to send.
     void set_view(const GxView& view);
-    [[nodiscard]] Scale wanted_scale() const;
+    // Of the picture, or of the window without what antialiasing enlarges.
+    [[nodiscard]] Scale wanted_scale(bool enlarged) const;
     [[nodiscard]] std::uint32_t wanted_samples() const { return static_cast<std::uint32_t>(view_.samples); }
 
     // Seconds on the wall since the start, sending pictures and waiting for the graphics card.
     [[nodiscard]] double send_time() const { return send_time_; }
     [[nodiscard]] double wait_time() const { return wait_time_; }
+
+    // The last picture that went to the screen. Only while there is nothing to send.
+    [[nodiscard]] SDL_GPUTexture* shown() const { return frame_.shown; }
 
 private:
     void get_ready();
@@ -43,9 +48,15 @@ private:
     // Returns the picture with one colour for each pixel. If it has to be made, it goes to `wanted`.
     SDL_GPUTexture* make_flat(SDL_GPUCommandBuffer* commands, SDL_GPUTexture* wanted);
     // Those from `first` to `last` that go on this surface. `joined` gets the picture afterwards, with
-    // the samples of each pixel in one; `clear` is a colour to start from, instead of what there is.
+    // the samples of each pixel in one.
+    struct Clear {  // what to start from, instead of what there is
+        std::optional<Float4> colour;
+        std::optional<float> depth;
+    };
     void draw_on(SDL_GPUCommandBuffer* commands, bool below, std::size_t first, std::size_t last,
-                 SDL_GPUTexture* joined, const Float4* clear = nullptr, float clear_depth = 1);
+                 SDL_GPUTexture* joined, const Clear& clear);
+    // The same, but clearing is done as the graphics card does it best.
+    void draw_part(SDL_GPUCommandBuffer* commands, bool below, std::size_t first, std::size_t last);
     void fill(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, const Item& item);
     void upload_textures();
     void upload_shapes(SDL_GPUCommandBuffer* commands);
@@ -53,7 +64,7 @@ private:
     void copy_picture(SDL_GPUCommandBuffer* commands, SDL_GPUGraphicsPipeline* pipeline,
                       SDL_GPUTexture* from, const Float4& part, SDL_GPUTexture* to,
                       std::uint32_t channels, const SDL_GPUViewport* place, bool clear = true);
-    [[nodiscard]] SDL_Rect in_pixels(const std::array<float, 4>& area, Uint32 height) const;
+    [[nodiscard]] static SDL_Rect in_pixels(const std::array<float, 4>& area, const Surface& surface);
 
     SDL_GPUDevice* device_;
     SDL_Window* window_;

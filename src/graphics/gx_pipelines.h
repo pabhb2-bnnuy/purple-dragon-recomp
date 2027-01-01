@@ -23,6 +23,8 @@ namespace purple {
 
 // What the graphics card itself has to be set up for.
 struct PipelineKey {
+    // Besides the chip's own settings in `blend`: the alpha is written as it is, and only colours are mixed.
+    static constexpr std::uint32_t kPlainAlpha = 0x1000;
     std::uint32_t blend = 0, depth = 0, cull = 0;
     bool lines = false, has_alpha = false, logic = false, wide = false;
     std::uint16_t samples = 1;

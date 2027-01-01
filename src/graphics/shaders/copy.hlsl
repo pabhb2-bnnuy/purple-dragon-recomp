@@ -7,7 +7,7 @@ cbuffer Place : register(b0, space1) {
 
 cbuffer What : register(b0, space3) {
     float4 fill_colour;
-    uint channels;  // 0 all, 1 all but opaque, 2 alpha in every channel
+    uint channels;  // 0 all, 1 all but opaque
 };
 
 Texture2D picture : register(t0, space2);
@@ -29,7 +29,6 @@ PixelInput vertex_main(uint id : SV_VertexID) {
 float4 pixel_main(PixelInput input) : SV_Target0 {
     float4 colour = picture.Sample(picture_sampler, input.uv);
     if (channels == 1) return float4(colour.rgb, 1);
-    if (channels == 2) return colour.aaaa;
     return colour;
 }
 

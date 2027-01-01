@@ -118,6 +118,7 @@ std::string GxPipelines::describe(const Combination& c) {
     if (c.key.each_sample) {
         define("EACH_SAMPLE", std::to_string(1 / std::sqrt(static_cast<float>(c.key.samples))));
     }
+    if (!(c.key.blend & 8)) define("ONLY_ALPHA", "");
     define("COLOUR_COUNT", list({c.colour_count}));
     define("CHANNEL_LIST", list({c.channels[0], c.channels[1], c.channels[2], c.channels[3]}));
     define("TEXGEN_COUNT", list({c.texgen_count}));
@@ -272,6 +273,11 @@ SDL_GPUGraphicsPipeline* GxPipelines::make(const PipelineKey& key, SDL_GPUShader
         blend.dst_color_blendfactor = factor(under, false, false);
         blend.src_alpha_blendfactor = factor(source, true, true);
         blend.dst_alpha_blendfactor = factor(under, false, true);
+    }
+    if (key.blend & PipelineKey::kPlainAlpha) {
+        blend.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+        blend.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+        blend.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
     }
 
     SDL_GPUGraphicsPipelineCreateInfo info{};

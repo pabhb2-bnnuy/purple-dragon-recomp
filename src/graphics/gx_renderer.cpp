@@ -46,7 +46,7 @@ Float4 unpack_colour(std::uint32_t c) {
 // what is known beforehand. -1 if it is not known. `textures` has a bit for each opaque one.
 int known_alpha(const Pixels& p, int vertex_alpha, std::uint32_t textures) {
     std::array<int, 4> registers;
-    for (std::size_t i = 0; i < 4; ++i) registers[i] = p.registers[i][3];
+    for (std::size_t i = 0; i < 4; ++i) registers[i] = static_cast<int>(p.registers[i][3]);
     const auto swaps_alpha = [&](std::uint32_t order) { return (p.swaps[order] >> 6 & 3) != 3; };
     int result = -1;
     for (std::uint32_t i = 0; i < p.stage_count; ++i) {
@@ -62,7 +62,7 @@ int known_alpha(const Pixels& p, int vertex_alpha, std::uint32_t textures) {
             if (choice == 6) {
                 const std::uint32_t c = bits(stage.constants, 5, 5);
                 if (c < 8) return (255 * (8 - static_cast<int>(c)) + 4) / 8;
-                return c < 16 ? 0 : p.constants[c & 3][(c >> 2) - 4];
+                return c < 16 ? 0 : static_cast<int>(p.constants[c & 3][(c >> 2) - 4]);
             }
             return 0;
         };
@@ -123,6 +123,7 @@ struct GxRenderer::Impl {
         std::size_t size = 0;
         std::uint64_t checked = 0;
         std::uint32_t columns = 0, rows = 0;  // what the game believes its size is
+        bool only_alpha = false;  // the game wants no more, but the rest is there too
         // The place in the frame where it was last copied, if nothing has used it since.
         std::uint64_t copied_in = 0;
         std::size_t item = 0;
@@ -159,6 +160,7 @@ struct GxRenderer::Impl {
         bool opaque_colours = false;
         bool all_joinable = false;  // see add_draw
         bool all_special = false;   // see GxPipelines::Found
+        std::vector<CopiedTexture*> copies;  // that it reads
         std::vector<Item> items;  // with everything but the shape itself; empty if it is not seen
     } prepared;
     bool joinable = false;  // whether more shapes can be added to the last items
@@ -199,34 +201,36 @@ struct GxRenderer::Impl {
     }
 
     // The canvas for these rows of picture: the same one, or another if something has changed.
-    Canvas canvas_for(Scale scale, std::uint32_t samples, float rows) {
+    Canvas canvas_for(Scale scale, Scale below_scale, std::uint32_t samples, float rows) {
         const Canvas& old = frame.canvas;
         Canvas canvas;
-        canvas.scale = scale;
-        canvas.width = static_cast<Uint32>(std::lround(kCanvasWidth * scale.x));
-        canvas.height = static_cast<Uint32>(std::lround(rows * scale.y));
-        canvas.below_height = static_cast<Uint32>(std::lround(kCanvasHeight * scale.y));
         canvas.rows = rows;
         for (const auto format : {kColourFormat, kDepthFormat}) {  // not every card has 8 of them
             while (samples > 1 && !SDL_GPUTextureSupportsSampleCount(device, format, sample_count(samples))) samples /= 2;
         }
         canvas.samples = samples;
-        if (old.flat && canvas.width == old.width && canvas.height == old.height &&
-            canvas.below_height == old.below_height && samples == old.samples) {
+        const auto sized = [](Scale size, float all_rows) {
+            return Surface{nullptr, nullptr, size, static_cast<Uint32>(std::lround(kCanvasWidth * size.x)),
+                           static_cast<Uint32>(std::lround(all_rows * size.y))};
+        };
+        canvas.picture = sized(scale, rows);
+        canvas.below = sized(below_scale, kCanvasHeight);
+        const auto same = [](const Surface& a, const Surface& b) { return a.width == b.width && a.height == b.height; };
+        if (old.flat && samples == old.samples && same(canvas.picture, old.picture) && same(canvas.below, old.below)) {
             return old;
         }
         for (SDL_GPUTexture* texture : textures_of(old)) frame.discarded.push_back(texture);
-        const auto surface = [&](std::uint32_t count, Uint32 height) {
+        const auto create = [&](Surface& surface, std::uint32_t count) {
             const SDL_GPUTextureUsageFlags readable = count > 1 ? 0 : SDL_GPU_TEXTUREUSAGE_SAMPLER;
-            return Surface{create_texture(device, kColourFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | readable,
-                                          canvas.width, height, 1, count),
-                           create_texture(device, kDepthFormat, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,
-                                          canvas.width, height, 1, count)};
+            surface.colour = create_texture(device, kColourFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | readable,
+                                            surface.width, surface.height, 1, count);
+            surface.depth = create_texture(device, kDepthFormat, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,
+                                           surface.width, surface.height, 1, count);
         };
-        canvas.picture = surface(samples, canvas.height);
-        canvas.below = surface(1, canvas.below_height);
+        create(canvas.picture, samples);
+        create(canvas.below, 1);
         canvas.flat = create_texture(device, kColourFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
-                                     canvas.width, canvas.height);
+                                     canvas.picture.width, canvas.picture.height);
         return canvas;
     }
 
@@ -267,6 +271,7 @@ struct GxRenderer::Impl {
         SDL_GPUTexture* texture;
         std::uint32_t width, height;
         bool opaque = false;
+        CopiedTexture* copied = nullptr;  // if it is a copy
     };
 
     // A texture to copy to, of a size.
@@ -354,9 +359,8 @@ struct GxRenderer::Impl {
             }
         }
         if (const auto it = copies.find(address); it != copies.end()) {
-            it->second.used = true;
             SDL_GPUTexture* whole = join_copies(address, format, w, h);
-            return {whole ? whole : it->second.texture, w, h};
+            return {whole ? whole : it->second.texture, w, h, false, &it->second};
         }
 
         std::size_t bytes = 0;
@@ -490,6 +494,7 @@ struct GxRenderer::Impl {
     }
 
     Pixels read_pixels(const GxState& state) {
+        const auto to_whole = [](std::int32_t number) { return static_cast<float>(number); };
         Pixels p{};
         p.stage_count = bits(state.bp[0], 10, 4) + 1;
         for (std::uint32_t i = 0; i < p.stage_count; ++i) {
@@ -497,9 +502,9 @@ struct GxRenderer::Impl {
             const std::uint32_t constants = state.bp[0xF6 + i / 2] >> (i % 2 ? 14 : 4) & 0x3FF;
             p.stages[i] = {state.bp[0xC0 + i * 2], state.bp[0xC1 + i * 2], order, constants};
         }
-        p.registers = state.tev_colour;
-        p.constants = state.tev_constant;
         for (std::size_t i = 0; i < 4; ++i) {
+            std::ranges::transform(state.tev_colour[i], p.registers[i].begin(), to_whole);
+            std::ranges::transform(state.tev_constant[i], p.constants[i].begin(), to_whole);
             p.swaps[i] = bits(state.bp[0xF6 + i * 2], 0, 4) | bits(state.bp[0xF7 + i * 2], 0, 4) << 4;
         }
         p.alpha_test = state.bp[0xF3];
@@ -513,7 +518,7 @@ struct GxRenderer::Impl {
         p.fog_colour = unpack_colour(state.bp[0xF2] << 8);
         const bool has_alpha = bits(state.bp[0x43], 0, 3) == 1;
         const std::uint32_t fixed = state.bp[0x42];
-        p.fixed_alpha = has_alpha && bits(fixed, 8, 1) ? static_cast<std::int32_t>(bits(fixed, 0, 8)) : -1;
+        p.fixed_alpha = has_alpha && bits(fixed, 8, 1) ? static_cast<float>(bits(fixed, 0, 8)) : -1;
         return p;
     }
 
@@ -546,6 +551,7 @@ struct GxRenderer::Impl {
         prepared.vertices = draw.vertices;
         prepared.opaque_colours = draw.opaque_colours;
         prepared.items.clear();
+        prepared.copies.clear();
         prepared.all_special = true;
 
         const std::uint32_t cull = bits(state.bp[0], 14, 2);
@@ -575,6 +581,10 @@ struct GxRenderer::Impl {
             const Bound bound = texture_for(state, map);
             const std::uint32_t mode = state.bp[0x80 + reg];
             if (bound.opaque) opaque_textures |= 1u << map;
+            if (bound.copied) {
+                prepared.copies.push_back(bound.copied);
+                if (bound.copied->only_alpha) p.stages[i].order |= 1024;
+            }
             item.textures[map] = {bound.texture, sampler_for(mode)};
             // Coordinates are multiplied by one size and then divided by the texture's own.
             const auto stretch = [&](std::uint32_t set, std::uint32_t size) {
@@ -592,10 +602,13 @@ struct GxRenderer::Impl {
         // Sometimes one alpha is used to mix the colours and another, always the same, is kept.
         // Graphics cards can, but not SDL_GPU: a second drawing writes the one that is kept.
         const bool blends = (key.blend & 0x801) != 0;
-        const std::int32_t fixed_alpha = p.fixed_alpha;
-        const bool second = fixed_alpha >= 0 && (key.blend & 16) && blends;
+        const auto is_source_alpha = [&](unsigned at) { return bits(key.blend, at, 2) == 2; };
+        const bool alpha_mixes = blends && !(key.blend & 0x800) && (is_source_alpha(6) || is_source_alpha(9));
+        const float fixed_alpha = p.fixed_alpha;
+        const bool second = fixed_alpha >= 0 && (key.blend & 16) && alpha_mixes;
         if (second) key.blend &= ~16u;
-        if (blends) p.fixed_alpha = -1;
+        if (alpha_mixes) p.fixed_alpha = -1;
+        else if (blends && fixed_alpha >= 0) key.blend |= PipelineKey::kPlainAlpha;
         const bool each_sample = alpha < 0 && cuts(p.alpha_test);
         const bool reads_alpha = (key.blend & 1) && !(key.blend & 0x800) && (bits(key.blend, 9, 2) == 3 || bits(key.blend, 6, 2) == 3);
         prepared.all_joinable = !item.logic && !(second && reads_alpha);
@@ -654,6 +667,36 @@ struct GxRenderer::Impl {
         }
     }
 
+    // Whether some of the last shape may be in the picture. Only looks at small ones.
+    [[nodiscard]] bool can_be_seen(const GxState& state, const GxDraw& draw) const {
+        if (draw.vertices == GxVertices::Kept || draw.index_count > 1000) return true;
+        unsigned outside = 63;  // of which sides of what the camera sees they all are
+        for (std::size_t i = 0; i < draw.index_count; ++i) {
+            const std::uint32_t at = shapes.indices.data()[draw.first_index + i];
+            const GxVertex& vertex = draw.vertices == GxVertices::Wide ? shapes.wide_vertices.data()[at] : shapes.vertices.data()[at];
+            const auto [x, y, z] = vertex.position;
+            Float4 place{0, 0, 0, 1}, seen{};
+            for (std::size_t row = 0; row < 3; ++row) {
+                const std::size_t from = (vertex.matrices[0] + row) % GxRows::kCount * 4;
+                place[row] = state.xf_float(from) * x + state.xf_float(from + 1) * y + state.xf_float(from + 2) * z + state.xf_float(from + 3);
+            }
+            for (std::size_t row = 0; row < 4; ++row) {
+                for (std::size_t n = 0; n < 4; ++n) seen[row] += transform.projection[row][n] * place[n];
+            }
+            const float w = seen[3];
+            unsigned sides = 0;
+            if (seen[0] < -w) sides |= 1;
+            if (seen[0] > w) sides |= 2;
+            if (seen[1] < -w) sides |= 4;
+            if (seen[1] > w) sides |= 8;
+            if (seen[2] < 0) sides |= 16;
+            if (seen[2] > w) sides |= 32;
+            outside &= sides;
+            if (outside == 0) return true;
+        }
+        return false;
+    }
+
     void add_draw(const GxState& state, const GxDraw& draw) {
         ++current.shapes;
         bool same = true;
@@ -667,12 +710,16 @@ struct GxRenderer::Impl {
             prepare(state, draw);
             same = false;
         }
-        if (prepared.items.empty()) {
+        // The game draws some effects that read the picture even when they are behind the camera. If
+        // nothing uses a copy of the picture, it is not made.
+        const bool seen = !prepared.items.empty() && (prepared.copies.empty() || can_be_seen(state, draw));
+        if (!seen) {
             shapes.indices.shorten(draw.first_index);
             if (draw.vertices == GxVertices::Wide) shapes.wide_vertices.shorten(draw.first_vertex);
             if (draw.vertices == GxVertices::Plain) shapes.vertices.shorten(draw.first_vertex);
             return;
         }
+        for (CopiedTexture* copied : prepared.copies) copied->used = true;
         same &= give_matrices(state, draw.rows);
         const std::size_t transform_size =
             prepared.all_special ? offsetof(Transform, lights) + light_count(transform) * sizeof(Light) : sizeof transform;
@@ -751,8 +798,9 @@ struct GxRenderer::Impl {
         item.area = {static_cast<float>(bits(corner, 0, 10)), static_cast<float>(bits(corner, 10, 10)),
                      static_cast<float>(bits(size, 0, 10) + 1), static_cast<float>(bits(size, 10, 10) + 1)};
         item.below = !is_on(false, item.area);
-        const auto w = std::clamp(static_cast<Uint32>(std::lround(item.area[2] * frame.canvas.scale.x)), 1u, kLargestSide);
-        const auto h = std::clamp(static_cast<Uint32>(std::lround(item.area[3] * frame.canvas.scale.y)), 1u, kLargestSide);
+        const Scale scale = frame.canvas.surface(item.below).scale;
+        const auto w = std::clamp(static_cast<Uint32>(std::lround(item.area[2] * scale.x)), 1u, kLargestSide);
+        const auto h = std::clamp(static_cast<Uint32>(std::lround(item.area[3] * scale.y)), 1u, kLargestSide);
         const auto prepare = [&](SDL_GPUTexture*& texture, Uint32& old_w, Uint32& old_h) {
             if (texture && old_w == w && old_h == h) return;
             if (texture) used_targets.insert({{old_w, old_h}, {texture, frames}});
@@ -796,7 +844,8 @@ struct GxRenderer::Impl {
             copied.hash = hash_bytes(from.first(copied.size));
             copied.checked = moment;
             item.target = copied.texture;
-            item.channels = format == 7 ? 2 : has_alpha ? 0 : 1;  // 7 keeps only alpha
+            copied.only_alpha = format == 7;
+            item.channels = has_alpha || copied.only_alpha ? 0 : 1;
         }
         ++current.copies;
         frame.items.push_back(item);
@@ -813,8 +862,9 @@ struct GxRenderer::Impl {
                 if (!is_on(below, fill.area)) continue;
                 fill.below = below;
                 fill.pipeline = fill_pipeline(parts, below ? 1 : frame.canvas.samples);
-                fill.everything = !below && parts == 7 && item.area[0] == 0 && item.area[1] == 0 &&
-                                  item.area[2] >= kCanvasWidth && item.area[3] >= picture_end;
+                const bool whole = !below && item.area[0] == 0 && item.area[1] == 0 &&
+                                   item.area[2] >= kCanvasWidth && item.area[3] >= picture_end;
+                fill.clears = whole && parts == 7 ? Item::Everything : whole && parts == 4 ? Item::OnlyDepth : Item::Some;
                 frame.items.push_back(fill);
             }
         }
@@ -826,7 +876,8 @@ struct GxRenderer::Impl {
 
 
     void use_canvas(float rows) {
-        const Canvas next = canvas_for(frame.canvas.scale, frame.canvas.samples, rows);
+        const Canvas& now = frame.canvas;
+        const Canvas next = canvas_for(now.picture.scale, now.below.scale, now.samples, rows);
         frame.canvas_is_new |= next.flat != frame.canvas.flat;
         frame.canvas = next;
     }
@@ -834,7 +885,7 @@ struct GxRenderer::Impl {
     // `rows` is how many the next picture may have.
     void show(float rows) {
         sender->finish();
-        const Canvas next = canvas_for(sender->wanted_scale(), sender->wanted_samples(), rows);
+        const Canvas next = canvas_for(sender->wanted_scale(true), sender->wanted_scale(false), sender->wanted_samples(), rows);
         const bool is_new = next.flat != frame.canvas.flat;
         frame.shown = shown;
         const std::size_t kept = shapes.kept_before + shapes.kept.size();
@@ -889,7 +940,8 @@ GxRenderer::GxRenderer(SDL_Window* window, GxCommands::Memory memory)
     r.plain_sampler = check(SDL_CreateGPUSampler(r.device, &plain), "Could not set up textures");
     r.white = create_texture(r.device, kColourFormat, SDL_GPU_TEXTUREUSAGE_SAMPLER, 1, 1);
     upload_texture(r.device, r.white, {1, 1, {255, 255, 255, 255}}, false);
-    r.frame.canvas = r.canvas_for(r.sender->wanted_scale(), r.sender->wanted_samples(), kPictureHeight);
+    r.frame.canvas = r.canvas_for(r.sender->wanted_scale(true), r.sender->wanted_scale(false), r.sender->wanted_samples(),
+                                  kPictureHeight);
 }
 
 GxRenderer::~GxRenderer() = default;
@@ -931,7 +983,8 @@ bool GxRenderer::set_vsync(bool enabled) {
 Image GxRenderer::read_picture() {
     finish();
     Impl& r = *impl_;
-    if (!r.shown) throw std::runtime_error("nothing has been drawn yet");
+    SDL_GPUTexture* const shown = r.sender->shown();
+    if (!shown) throw std::runtime_error("nothing has been drawn yet");
     Image image{r.shown_width, r.shown_height, {}};
     image.rgba.resize(std::size_t{image.width} * image.height * 4);
     const SDL_GPUTransferBufferCreateInfo info{SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,
@@ -942,7 +995,7 @@ Image GxRenderer::read_picture() {
         check(SDL_AcquireGPUCommandBuffer(r.device), "The graphics card is not responding");
     SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(commands);
     SDL_GPUTextureRegion from{};
-    from.texture = r.shown;
+    from.texture = shown;
     from.w = image.width;
     from.h = image.height;
     from.d = 1;
