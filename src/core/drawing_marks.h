@@ -6,6 +6,8 @@ namespace purple {
 
 // The console's graphics chip has settings with numbers that nothing uses. With these, the game tells
 // whoever draws something that cannot be known from the shapes.
+// How much what it draws reflects, from 0 to 100, and 128 more if it has waves.
+constexpr std::uint8_t kPolishMark = 0x74;
 constexpr std::uint8_t kLevelMark = 0x75;     // it changes when the level is whole, with its particles
 constexpr std::uint8_t kTimeMark = 0x76;      // hundredths of a second since the game started
 // Three, for where the sun is: from the camera, to the right, up and ahead, from -32767 to 32767. Above

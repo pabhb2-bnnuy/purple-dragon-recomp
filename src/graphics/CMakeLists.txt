@@ -37,6 +37,11 @@ if(PURPLE_BUILD_APP)
   purple_add_shader(purple_graphics shaders/effects.hlsl shrink_main pixel)
   purple_add_shader(purple_graphics shaders/effects.hlsl spread_main pixel)
   purple_add_shader(purple_graphics shaders/effects.hlsl bounce_main pixel)
+  purple_add_shader(purple_graphics shaders/effects.hlsl reflect_main pixel)
+  purple_add_shader(purple_graphics shaders/effects.hlsl blend_main pixel)
+  purple_add_shader(purple_graphics shaders/effects.hlsl mirror_main pixel)
+  purple_add_shader(purple_graphics shaders/mirror.hlsl mirror_vertex vertex)
+  purple_add_shader(purple_graphics shaders/mirror.hlsl mirror_pixel pixel)
   target_link_libraries(purple_graphics
     PUBLIC purple_core purple_gx purple_formats SDL3::SDL3-static
     PRIVATE purple_warnings fidelityfx

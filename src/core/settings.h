@@ -37,10 +37,11 @@ struct Enhancements {
     bool rich_light = false;       // light for each pixel, with the relief and the shine of each surface
     bool sun_rays = false;         // the light of the sun is seen between trees and rocks
     bool bounced_light = false;    // what shines gives its colour to what is near
+    bool reflections = false;      // ice, pools, crystals and polished floors reflect what is in front
 
     bool operator==(const Enhancements&) const = default;
 };
-constexpr Enhancements kAllEnhancements{true, true, true, true, true, true, true, true};
+constexpr Enhancements kAllEnhancements{true, true, true, true, true, true, true, true, true};
 
 enum class Graphics {
     Original,

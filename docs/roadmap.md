@@ -78,6 +78,7 @@ already has. It has to work with any antialiasing, FSR, picture shape and brand 
 - [x] Light worked out for each pixel, with relief and shine that come from the game's own textures and lights
 - [x] Rays of the sun between trees, rocks and ruins
 - [x] Light that bounces: lava, crystals and fire give their colour to what is near
+- [x] Reflections in ice, pools, crystals and polished floors
 
 ## Phase 7: Texture packs
 - [ ] Load replacement textures up to 4K

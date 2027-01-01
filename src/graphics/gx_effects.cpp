@@ -12,6 +12,7 @@
 #include <windows.h>  // for BYTE, in the generated headers
 
 #include "shaders/copy_vertex_main.h"
+#include "shaders/effects_blend_main.h"
 #include "shaders/effects_bounce_main.h"
 #include "shaders/effects_distance_main.h"
 #include "shaders/effects_far_rays_main.h"
@@ -21,8 +22,10 @@
 #include "shaders/effects_glow_main.h"
 #include "shaders/effects_lit_main.h"
 #include "shaders/effects_many_distance_main.h"
+#include "shaders/effects_mirror_main.h"
 #include "shaders/effects_near_rays_main.h"
 #include "shaders/effects_rays_main.h"
+#include "shaders/effects_reflect_main.h"
 #include "shaders/effects_shade_main.h"
 #include "shaders/effects_shadow_main.h"
 #include "shaders/effects_shrink_main.h"
@@ -31,6 +34,8 @@
 #include "shaders/effects_soften_across_main.h"
 #include "shaders/effects_soften_down_main.h"
 #include "shaders/effects_spread_main.h"
+#include "shaders/mirror_mirror_pixel.h"
+#include "shaders/mirror_mirror_vertex.h"
 
 namespace purple {
 namespace {
@@ -43,23 +48,52 @@ constexpr float kGlowSide = 128;  // of the game's glow, in its pixels
 constexpr SDL_GPUColorComponentFlags kColours =
     SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G | SDL_GPU_COLORCOMPONENT_B;
 
+SDL_GPUGraphicsPipeline* create_mirror_pipeline(SDL_GPUDevice* device) {
+    SDL_GPUShader* const vertex = load_shader(device, k_mirror_mirror_vertex, "mirror_vertex", false, 0, 3);
+    SDL_GPUShader* const pixel = load_shader(device, k_mirror_mirror_pixel, "mirror_pixel", true, kTextureCount, 1);
+    const SDL_GPUVertexBufferDescription buffer{0, sizeof(GxVertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0};
+    constexpr std::array<SDL_GPUVertexAttribute, 4> kAttributes{{
+        {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(GxVertex, position)},
+        {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(GxVertex, normal)},
+        {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(GxVertex, colour)},
+        {12, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4, offsetof(GxVertex, matrices)},
+    }};
+    SDL_GPUColorTargetDescription target{};
+    target.format = kGlowFormat;
+    SDL_GPUGraphicsPipelineCreateInfo info{};
+    info.vertex_shader = vertex;
+    info.fragment_shader = pixel;
+    info.vertex_input_state = {&buffer, 1, kAttributes.data(), static_cast<Uint32>(kAttributes.size())};
+    info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    info.rasterizer_state.enable_depth_clip = true;
+    info.target_info.color_target_descriptions = &target;
+    info.target_info.num_color_targets = 1;
+    SDL_GPUGraphicsPipeline* const pipeline =
+        check(SDL_CreateGPUGraphicsPipeline(device, &info), "Could not set up drawing");
+    SDL_ReleaseGPUShader(device, vertex);
+    SDL_ReleaseGPUShader(device, pixel);
+    return pipeline;
+}
+
 }  // namespace
 
 GxEffects::~GxEffects() {
     for (SDL_GPUTexture* texture : {distances_, rough_, shadows_, nothing_, half_glow_, smooth_glow_, bright_,
-                                    half_rays_, lights_, far_lights_, rough_light_, smooth_light_, still_}) {
+                                    half_rays_, lights_, far_lights_, rough_light_, smooth_light_, still_,
+                                    mirrors_, rough_mirror_, smooth_mirror_}) {
         SDL_ReleaseGPUTexture(device_, texture);
     }
     for (SDL_GPUGraphicsPipeline* pipeline : {distance_, many_distance_, shadow_, smooth_, soften_across_,
                                               soften_down_, glow_across_, glow_down_, sky_, far_rays_, near_rays_,
-                                              lit_, shrink_, gather_, spread_}) {
+                                              lit_, shrink_, gather_, spread_, mirror_, reflect_, blend_}) {
         SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     }
     for (const auto& [samples, pipeline] : shades_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     for (const auto& [samples, pipeline] : glows_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     for (const auto& [samples, pipeline] : rays_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
     for (const auto& [samples, pipeline] : bounces_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
-    for (SDL_GPUShader* shader : {vertex_, shade_, glow_, ray_, bounce_}) SDL_ReleaseGPUShader(device_, shader);
+    for (const auto& [samples, pipeline] : reflections_) SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
+    for (SDL_GPUShader* shader : {vertex_, shade_, glow_, ray_, bounce_, reflection_}) SDL_ReleaseGPUShader(device_, shader);
     SDL_ReleaseGPUSampler(device_, sampler_);
 }
 
@@ -74,7 +108,7 @@ void GxEffects::get_ready(Uint32 width, Uint32 height) {
                                 SDL_GPUTextureFormat format) {
             SDL_GPUShader* const shader = load_shader(device_, code, entry, true, kTextureCount, 1);
             SDL_GPUGraphicsPipeline* const pipeline =
-                create_simple_pipeline(device_, vertex_, shader, format, kColours, false, false);
+                create_simple_pipeline(device_, vertex_, shader, format, kColours | SDL_GPU_COLORCOMPONENT_A, false, false);
             SDL_ReleaseGPUShader(device_, shader);
             return pipeline;
         };
@@ -89,6 +123,10 @@ void GxEffects::get_ready(Uint32 width, Uint32 height) {
         sky_ = create(k_effects_sky_main, "sky_main", kGlowFormat);
         far_rays_ = create(k_effects_far_rays_main, "far_rays_main", kGlowFormat);
         near_rays_ = create(k_effects_near_rays_main, "near_rays_main", kGlowFormat);
+        reflection_ = load_shader(device_, k_effects_mirror_main, "mirror_main", true, kTextureCount, 1);
+        mirror_ = create_mirror_pipeline(device_);
+        reflect_ = create(k_effects_reflect_main, "reflect_main", kGlowFormat);
+        blend_ = create(k_effects_blend_main, "blend_main", kGlowFormat);
         lit_ = create(k_effects_lit_main, "lit_main", kGlowFormat);
         shrink_ = create(k_effects_shrink_main, "shrink_main", kGlowFormat);
         gather_ = create(k_effects_gather_main, "gather_main", kGlowFormat);
@@ -101,12 +139,15 @@ void GxEffects::get_ready(Uint32 width, Uint32 height) {
     }
     if (width == width_ && height == height_) return;
     for (SDL_GPUTexture* texture : {distances_, rough_, shadows_, bright_, half_rays_, lights_, far_lights_,
-                                    rough_light_, smooth_light_}) {
+                                    rough_light_, smooth_light_, mirrors_, rough_mirror_, smooth_mirror_}) {
         SDL_ReleaseGPUTexture(device_, texture);
     }
     distances_ = create_texture(device_, kDistanceFormat, kUsage, width, height);
     rough_ = create_texture(device_, kShadowFormat, kUsage, width, height);
     shadows_ = create_texture(device_, kShadowFormat, kUsage, width, height);
+    mirrors_ = create_texture(device_, kGlowFormat, kUsage, width, height);
+    rough_mirror_ = create_texture(device_, kGlowFormat, kUsage, width, height);
+    smooth_mirror_ = create_texture(device_, kGlowFormat, kUsage, width, height);
     const Uint32 half_width = (width + 1) / 2, half_height = (height + 1) / 2;
     bright_ = create_texture(device_, kGlowFormat, kUsage, half_width, half_height);
     half_rays_ = create_texture(device_, kGlowFormat, kUsage, half_width, half_height);
@@ -170,6 +211,8 @@ void GxEffects::rehearse(SDL_GPUCommandBuffer* commands, std::uint32_t samples) 
     shade(commands, tiny, nothing_, about);
     soften(commands, tiny, nothing_, about);
     shine(commands, tiny, nothing_, about);
+    SDL_EndGPURenderPass(start_mirrors(commands));
+    reflect(commands, tiny, nothing_, about);
     bounce(commands, tiny, nothing_, about);
     add_glow(commands, tiny, Layer::Picture, nothing_);
     SDL_ReleaseGPUTexture(device_, tiny.picture.colour);
@@ -238,6 +281,32 @@ SDL_GPUTexture* GxEffects::still(SDL_GPUCommandBuffer* commands, const Canvas& c
     SDL_CopyGPUTextureToTexture(pass, &from, &to, picture.width, picture.height, 1, true);
     SDL_EndGPUCopyPass(pass);
     return still_;
+}
+
+SDL_GPURenderPass* GxEffects::start_mirrors(SDL_GPUCommandBuffer* commands) {
+    SDL_GPUColorTargetInfo info{};
+    info.texture = mirrors_;
+    info.load_op = SDL_GPU_LOADOP_CLEAR;
+    info.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass* const pass = SDL_BeginGPURenderPass(commands, &info, 1, nullptr);
+    SDL_BindGPUGraphicsPipeline(pass, mirror_);
+    std::array<SDL_GPUTextureSamplerBinding, kTextureCount> bindings;
+    bindings.fill({distances_, sampler_});
+    SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), kTextureCount);
+    return pass;
+}
+
+void GxEffects::reflect(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat,
+                        const About& about) {
+    draw_to(commands, rough_mirror_, reflect_, {distances_, mirrors_, flat}, about);
+    draw_to(commands, smooth_mirror_, blend_, {distances_, mirrors_, nothing_, rough_mirror_}, about);
+    SDL_GPUGraphicsPipeline*& pipeline = reflections_[canvas.samples];
+    if (!pipeline) {
+        pipeline = create_simple_pipeline(device_, vertex_, reflection_, kColourFormat, kColours, false, false,
+                                          canvas.samples, SDL_GPU_COMPAREOP_ALWAYS, Mix::Cover);
+    }
+    draw_to(commands, canvas.picture.colour, pipeline, {nothing_, nothing_, nothing_, smooth_mirror_}, about,
+            SDL_GPU_LOADOP_LOAD);
 }
 
 void GxEffects::bounce(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat,

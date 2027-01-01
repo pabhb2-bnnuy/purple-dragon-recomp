@@ -187,6 +187,14 @@ more to draw: 950 shapes more at the start of `earth_03`, and 800 at that of `ic
 The rays of the sun take up to 0.6 ms, and nothing when it is behind the camera, as at the start of `ice_06`. The
 light that bounces takes 0.8 to 0.9 ms everywhere.
 
+Reflections cost where there is something that reflects, at 16x:
+
+| | Original | Reflections |
+|---|---:|---:|
+| The fortress, in `elec_05` | 466 | 369 |
+| The crystal cave, in `elec_03` | 693 | 482 |
+| Convexity | 446 | 334 |
+
 ### The slowest frames
 
 They matter as much as the average. `--times` also prints each frame that takes much longer than usual, and

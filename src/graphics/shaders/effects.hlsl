@@ -403,3 +403,98 @@ float4 bounce_main(PixelInput input) : SV_Target0 {
     float noise = frac(52.9829189 * frac(dot(input.position.xy, float2(0.06711056, 0.00583715)))) - 0.5;
     return float4(saturate(kMostBounce * (1 - exp(-light / kMostBounce)) + noise / 255), 1);
 }
+
+// ---- Reflections ----
+// Only of what is on the screen. From each pixel of something polished we follow the light back, until it goes
+// behind what is there. If it never does and goes up to the sky, then the sky is what is reflected.
+
+Texture2D<float4> mirrors : register(t1, space2);  // which way each pixel faces and how much it reflects
+
+static const int kLooks = 40, kCloser = 5;
+static const float kFarthest = 6000;  // in the game's units
+static const float kMirrorLight = 1.2;
+
+float2 on_screen(float3 spot, float2 whole) { return (spot.xy / spot.z - rays.zw) / rays.xy / whole; }
+
+float near_edge(float2 uv) {
+    float2 left = saturate(min(uv, 1 - uv) * float2(10, 8));
+    return left.x * left.y;
+}
+
+float4 reflect_main(PixelInput input) : SV_Target0 {
+    int2 pixel = int2(input.position.xy);
+    float4 mirror = mirrors.Load(int3(pixel, 0));
+    if (mirror.a == 0) return 0;
+    float2 whole;
+    distances.GetDimensions(whole.x, whole.y);
+    float3 here = place(pixel), across, down, normal = mirror.xyz;
+    if (dot(normal, normal) < 0.1) normal = surface(pixel, here, across, down);
+    normal = normalize(normal);
+    float3 look = normalize(here);
+    if (dot(look, normal) > 0) normal = -normal;
+    float3 way = reflect(look, normal);
+    float facing = saturate(-dot(look, normal));
+    float amount = mirror.a * lerp(0.6, 1, pow(1 - facing, 2)) * (1 - fogginess(here.z));
+    amount *= smoothstep(-0.25, 0.15, way.z);  // what would be behind us cannot be seen
+
+    // On the screen it goes in a straight line, and one over the distance changes evenly along it.
+    float3 start = here + normal * here.z * 0.002;
+    float far = way.z < 0 ? min(kFarthest, (here.z * 0.9) / -way.z) : kFarthest;
+    float3 end = start + way * far;
+    float2 from = on_screen(start, whole), to = on_screen(end, whole), moves = to - from;
+    float2 room = (step(0, moves) - from) / select(abs(moves) < 1e-6, 1e-6, moves);
+    float part = saturate(min(room.x, room.y));  // up to the edge of the screen
+
+    static const float kTurns[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+    float turn = (kTurns[(pixel.x & 3) + (pixel.y & 3) * 4] + 0.5) / 16, before = 0;
+    float limit = offset / (1 + slope) * 0.5;
+    for (int i = 0; i < kLooks; ++i) {
+        float t = (i + turn) / kLooks;
+        t = t * t * part;
+        float2 uv = from + moves * t;
+        float ray = 1 / lerp(1 / start.z, 1 / end.z, t), there = distances.Load(int3(uv * whole, 0));
+        float behind = ray - there, last = 1 / lerp(1 / start.z, 1 / end.z, before);
+        if (there < limit && behind > 0 && behind < 25 + abs(ray - last) * 1.5) {
+            float outside = before, inside = t;
+            for (int n = 0; n < kCloser; ++n) {
+                float middle = (outside + inside) / 2;
+                uv = from + moves * middle;
+                ray = 1 / lerp(1 / start.z, 1 / end.z, middle);
+                if (ray > distances.Load(int3(uv * whole, 0))) inside = middle; else outside = middle;
+            }
+            uv = from + moves * inside;
+            amount *= near_edge(uv);
+            return float4(picture.SampleLevel(smooth_sampler, uv, 0).rgb * amount, amount);
+        }
+        before = t;
+    }
+    if (way.z <= 0.01) return 0;
+    float2 sky = (way.xy / way.z - rays.zw) / rays.xy / whole;
+    if (any(sky != saturate(sky)) || distances.Load(int3(sky * whole, 0)) < limit) return 0;
+    amount *= near_edge(sky);
+    return float4(picture.SampleLevel(smooth_sampler, sky, 0).rgb * amount, amount);
+}
+
+// Each of 4x4 pixels has looked in slightly different places. This joins them, if they reflect as much.
+float4 blend_main(PixelInput input) : SV_Target0 {
+    int2 pixel = int2(input.position.xy);
+    float own = mirrors.Load(int3(pixel, 0)).a;
+    if (own == 0) return 0;
+    float here = distances.Load(int3(pixel, 0)), all = 0;
+    float4 sum = 0;
+    for (int y = -2; y < 2; ++y) {
+        for (int x = -2; x < 2; ++x) {
+            int3 other = int3(pixel + int2(x, y), 0);
+            float weight = saturate(1 - abs(mirrors.Load(other).a - own) * 8) * saturate(1 - abs(distances.Load(other) - here) * 20 / here) + 0.0001;
+            sum += rays_so_far.Load(other) * weight;
+            all += weight;
+        }
+    }
+    return sum / all;
+}
+
+float4 mirror_main(PixelInput input) : SV_Target0 {
+    float4 seen = rays_so_far.SampleLevel(rays_sampler, input.uv, 0);
+    if (seen.a < 0.002) discard;
+    return float4(seen.rgb * kMirrorLight, seen.a * 0.5);  // the surface is still seen under it
+}

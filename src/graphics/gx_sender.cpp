@@ -472,6 +472,11 @@ void GxSender::add_effect(SDL_GPUCommandBuffer* commands, const Item& item) {
     } else if (item.kind == Item::Shine) {
         effects_.shine(commands, frame_.canvas, make_flat(commands, nullptr), about);
         flat_ = nullptr;
+    } else if (item.kind == Item::Reflect) {
+        SDL_GPUTexture* const flat = make_flat(commands, nullptr);
+        draw_mirrors(commands, static_cast<std::size_t>(&item - frame_.items.data()), about);
+        effects_.reflect(commands, frame_.canvas, flat, about);
+        flat_ = nullptr;
     } else if (item.kind == Item::Bounce) {
         effects_.bounce(commands, frame_.canvas, make_flat(commands, nullptr), about);
         flat_ = nullptr;
@@ -483,6 +488,49 @@ void GxSender::add_effect(SDL_GPUCommandBuffer* commands, const Item& item) {
         flat_ = nullptr;
     }
     given_[0] = given_pixels_ = {};
+}
+
+// What reflects, of all that has been drawn before this item.
+void GxSender::draw_mirrors(SDL_GPUCommandBuffer* commands, std::size_t last, const GxEffects::About& about) {
+    effects_.measure(commands, frame_.canvas, about);
+    Surface surface = frame_.canvas.picture;
+    const auto times = static_cast<float>(about.times);
+    surface.scale = {surface.scale.x / times, surface.scale.y / times};
+    surface.width = (surface.width + static_cast<Uint32>(about.times) - 1) / static_cast<Uint32>(about.times);
+    surface.height = (surface.height + static_cast<Uint32>(about.times) - 1) / static_cast<Uint32>(about.times);
+    SDL_GPURenderPass* const pass = effects_.start_mirrors(commands);
+    std::optional<GxVertices> bound;
+    for (std::size_t i = 0; i < last; ++i) {
+        const Item& item = frame_.items[i];
+        if (item.kind != Item::Draw || !item.polish || item.layer != Layer::Picture) continue;
+        const SDL_Rect area = in_pixels(item.area, surface);
+        if (area.w <= 0 || area.h <= 0) continue;
+        SDL_SetGPUScissor(pass, &area);
+        const SDL_GPUViewport viewport = in_pixels(item, surface);
+        SDL_SetGPUViewport(pass, &viewport);
+        if (bound != item.vertices) {
+            const bool kept = item.vertices == GxVertices::Kept;
+            const SDL_GPUBufferBinding vertex{kept ? kept_vertices_.buffer : vertices_.buffer, 0};
+            const SDL_GPUBufferBinding index{kept ? kept_indices_.buffer : indices_.buffer, 0};
+            SDL_BindGPUVertexBuffers(pass, 0, &vertex, 1);
+            SDL_BindGPUIndexBuffer(pass, &index, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            bound = item.vertices;
+        }
+        const auto give = [&](Uint32 number, const Block& block, std::uint32_t size) {
+            SDL_PushGPUVertexUniformData(commands, number, frame_.numbers.data() + block.first, size * 4);
+        };
+        give(0, item.positions, item.positions.size);
+        give(1, item.transform, 16);
+        give(2, item.normals, item.normals.size);
+        const struct { float slope, offset, amount, seconds, faint; } mirror{
+            about.slope, about.offset, static_cast<float>(item.polish & 127) / 100,
+            item.polish & 128 ? about.sunlight[3] : -1, item.faint ? 1.0f : 0.0f};
+        SDL_PushGPUFragmentUniformData(commands, 0, &mirror, sizeof mirror);
+        SDL_DrawGPUIndexedPrimitives(pass, item.index_count, 1, item.first_index, 0, 0);
+    }
+    SDL_EndGPURenderPass(pass);
+    given_ = {};
+    given_pixels_ = {};
 }
 
 // What has been asked for so far goes to the graphics card.

@@ -167,6 +167,10 @@ frame it waits until the one before has been sent.
   fire after everything solid. What is bright and has a strong colour counts as a light. From each pixel we look at 16
   places around, and add the light of each by how far it is and which way the surface faces. Only what is on the
   screen gives light.
+- Reflections are also added when the level is whole. `game/polish.cpp` has the list of materials that reflect, by their
+  name. Their shapes are drawn again with `mirror.hlsl`, only to know which pixels they cover and which way they face.
+  From each of those we follow the light back over the picture until it meets something, or the sky. What is not on
+  the screen cannot be reflected, so there the surface looks as usual.
 - The game says when each part of the picture is done with marks: see `core/drawing_marks.h`.
 
 Shaders are HLSL, compiled during the build with the Windows SDK's `dxc`.

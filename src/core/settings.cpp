@@ -96,6 +96,8 @@ void read_setting(Settings& s, std::string_view name, std::string_view value) {
         read_into(s.custom.sun_rays, value);
     } else if (name == "bounced_light") {
         read_into(s.custom.bounced_light, value);
+    } else if (name == "reflections") {
+        read_into(s.custom.reflections, value);
     } else if (name == "vsync") {
         read_into(s.vsync, value);
     } else if (name == "frame_limit") {
@@ -154,6 +156,7 @@ std::string write_settings(const Settings& s) {
     add("rich_light", yes_or_no(s.custom.rich_light), "Surfaces have relief and shine, and fire lights up what is near");
     add("sun_rays", yes_or_no(s.custom.sun_rays), "The light of the sun is seen between trees and rocks");
     add("bounced_light", yes_or_no(s.custom.bounced_light), "Lava, crystals and the like give their colour to what is near");
+    add("reflections", yes_or_no(s.custom.reflections), "Ice, pools, crystals and polished floors reflect what is in front");
     add("vsync", yes_or_no(s.vsync), "yes waits for the screen, so that the picture does not tear");
     add("frame_limit", std::to_string(s.frame_limit), "The most frames in a second. 0 is no limit");
     add("show_fps", yes_or_no(s.show_fps), "yes shows the frames of each second on the screen");

@@ -531,3 +531,28 @@ in `earth_06`, and it had already varied once. Enhanced, several levels, without
 
 **Not checked:** NVIDIA and Intel cards. 4K. A whole level played with it. The sky gives no light, and neither does what is
 outside the picture, so a light can fade as it goes out of it.
+
+## 1 January 2027: reflections
+
+**What worked**
+- Knowing what to polish. The game does not say it, but its materials have names and textures, so we looked at all of them
+  and made a list: ice, pools, crystals, and the floors of the fortress of the electric levels.
+- Drawing those surfaces again, apart, to know which way they face. What is worked out from the distances alone shows each
+  triangle, and a pool has to have waves.
+
+**What didn't**
+- It crashed, but only sometimes, in Convexity, inside the driver of the graphics card. A version that says where it falls
+  took us to SDL: it has a table of 2048 places for each picture, and it noticed that it was full only if it ended
+  exactly there. Everything that we draw took 8 places, and the new step took one. Now it takes 8 too, and we fix
+  SDL's check when it is built.
+- For four versions nothing could be seen, and we made it stronger each time, again. The amount of reflection was in the
+  alpha of a texture, and those textures were written without alpha.
+- Old plates of metal in the fire levels were on the list, and the walls of a cave became a fairground mirror.
+- Tiles that fade into the sand reflected over the sand too.
+
+**Checked by script:** with the original look, 44 of 45 pictures are the same, byte by byte. The other one is a storm in
+`elec_05`, and there the old version is not always equal to itself either. Enhanced, several levels, with each kind of
+antialiasing, FSR, 4:3 and 32:9. [All the numbers](timing.md#the-enhancements).
+
+**Not checked:** NVIDIA and Intel cards. 4K. The swamp and the water of the later levels, which are on the list by
+their textures. Each room of each level.

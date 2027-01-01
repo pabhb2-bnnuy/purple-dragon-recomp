@@ -41,6 +41,9 @@ public:
     // The alpha of the picture says how much darker the shadow of something makes each pixel. Darkens them,
     // with soft edges.
     void soften(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
+    // To draw what reflects, with the numbers that mirror.hlsl needs, after measuring. Then adds what is seen in it.
+    SDL_GPURenderPass* start_mirrors(SDL_GPUCommandBuffer* commands);
+    void reflect(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
     // Lights up what is near something that shines.
     void bounce(SDL_GPUCommandBuffer* commands, const Canvas& canvas, SDL_GPUTexture* flat, const About& about);
     // Adds the rays of the sun, where the sky is seen between things.
@@ -61,17 +64,21 @@ private:
 
     SDL_GPUDevice* device_;
     SDL_GPUShader *vertex_ = nullptr, *shade_ = nullptr, *glow_ = nullptr, *ray_ = nullptr, *bounce_ = nullptr;
+    SDL_GPUShader* reflection_ = nullptr;
     SDL_GPUGraphicsPipeline *distance_ = nullptr, *many_distance_ = nullptr;
     SDL_GPUGraphicsPipeline *shadow_ = nullptr, *smooth_ = nullptr;
     SDL_GPUGraphicsPipeline *soften_across_ = nullptr, *soften_down_ = nullptr;
     SDL_GPUGraphicsPipeline *glow_across_ = nullptr, *glow_down_ = nullptr;
     SDL_GPUGraphicsPipeline *sky_ = nullptr, *far_rays_ = nullptr, *near_rays_ = nullptr;
     SDL_GPUGraphicsPipeline *lit_ = nullptr, *shrink_ = nullptr, *gather_ = nullptr, *spread_ = nullptr;
-    std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> shades_, glows_, rays_, bounces_;  // by samples of the picture
+    SDL_GPUGraphicsPipeline *mirror_ = nullptr, *reflect_ = nullptr, *blend_ = nullptr;
+    // By samples of the picture.
+    std::map<std::uint32_t, SDL_GPUGraphicsPipeline*> shades_, glows_, rays_, bounces_, reflections_;
     SDL_GPUSampler* sampler_ = nullptr;
     SDL_GPUTexture* nothing_ = nullptr;  // for the places that a shader does not use
     Uint32 width_ = 0, height_ = 0;  // of the next ones
     SDL_GPUTexture *distances_ = nullptr, *rough_ = nullptr, *shadows_ = nullptr;
+    SDL_GPUTexture *mirrors_ = nullptr, *rough_mirror_ = nullptr, *smooth_mirror_ = nullptr;
     Uint32 glow_width_ = 0, glow_height_ = 0;
     SDL_GPUTexture *half_glow_ = nullptr, *smooth_glow_ = nullptr;  // only across, and whole
     SDL_GPUTexture *bright_ = nullptr, *half_rays_ = nullptr;  // half as wide and tall as the distances

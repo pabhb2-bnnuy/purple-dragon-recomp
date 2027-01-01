@@ -1,9 +1,12 @@
 #include "game/drawing_marks.h"
 
+#include <array>
 #include <cmath>
+#include <unordered_map>
 #include <utility>
 
 #include "core/drawing_marks.h"
+#include "game/polish.h"
 #include "game/sun.h"
 #include "runtime/console.h"
 
@@ -17,6 +20,8 @@ std::uint32_t g_levels = 0;  // how many times a level has been drawn
 Function g_find_lights = nullptr;
 std::uint32_t g_near_lights = 0;  // where the game keeps which ones are near
 Function g_draw_sky = nullptr;
+Function g_set_material = nullptr;
+std::uint32_t g_polish = 0;  // the last one that was marked
 Sun g_sun;  // of the sky that has just been drawn
 
 void mark(Cpu* c, std::uint8_t setting, std::uint32_t value) {
@@ -66,6 +71,42 @@ void draw_sky(Cpu* c) {
     g_sun = find_sun(c, level);
 }
 
+// How much a material reflects, for kPolishMark. The game asks for hundreds in each picture, and may put another
+// one in the same place later, so it remembers what each place had.
+std::uint32_t polish_of(Cpu* c, std::uint32_t material) {
+    constexpr std::uint32_t kName = 0x24;
+    struct Seen {
+        std::array<std::uint32_t, 5> start{};  // of its name
+        std::uint32_t polish = 0;
+    };
+    static std::unordered_map<std::uint32_t, Seen> seen;
+    const std::uint32_t name = load32(c, material + kName);
+    if (name == 0) return 0;
+    std::array<std::uint32_t, 5> start;
+    for (std::uint32_t i = 0; i < start.size(); ++i) start[i] = load32(c, name + i * 4);
+    Seen& known = seen[material];
+    if (known.start != start) {
+        known.start = start;
+        std::string letters;
+        for (std::uint32_t at = name; letters.size() < 20; ++at) {
+            const std::uint32_t letter = load8(c, at);
+            if (letter == 0) break;
+            letters += static_cast<char>(letter);
+        }
+        const Polish polish = find_polish(letters);
+        known.polish = static_cast<std::uint32_t>(polish.amount) | (polish.wavy ? 128 : 0);
+    }
+    return known.polish;
+}
+
+void set_material(Cpu* c) {
+    const std::uint32_t material = c->r[3];
+    g_set_material(c);
+    if (!g_wanted) return;
+    const std::uint32_t polish = material ? polish_of(c, material) : 0;
+    if (std::exchange(g_polish, polish) != polish) mark(c, kPolishMark, polish);
+}
+
 // Makes a function of the game say when it starts and when it ends.
 template <std::uint8_t kMark>
 struct Marked {
@@ -97,6 +138,9 @@ void install_drawing_marks(Machine& machine) {
     g_near_lights = machine.symbol("MKLight_LightMask");
     g_find_lights = machine.original(kLights);
     machine.replace(kLights, find_lights);
+    constexpr const char* kMaterial = "MKMaterial_SetMaterial__FP10MKMaterial";
+    g_set_material = machine.original(kMaterial);
+    machine.replace(kMaterial, set_material);
     constexpr const char* kSky = "DrawEnvDome__5LevelFv";
     g_draw_sky = machine.original(kSky);
     machine.replace(kSky, draw_sky);
