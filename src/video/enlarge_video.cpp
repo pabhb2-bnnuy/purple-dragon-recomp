@@ -1,6 +1,7 @@
 #include "video/enlarge_video.h"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <vector>
 
@@ -45,7 +46,59 @@ std::vector<float> twice(const std::vector<float>& from, std::uint32_t w, std::u
     return to;
 }
 
+// What each new pixel takes of the old ones, in one direction: those near it, with a smooth curve (Catmull-Rom).
+struct Mix {
+    std::uint32_t first;
+    std::vector<float> parts;
+};
+std::vector<Mix> mixes(std::uint32_t from, std::uint32_t to) {
+    const auto curve = [](float x) {
+        x = std::abs(x);
+        return x < 1 ? (1.5f * x - 2.5f) * x * x + 1 : x < 2 ? ((-0.5f * x + 2.5f) * x - 4) * x + 2 : 0.0f;
+    };
+    const float scale = static_cast<float>(from) / static_cast<float>(to);
+    std::vector<Mix> all(to);
+    for (std::uint32_t i = 0; i < to; ++i) {
+        const float middle = (static_cast<float>(i) + 0.5f) * scale - 0.5f;
+        const float last = std::min(std::floor(middle + 2 * scale), static_cast<float>(from - 1));
+        all[i].first = static_cast<std::uint32_t>(std::max(std::ceil(middle - 2 * scale), 0.0f));
+        float sum = 0;
+        for (std::uint32_t at = all[i].first; at <= static_cast<std::uint32_t>(last); ++at) {
+            all[i].parts.push_back(curve((static_cast<float>(at) - middle) / scale));
+            sum += all[i].parts.back();
+        }
+        for (float& part : all[i].parts) part /= sum;
+    }
+    return all;
+}
+
 }  // namespace
+
+Image make_smaller(const Image& image) {
+    const std::uint32_t w = image.width * 5 / 8 / 2 * 2, h = image.height * 5 / 8 / 2 * 2;
+    if (w == 0 || h == 0) throw std::runtime_error("a picture of a video is too small");
+    const std::vector<Mix> across = mixes(image.width, w), down = mixes(image.height, h);
+    Image small{w, h, std::vector<std::uint8_t>(std::size_t{w} * h * 4)};
+    std::vector<float> row(std::size_t{image.width} * 4);
+    for (std::uint32_t y = 0; y < h; ++y) {
+        std::ranges::fill(row, 0.0f);
+        for (std::size_t k = 0; k < down[y].parts.size(); ++k) {
+            const std::uint8_t* const from = &image.rgba[(down[y].first + k) * row.size()];
+            const float part = down[y].parts[k];
+            for (std::size_t i = 0; i < row.size(); ++i) row[i] += part * static_cast<float>(from[i]);
+        }
+        for (std::uint32_t x = 0; x < w; ++x) {
+            for (std::size_t c = 0; c < 4; ++c) {
+                float sum = 0;
+                for (std::size_t k = 0; k < across[x].parts.size(); ++k) {
+                    sum += across[x].parts[k] * row[(across[x].first + k) * 4 + c];
+                }
+                small.rgba[(std::size_t{y} * w + x) * 4 + c] = to_byte(sum);
+            }
+        }
+    }
+    return small;
+}
 
 Image picture_of_thp(std::span<const std::uint8_t> data) {
     const auto [w, h] = read_thp_size(data);

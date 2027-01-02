@@ -764,3 +764,29 @@ the disc. An installation from nothing: 112 s to download and compile, 70 s for 
 The list of missing tools, with pretend ones: all missing, saying no, and one that fails.
 
 **Not checked:** really installing the tools, on a PC that does not have them. Graphics cards of NVIDIA and Intel. Windows 10.
+
+## 2 January 2027: from nine minutes to three and a half
+
+**Asked for:** HD textures and videos made "very, very, very fast", even if the videos lose a little.
+
+**What worked**
+- Asking what the time depends on. For the videos, it is how many pixels the model gets. So instead of a faster model, it gets
+  smaller pictures: five sizes were compared, with numbers and side by side. At 320x320 it makes 295 each second, and not 122.
+- Using again what we had learnt. DirectML had been good for the videos, and it was also good for the textures: 18 seconds instead
+  of 70. What made it possible was putting many of them in one sheet, because preparing the model for 24 sizes would have taken
+  nearly as long as using it.
+- Doing two things at once. While the compiler uses the processor, the graphics card had nothing to do. Now what makes the HD files
+  is a small program apart, which is ready half a minute after starting.
+
+**What didn't**
+- The first idea: to make again only what changes from one picture to the next. Before writing it, a script measured how much
+  that is. In nearly all the videos, all of the picture changes.
+- Starting the game on any other day took 14 seconds, because now CMake was asked twice if something was new. It is not asked now
+  if the disc is the same, and it takes 2.
+
+**Checked by script:** all the 44,063 pictures are there, and one of each six, in its place against the disc: 34 to 45 dB, as
+before. The 580 textures against those of the other program: 52 dB, and 38 the worst, one of the effects. An installation from nothing:
+3 minutes and 25 seconds until the game opens. Cutting it in the middle and going on, a game that cannot be compiled,
+and a folder with some videos of before and some of now. The logos, the menu and the prologue, in the game.
+
+**Not checked:** graphics cards of NVIDIA and Intel, or with little memory: the textures need about 1 GB. Windows 10.

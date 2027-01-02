@@ -3,10 +3,14 @@
 #   ./tools/build.ps1 debug      debug build
 #   -Disc <image>                also makes the game, from your disc image; remembered next time
 #   -NoTests                     does not run the tests
+#   -Target <name>               only makes that program
+#   -NoConfigure                 it is already configured: CMake only looks at it again if it has changed
 param(
     [ValidateSet('release', 'debug')][string]$Preset = 'release',
     [string]$Disc,
-    [switch]$NoTests
+    [switch]$NoTests,
+    [string]$Target,
+    [switch]$NoConfigure
 )
 $ErrorActionPreference = 'Stop'
 
@@ -31,7 +35,11 @@ if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
 
 $configure = @('cmake', '--preset', $Preset)
 if ($Disc) { $configure += "-DPURPLE_DISC=$((Resolve-Path -LiteralPath $Disc).Path.Replace('\', '/'))" }
-$steps = @($configure, @('cmake', '--build', '--preset', $Preset))
+$build = @('cmake', '--build', '--preset', $Preset)
+if ($Target) { $build += @('--target', $Target) }
+$steps = @()
+if (-not $NoConfigure) { $steps += , $configure }
+$steps += , $build
 if (-not $NoTests) { $steps += , @('ctest', '--preset', $Preset) }
 
 Push-Location (Split-Path $PSScriptRoot)

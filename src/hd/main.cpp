@@ -1,46 +1,32 @@
-#include "app/prepare.h"
-
+// Makes the HD textures and videos of the game, while it is installed. It is not part of the game, and is ready long
+// before it: so both can be made at once.
 #define NOMINMAX
 #include <windows.h>
 //
 #include <io.h>
+#include <shlobj.h>
 
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
 #include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
-#include "app/texture_maker.h"
-#include "app/video_maker.h"
+#include "hd/texture_maker.h"
+#include "hd/video_maker.h"
 
-namespace purple {
+using namespace purple;
+
 namespace {
+
+namespace fs = std::filesystem;
 
 using Clock = std::chrono::steady_clock;
 
 double seconds_since(Clock::time_point start) { return std::chrono::duration<double>(Clock::now() - start).count(); }
-
-// The PC does not go to sleep meanwhile. And if the window is closed, the programs that we have started go with us.
-class LongWork {
-public:
-    LongWork() : group_(CreateJobObjectW(nullptr, nullptr)) {
-        SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION how{};
-        how.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        if (!group_) return;
-        SetInformationJobObject(group_, JobObjectExtendedLimitInformation, &how, sizeof how);
-        AssignProcessToJobObject(group_, GetCurrentProcess());
-    }
-    // The group is left open on purpose: closing it would end this program.
-    ~LongWork() { SetThreadExecutionState(ES_CONTINUOUS); }
-    LongWork(const LongWork&) = delete;
-    LongWork& operator=(const LongWork&) = delete;
-
-private:
-    HANDLE group_;
-};
 
 // How far it is, always in the same line, if it is a window and not a file.
 class Teller {
@@ -84,21 +70,48 @@ bool make(const char* what, const std::function<void(const Progress&)>& work) {
     }
 }
 
-}  // namespace
-
-bool make_hd_files(const std::filesystem::path& disc, const std::filesystem::path& folder) {
-    const LongWork long_work;
-    const Clock::time_point start = Clock::now();
-    std::filesystem::create_directories(folder);
-    TexturePack pack(folder / "hd-textures.bin");
-    const bool has_textures = make("HD textures", [&](const Progress& progress) {
-        make_textures(disc, pack, folder / "making-textures", progress);
-    });
-    const bool has_videos = make("HD videos", [&](const Progress& progress) {
-        make_videos(disc, VideoFolder(folder / "hd-videos"), progress);
-    });
-    std::printf("  HD textures and videos: %.0f s\n", seconds_since(start));
-    return has_textures && has_videos;
+// Where the game keeps its things: Saved Games/Purple Dragon Recomp.
+fs::path usual_folder() {
+    PWSTR path = nullptr;
+    const HRESULT result = SHGetKnownFolderPath(FOLDERID_SavedGames, KF_FLAG_CREATE, nullptr, &path);
+    const fs::path folder = SUCCEEDED(result) ? path : L"";
+    CoTaskMemFree(path);
+    if (folder.empty()) throw std::runtime_error("there is no folder for saved games: use --saves");
+    return folder / "Purple Dragon Recomp";
 }
 
-}  // namespace purple
+fs::path models_folder() {
+    std::wstring path(32768, L'\0');
+    path.resize(GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size())));
+    return fs::path(path).parent_path() / "models";
+}
+
+int run(const fs::path& disc, const fs::path& folder) {
+    SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);  // the PC does not go to sleep meanwhile
+    const Clock::time_point start = Clock::now();
+    fs::create_directories(folder);
+    TexturePack pack(folder / "hd-textures.bin");
+    const bool has_textures = make("HD textures", [&](const Progress& progress) {
+        make_textures(disc, pack, models_folder() / "hdcube-x4.bin", progress);
+    });
+    const bool has_videos = make("HD videos", [&](const Progress& progress) {
+        make_videos(disc, VideoFolder(folder / "hd-videos"), models_folder() / "realesr-animevideov3.bin", progress);
+    });
+    std::printf("  HD textures and videos: %.0f s\n", seconds_since(start));
+    return has_textures && has_videos ? 0 : 1;
+}
+
+}  // namespace
+
+int wmain(int argc, wchar_t** argv) {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    try {
+        const bool has_folder = argc == 4 && std::wstring_view(argv[2]) == L"--saves";
+        if (argc == 2 || has_folder) return run(argv[1], has_folder ? fs::path(argv[3]) : usual_folder());
+        std::printf("purple-hd-maker <disc image> [--saves <folder>]\n"
+                    "Makes the HD textures and videos that are missing. The folder is that of the saved games.\n");
+    } catch (const std::exception& error) {
+        std::printf("  %s\n", error.what());
+    }
+    return 1;
+}

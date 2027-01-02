@@ -73,10 +73,9 @@ library needs. If SDL changes there, the build says so and stops.
 ## 11. HD textures are made on the player's PC
 **January 2027.** Packs of larger textures are usually passed on already made. But these are the game's own drawings, and
 passing them on would be passing on a part of the game. So we pass on what makes them, and each player has those of their
-own disc. It takes a minute, once.
+own disc. It takes some seconds, once.
 
-The model could run inside our program, but that needs a large library. Another program that is already made, and that runs
-on any card, does the same, and if it fails the game goes on. HDcube was chosen after comparing it with the two general models of
+At first another program ran the model. [Now ours does](#13-the-models-run-in-our-program). HDcube was chosen after comparing it with the two general models of
 Real-ESRGAN with eight of the game's textures: one made them too smooth, and the other drew black lines around everything.
 
 The price is 75 MB more to download when the game is built.
@@ -85,21 +84,27 @@ The price is 75 MB more to download when the game is built.
 **January 2027.** All that changes how the game looks is an option, except this. The videos are the same ones, and nobody
 would choose to see the marks of their compression.
 
-They are made once and kept, when the game is installed, because nobody wants to play with half of it. The best model for
-it makes about 120 pictures each second with a good graphics card and nothing else to do. It is one that learnt from
-videos, comes with the program that we already had, and does not tremble from one picture to the next. Three times larger
-and not four: from near they can hardly be told apart, and take a third less. Windows already knows how to write and read
+They are made once and kept, when the game is installed, because nobody wants to play with half of it. The model is one that learnt
+from videos, and it does not tremble from one picture to the next. Windows already knows how to write and read
 H.264, so there is nothing else to download.
 
-The price is 2 GB of disk, and some minutes more to install the game.
+They were made three times larger at first, from all their pixels. It took six minutes, and the person asked for much less time,
+even if they lost a little. The model takes as long as the pixels that it is given, so now it gets five eighths of them in each
+direction, and makes them four times larger: 1280x1280 and not 1536x1536. We compared five sizes. With this one, somebody
+has to look for the difference from very near. With half of the pixels, teeth were lost.
 
-## 13. The model for the videos runs in our program
+The price is 1.4 GB of disk, and two and a half minutes that the compiler needs anyway.
+
+## 13. The models run in our program
 **January 2027.** The program that makes the textures also made the videos at first, with 37 pictures each second. A newer
 version of its library could have been faster, but Windows Defender took its download for a virus. That may well be wrong, but
 nobody should have to turn off their antivirus to play. DirectML is already in Windows 10 and 11, and gave 92. With some
-shaders of our own it gives 122, and no picture goes through a file.
+shaders of our own it gave 122, and no picture goes through a file.
 
-The price is some code that is hard to read: [`video_enlarger.cpp`](../src/video/video_enlarger.cpp). It only knows this model.
+Then the same was done for the textures: from 70 seconds to 18. That program is not needed any more.
+
+The price is some code that is hard to read: [`model_runner.cpp`](../src/model/model_runner.cpp). The order of the layers of each
+model is also written in our code, so another model needs more than another file.
 
 ## 14. The installer asks for the tools, and winget brings them
 **January 2027.** The game has to be compiled on each PC, because what comes from the disc cannot be passed on. That needs a

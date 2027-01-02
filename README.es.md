@@ -49,8 +49,9 @@ Necesitas Windows 10 u 11, con un procesador de 2013 o posterior (tiene que tene
    ocupa es el compilador: unos 5 GB.
 2. Saca el programa de tu disco, lo traduce a C y lo compila para PC. Descarga 100 MB: SDL3, FSR y lo que crea las texturas
    y los vídeos HD.
-3. Crea todas las texturas y los vídeos en HD desde tu disco, con toda la potencia de tu PC. Tarda unos 7 minutos con una
-   Radeon RX 6800 XT. Si cierras la ventana, sigue la próxima vez.
+3. Crea todas las texturas y los vídeos en HD desde tu disco, con toda la potencia de tu PC. No espera
+   al compilador: las dos cosas van a la vez. Con una Radeon RX 6800 XT y un Ryzen 7 7800X3D, la instalación entera tarda unos
+   tres minutos y medio. Si cierras la ventana, sigue la próxima vez.
 
 Y entonces abre el juego. Luego basta con hacer doble clic en `play.cmd`. O, en PowerShell:
 
@@ -125,9 +126,9 @@ no las compartas.
 
 ### Vídeos
 
-Los vídeos del juego eran pequeños y estaban llenos de marcas de cuadraditos. Aquí son el triple de grandes y se ven limpios.
-No es una opción: se crean desde tu disco al instalar el juego. Están en `hd-videos`, junto a tus partidas, y ocupan unos
-2 GB. Tampoco los compartas.
+Los vídeos del juego eran pequeños y estaban llenos de marcas de cuadraditos. Aquí son dos veces y media más grandes y se ven limpios.
+No es una opción: se crean desde tu disco al instalar el juego. Están en `hd-videos`, junto a tus partidas, y ocupan
+1,4 GB. Tampoco los compartas.
 
 Si los borras, o las texturas, `play.cmd` los vuelve a crear. Sin ellos, el juego muestra los suyos.
 

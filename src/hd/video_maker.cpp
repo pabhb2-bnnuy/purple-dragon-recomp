@@ -1,6 +1,5 @@
-#include "app/video_maker.h"
+#include "hd/video_maker.h"
 
-#include <SDL3/SDL.h>
 #include <share.h>
 
 #include <algorithm>
@@ -15,14 +14,15 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include "formats/ciso.h"
 #include "formats/gamecube_disc.h"
 #include "formats/safe_path.h"
+#include "model/video_enlarger.h"
 #include "video/enlarge_video.h"
 #include "video/thp_file.h"
-#include "video/video_enlarger.h"
 
 namespace purple {
 namespace {
@@ -37,13 +37,7 @@ std::size_t place_in_line(std::string_view name) {
         kFirst.begin());
 }
 
-fs::path program_folder() {
-    const std::string_view folder = SDL_GetBasePath() ? SDL_GetBasePath() : "";
-    return std::u8string(folder.begin(), folder.end());
-}
-fs::path model_file() { return program_folder() / "upscaler" / "models" / "realesr-animevideov3-x3.bin"; }
-
-constexpr std::uintmax_t kNeededSpace = 4'000'000'000;
+constexpr std::uintmax_t kNeededSpace = 2'500'000'000;
 
 // Some threads leave things here, in any order, and another takes them in theirs. There is only room for a few.
 template <typename Thing>
@@ -134,7 +128,8 @@ private:
 
 // Everything goes at once: some threads take pictures from the disc, this one gives them to the graphics card, and
 // another writes the large ones.
-void make_videos(const fs::path& disc_image, const VideoFolder& large_videos, const Progress& progress) {
+void make_videos(const fs::path& disc_image, const VideoFolder& large_videos, const fs::path& model,
+                 const Progress& progress) {
     const GameCubeDisc disc(open_disc_image(disc_image));
     std::vector<Video> videos;
     for (const DiscFile& file : disc.files()) {
@@ -161,7 +156,7 @@ void make_videos(const fs::path& disc_image, const VideoFolder& large_videos, co
     // The game may be open twice, and only one of them can do this.
     std::ofstream in_use(folder / "in-use", std::ios::out, _SH_DENYRW);
     if (!in_use) throw std::runtime_error("another program is making them");
-    if (fs::space(folder).available < kNeededSpace) throw std::runtime_error("they need 4 GB free on the disk");
+    if (fs::space(folder).available < kNeededSpace) throw std::runtime_error("they need 2.5 GB free on the disk");
     std::vector<Place> places;
     for (const Part& part : parts) {
         for (std::uint32_t i = 0; i < part.count; ++i) places.push_back({&part, i});
@@ -206,7 +201,7 @@ void make_videos(const fs::path& disc_image, const VideoFolder& large_videos, co
                 is_same = places[i].number > 0 && data == last;
                 last = data;
             }
-            if (!small.put(i, is_same ? Small{} : Small{picture_of_thp(data)})) return;
+            if (!small.put(i, is_same ? Small{} : Small{make_smaller(picture_of_thp(data))})) return;
         }
     };
     const auto write = [&] {
@@ -252,7 +247,7 @@ void make_videos(const fs::path& disc_image, const VideoFolder& large_videos, co
                 }
                 width = picture->width;
                 height = picture->height;
-                enlarger.emplace(model_file(), width, height);
+                enlarger.emplace(model, width, height);
             }
             enlarger->start(*picture);
             is_new[started] = true;

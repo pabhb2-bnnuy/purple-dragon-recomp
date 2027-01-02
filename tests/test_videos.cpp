@@ -5,14 +5,12 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
-#include <optional>
 #include <string>
 #include <thread>
 
 #include "check.h"
 #include "video/enlarge_video.h"
 #include "video/thp_file.h"
-#include "video/video_enlarger.h"
 #include "video/video_file.h"
 #include "video/video_player.h"
 
@@ -46,55 +44,23 @@ void test_colours() {
     CHECK(std::abs(y + 1.772 * blue - 50) < 2);
 }
 
-// With a model that adds nothing, what comes out is the same picture, three times larger. It goes through all the steps
-// on the graphics card.
-void test_enlarger() {
-    const fs::path path = fs::temp_directory_path() / "purple-test-model.bin";
-    {
-        std::ofstream file(path, std::ios::binary);
-        const auto zeros = [&](std::size_t bytes) { file << std::string(bytes, '\0'); };
-        for (int i = 0; i < 18; ++i) {
-            const std::size_t in = i == 0 ? 3 : 64, out = i == 17 ? 48 : 64;
-            file.write("\x47\x6B\x30\x01", 4);
-            zeros(in * out * 9 * 2 + out * 4 + (i == 17 ? 0 : 64 * 4));
-        }
+// What is plain stays plain, and lines stay where they are.
+void test_smaller() {
+    Image image{64, 32, {}};
+    for (std::uint32_t i = 0; i < 64 * 32; ++i) {
+        const bool is_left = i % 64 < 32;
+        image.rgba.insert(image.rgba.end(), {std::uint8_t(is_left ? 200 : 10), 60, std::uint8_t(is_left ? 30 : 220), 255});
     }
-    constexpr std::uint32_t kWidth = 64, kHeight = 32;
-    std::optional<VideoEnlarger> enlarger;
-    try {
-        enlarger.emplace(path, kWidth, kHeight);
-    } catch (const std::exception& error) {
-        std::printf("not tested: %s\n", error.what());  // a PC without a graphics card
+    const Image small = make_smaller(image);
+    CHECK(small.width == 40 && small.height == 20 && small.rgba.size() == 40 * 20 * 4);
+    bool is_right = true;
+    for (std::uint32_t i = 0; i < 40 * 20; ++i) {
+        const std::uint32_t x = i % 40;
+        if (x + 3 > 20 && x < 20 + 3) continue;  // where they touch, it is smooth
+        const std::uint8_t* const p = &small.rgba[i * 4];
+        is_right = is_right && p[0] == (x < 20 ? 200 : 10) && p[1] == 60 && p[2] == (x < 20 ? 30 : 220) && p[3] == 255;
     }
-    fs::remove(path);
-    if (!enlarger) return;
-    // Two at once, red on the left and blue on the right, and the other way round.
-    const auto draw = [](std::uint32_t width, std::uint32_t height, bool other_way) {
-        Image image{width, height, {}};
-        for (std::uint32_t i = 0; i < width * height; ++i) {
-            const bool is_red = (i % width < width / 2) != other_way;
-            image.rgba.insert(image.rgba.end(), {std::uint8_t(is_red ? 200 : 10), 60, std::uint8_t(is_red ? 30 : 220), 255});
-        }
-        return image;
-    };
-    enlarger->start(draw(kWidth, kHeight, false));
-    enlarger->start(draw(kWidth, kHeight, true));
-    for (const bool other_way : {false, true}) {
-        const VideoPicture made = enlarger->finish();
-        const VideoPicture expected = video_picture_of(draw(kWidth * kLargerVideo, kHeight * kLargerVideo, other_way));
-        CHECK(made.width == expected.width && made.height == expected.height && made.y.size() == expected.y.size());
-        const auto is_near = [&](const std::vector<std::uint8_t>& a, const std::vector<std::uint8_t>& b, std::size_t width) {
-            for (std::size_t i = 0; i < a.size(); ++i) {
-                const std::size_t x = i % width;
-                if (x + 4 > width / 2 && x < width / 2 + 4) continue;  // where they touch, it is smooth
-                if (std::abs(a[i] - b[i]) > 1) return false;
-            }
-            return true;
-        };
-        CHECK(is_near(made.y, expected.y, made.width));
-        CHECK(is_near(made.u, expected.u, made.width / 2));
-        CHECK(is_near(made.v, expected.v, made.width / 2));
-    }
+    CHECK(is_right);
 }
 
 void test_thp() {
@@ -179,7 +145,7 @@ void test_player(const fs::path& folder) {
 
 int main() {
     test_colours();
-    test_enlarger();
+    test_smaller();
     test_thp();
     const fs::path folder = fs::temp_directory_path() / "purple-test-videos";
     fs::remove_all(folder);

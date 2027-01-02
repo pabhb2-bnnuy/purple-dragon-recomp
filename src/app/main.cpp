@@ -18,7 +18,6 @@
 #include "app/icon_painter.h"
 #include "app/input.h"
 #include "app/options_page.h"
-#include "app/prepare.h"
 #include "app/settings_file.h"
 #include "app/speaker.h"
 #include "core/hash_bytes.h"
@@ -59,7 +58,6 @@ constexpr const char* kUsage =
     "  --limit <fps>          the most frames in a second (0: as many as the screen shows)\n"
     "  --no-vsync             does not wait for the screen: less delay, but the picture may tear\n"
     "  --mute                 no sound\n"
-    "  --prepare              does not play: makes the HD textures and videos that are missing\n"
     "  --saves <folder>       where to keep saved games and settings (Saved Games/Purple Dragon Recomp)\n"
     "\n"
     "For development:\n"
@@ -89,8 +87,7 @@ struct Press {
 struct Options {
     std::string disc, shots, record, saves, drive;
     int speed = 1;
-    bool mute = false, even = false, times = false, original = false, one_shader = false,
-         prepare = false;
+    bool mute = false, even = false, times = false, original = false, one_shader = false;
     // For this time, instead of those of the file.
     std::optional<WindowMode> mode;
     std::optional<Resolution> size;
@@ -144,8 +141,6 @@ bool parse(int argc, char** argv, Options& options) {
             options.one_shader = true;
         } else if (name == "--original") {
             options.original = true;
-        } else if (name == "--prepare") {
-            options.prepare = true;
         } else if (name == "--even") {
             options.even = true;
         } else if (name == "--times") {
@@ -527,12 +522,11 @@ int main(int argc, char** argv) {
     try {
         if (!SDL_HasAVX2()) throw std::runtime_error("This processor is too old: it needs AVX2, from 2013");
         prefer_speed();
-        if (options.prepare) return make_hd_files(to_path(options.disc), saves_folder(options)) ? 0 : 1;
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) throw std::runtime_error(SDL_GetError());
         run(options);
     } catch (const std::exception& error) {
         std::fprintf(stderr, "error: %s\n", error.what());
-        if (!options.prepare) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, kName, error.what(), nullptr);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, kName, error.what(), nullptr);
         result = 1;
     }
     SDL_Quit();

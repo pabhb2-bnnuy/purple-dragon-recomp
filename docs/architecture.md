@@ -9,6 +9,8 @@ src/app ──► src/graphics ──► src/core, src/formats, SDL3
    └──────► src/runtime ───► src/formats, src/sound, src/video, src/saves
                  └─────────► the translated game   made from the player's disc, in build/
 
+src/hd ──► src/model, src/textures, src/video ──► src/formats
+
 tools/viewer ──► src/renderer ──► SDL3, src/core, src/formats
 tools/extract ─► src/formats
 ```
@@ -109,11 +111,10 @@ console's decoder has a small mistake that draws faint vertical lines, and ours 
 
 Large copies are shown instead of them:
 
-- `make_videos`, in `src/app`, makes them when the game is installed, in parts of ten seconds. Everything goes at once:
-  some threads read pictures from the disc (`ThpFile`), one gives them to the graphics card, and another writes them.
-- `VideoEnlarger` makes them larger. It runs a small model of 18 layers with DirectML, which is part of Windows and uses
-  the best way that the driver of each card knows. The step between two layers is a shader of ours, because with
-  DirectML it took more than a third of the time. So are the last ones, which leave the picture as a video wants it.
+- `make_videos`, in `src/hd`, makes them when the game is installed, in parts of ten seconds. Everything goes at once:
+  some threads read pictures from the disc (`ThpFile`) and make them smaller, one gives them to the graphics card, and another writes them.
+- Smaller, yes: they have marks of compression and not much detail, so 320x320 pixels say nearly the same as 512x512, and
+  the model needs 2.5 times less for them. They come out of it with 1280x1280.
 - `VideoWriter` keeps them in H.264. That and `VideoReader` are Media Foundation, which is part of Windows. If an edition of
   Windows does not have it, the game shows its own videos.
 - `VideoWatch`, in `src/game`, says which picture of which video the game has just decoded.
@@ -223,9 +224,10 @@ Shaders are HLSL, compiled during the build with the Windows SDK's `dxc`.
 ## `src/textures`
 HD textures. Nothing of this is used with the original look.
 
-- `make_textures`, in `src/app`, makes them when the game is installed. It reads the 583 textures from the disc, gives them
-  to another program (`upscaler/`, next to ours), and takes each one as soon as it is made.
-  The program runs HDcube, a model that has learnt from GameCube and Wii textures, and works with any brand of card.
+- `make_textures`, in `src/hd`, makes them when the game is installed. It reads the 580 textures from the disc, and gives
+  them to `TextureEnlarger`.
+- `sheets.cpp` puts many of them in each sheet of 576x320, and cuts the largest. Preparing the model for a size takes
+  half a second, and there are 24 sizes: this way there is only one.
 - `enlarge.cpp` does what the model does not know. Most textures go on at the other side, so each one gets a margin with
   what comes next, or a mirror of itself if it does not go on: that is found by looking at the edges. Alpha goes apart. What
   cannot be seen takes the colour of what is next to it. And the model changes the colours a little, so afterwards they
@@ -239,10 +241,19 @@ because it looks at the points next to each one.
 
 What is not a texture stays as it is: the videos.
 
-## `src/app`
-`play.cmd` runs it twice: with `--prepare`, which makes the HD textures and videos that are missing (`prepare.cpp`), and then to
-play.
+## `src/model` and `src/hd`
+What makes the HD textures and videos. The game does not have any of this: it only reads the files.
 
+- `ModelRunner` runs a model with DirectML, which is part of Windows and uses the best way that the driver of each card
+  knows: a list of layers, and shaders of ours between them. Everything stays in the memory of the graphics card.
+- `VideoEnlarger` is a small model, with 18 layers. The step between two of them is a shader of ours, because with DirectML
+  it took more than a third of the time. So is the last one, which leaves the picture as a video wants it.
+- `TextureEnlarger` is HDcube, with 351 layers, which has learnt from GameCube and Wii textures. It is given to the card
+  in 27 parts: Windows stops a card that works for two seconds without a pause, and a slow one could need that.
+- `purple-hd-maker` is the program, in `src/hd`. It needs neither SDL nor the translated game, so it is ready in some
+  seconds. `play.ps1` starts it then, and the rest of the game is compiled meanwhile.
+
+## `src/app`
 Owns the window, the speaker, the controls and the options. `Display` makes the window and the picture
 follow the settings, and `SettingsFile` keeps them in `settings.ini`.
 

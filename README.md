@@ -48,8 +48,9 @@ You need Windows 10 or 11, with a processor from 2013 or later (it has to have A
    yes, it installs it with Windows' own `winget`. The compiler is the large one: about 5 GB.
 2. It takes the program from your disc, translates it to C and compiles it for PC. It downloads 100 MB: SDL3, FSR, and what
    makes the HD textures and videos.
-3. It makes all the textures and videos in HD from your disc, with all the power of your PC. That takes about 7 minutes with a
-   Radeon RX 6800 XT. If you close the window, it goes on the next time.
+3. It makes all the textures and videos in HD from your disc, with all the power of your PC. It does not
+   wait for the compiler: both go on at once. With a Radeon RX 6800 XT and a Ryzen 7 7800X3D, the whole installation takes
+   about three and a half minutes. If you close the window, it goes on the next time.
 
 And then it starts the game. After that, double-click `play.cmd`. Or, in PowerShell:
 
@@ -128,9 +129,9 @@ do not pass them on.
 
 ### Videos
 
-The game's videos were small and had marks of squares everywhere. Here they are three times larger, and clean. This is
+The game's videos were small and had marks of squares everywhere. Here they are two and a half times larger, and clean. This is
 not an option: they are made from your disc when the game is installed. They are in `hd-videos`, next to your saved games,
-and take about 2 GB. Please do not pass them on either.
+and take 1.4 GB. Please do not pass them on either.
 
 If you delete them, or the textures, `play.cmd` makes them again. Without them, the game shows its own.
 
@@ -167,6 +168,7 @@ Left and right change model, the mouse turns it, its wheel zooms and `Space` pau
 | `src/graphics` | Draws the game's own graphics commands with Direct3D 12 |
 | `src/sound`, `src/video`, `src/saves` | Mixes the sound, decodes the videos, keeps the memory card |
 | `src/app` | The game: window, controls and options |
+| `src/hd`, `src/model` | `purple-hd-maker`, which makes the HD textures and videos, and the models that it runs |
 | `src/renderer`, `tools/viewer` | The model viewer |
 | `tools/extract` | `purple-extract`, the command-line extractor |
 | `tools/recompile` | Translates the program on your disc to C |
@@ -184,14 +186,14 @@ Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md).
   version. If you want to play on PC today, look there.
 - [SDL](https://libsdl.org).
 - [AMD FidelityFX](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK), for FSR.
-- [HDcube](https://github.com/Venomalia/HDcube) by Venomalia, the model that makes the HD textures, and
-  [Real-ESRGAN-ncnn-vulkan](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan), the program that runs it.
+- [HDcube](https://github.com/Venomalia/HDcube) by Venomalia, the model that makes the HD textures.
 - [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) by Xintao Wang and others, for the model that makes the HD videos.
 
 ## Legal
 
 The code is licensed under the [GPL-3.0](LICENSE). SDL is under the zlib licence, AMD's FSR
-and Real-ESRGAN-ncnn-vulkan under the MIT licence, the model of Real-ESRGAN under the BSD one, and HDcube under its own, which lets anyone use it and pass it on as it is.
+under the MIT licence, the model of Real-ESRGAN under the BSD one, and HDcube under its own, which lets anyone use it
+and pass it on as it is.
 None of them is in this repository: the build downloads them.
 
 This is an unofficial fan project, not affiliated with or endorsed by Krome Studios, Sierra
