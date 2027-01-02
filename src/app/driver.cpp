@@ -426,6 +426,7 @@ void Driver::report() {
                 console_.seconds() - started_);
     if (shaken_ != Shaking{}) std::printf("  shook %.2f strong, %.2f weak\n", shaken_.strong, shaken_.weak);
     shaken_ = {};
+    if (doing) std::printf("  doing: %s\n", doing().c_str());
     if (counter_) {
         for (const auto& [name, calls] : counter_->counts()) {
             std::printf("  called %u %s\n", calls, name.c_str());

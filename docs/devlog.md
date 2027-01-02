@@ -860,3 +860,20 @@ game, saving, loading, going on without saving, the icon while it saves, and the
 - A tail. When it is small, it is an arrow.
 
 **Checked:** that Windows gives it for the program's file and for its window, large and small.
+
+## 2 January 2027: Discord knows what you play
+
+**Asked for:** that Discord shows the game, with its icon, and not as an option.
+
+**What worked**
+- Talking to Discord without its library. It is a pipe, and five kinds of messages.
+- Asking the game how it calls each level, instead of a list of ours.
+- A pretended Discord inside a test, which refuses us, says nothing, or is closed and opened again.
+
+**What didn't**
+- An option to turn it off. It was made, and taken out the same day: Discord already has its own.
+
+**Checked:** the names of six worlds, the menu and the cutscenes, by script. A real Discord took the number of our application, and
+gave back its name and what we had said.
+
+**Not checked:** the levels where one flies. Discord on other systems.

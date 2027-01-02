@@ -1,7 +1,8 @@
-# Makes assets/icon.ico from assets/icon.svg, with what Windows already has. Only needed when the drawing changes:
+# Makes assets/icon.ico, and a large assets/icon.png for Discord, from assets/icon.svg, with what Windows already has. Only needed when the drawing changes:
 #   powershell -ExecutionPolicy Bypass -File tools\icon\make_icon.ps1
 # It understands paths with a colour and nothing else, in a square of 256.
-param([string]$Svg = "$PSScriptRoot\..\..\assets\icon.svg", [string]$Ico = "$PSScriptRoot\..\..\assets\icon.ico", [string]$Pictures)
+param([string]$Svg = "$PSScriptRoot\..\..\assets\icon.svg", [string]$Ico = "$PSScriptRoot\..\..\assets\icon.ico", [string]$Pictures,
+      [string]$Large = "$PSScriptRoot\..\..\assets\icon.png")
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationCore, WindowsBase
 
@@ -14,10 +15,12 @@ foreach ($path in ([xml](Get-Content -Raw $Svg)).svg.path) {
 
 # Each size is drawn on its own, so that the small ones are sharp.
 $sizes = 16, 20, 24, 32, 40, 48, 64, 128, 256
-$pngs = foreach ($size in $sizes) {
+function New-Png([int]$size, [double]$margin) {
     $visual = New-Object Windows.Media.DrawingVisual
     $context = $visual.RenderOpen()
-    $context.PushTransform((New-Object Windows.Media.ScaleTransform ($size / 256), ($size / 256)))
+    $context.PushTransform((New-Object Windows.Media.TranslateTransform ($size * $margin), ($size * $margin)))
+    $scale = $size * (1 - 2 * $margin) / 256
+    $context.PushTransform((New-Object Windows.Media.ScaleTransform $scale, $scale))
     $context.DrawDrawing($drawing)
     $context.Close()
     $bitmap = New-Object Windows.Media.Imaging.RenderTargetBitmap $size, $size, 96, 96, ([Windows.Media.PixelFormats]::Pbgra32)
@@ -26,8 +29,13 @@ $pngs = foreach ($size in $sizes) {
     $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
     $stream = New-Object IO.MemoryStream
     $encoder.Save($stream)
-    if ($Pictures) { [IO.File]::WriteAllBytes((Join-Path $Pictures "icon_$size.png"), $stream.ToArray()) }
     , $stream.ToArray()
+}
+$pngs = foreach ($size in $sizes) { , (New-Png $size 0) }
+if ($Pictures) {
+    for ($i = 0; $i -lt $sizes.Count; ++$i) {
+        [IO.File]::WriteAllBytes((Join-Path $Pictures "icon_$($sizes[$i]).png"), $pngs[$i])
+    }
 }
 
 # A list of the pictures, and then the pictures.
@@ -43,6 +51,8 @@ for ($i = 0; $i -lt $sizes.Count; ++$i) {
     $at += $pngs[$i].Length
 }
 foreach ($png in $pngs) { $writer.Write([byte[]]$png) }
-$full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Ico)
-[IO.File]::WriteAllBytes($full, $file.ToArray())
+$paths = $ExecutionContext.SessionState.Path
+[IO.File]::WriteAllBytes($paths.GetUnresolvedProviderPathFromPSPath($Ico), $file.ToArray())
+# Discord cuts its corners.
+[IO.File]::WriteAllBytes($paths.GetUnresolvedProviderPathFromPSPath($Large), (New-Png 1024 0.12))
 "$($sizes.Count) sizes, $($file.Length) bytes"

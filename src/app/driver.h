@@ -57,6 +57,7 @@ public:
     std::function<void(float right, float down)> move_mouse;
     std::function<void()> skip_cutscene;
     std::function<Shaking()> shaking;
+    std::function<std::string()> doing;  // what Discord would show
 
 private:
     using Vector = Place;

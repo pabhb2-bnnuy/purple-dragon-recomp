@@ -77,6 +77,9 @@ Puedes conectar un mando en cualquier momento y usarlo a la vez que el teclado. 
 cambian entre ventana y pantalla completa. Vibra cuando el juego lo pide, y se apaga en **Options → Rumble Feature**, que es una
 opción del original.
 
+Si tienes Discord abierto, enseña que estás jugando y en qué nivel. Solo se le dice al Discord de tu propio PC. Para ocultarlo,
+usa los ajustes de privacidad de actividad del propio Discord.
+
 ### Opciones
 
 Entra en **Options → PC Options**, en el menú principal o en la pausa:

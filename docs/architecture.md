@@ -15,7 +15,7 @@ tools/viewer ──► src/renderer ──► SDL3, src/core, src/formats
 tools/extract ─► src/formats
 ```
 
-`src/core`, `src/formats`, `src/sound` and `src/saves` depend on nothing, and `src/video` only on `src/formats`.
+`src/core`, `src/formats`, `src/presence`, `src/sound` and `src/saves` depend on nothing, and `src/video` only on `src/formats`.
 
 ## How the game runs
 
@@ -82,6 +82,7 @@ The rest is for the options:
 - `save_notices.cpp` changes what the game says about memory cards, once it has read its texts. The new ones are in
   `src/saves/save_texts.cpp`, in six languages. None is longer than the one it replaces, as there is no more room.
   The icon of the automatic saving was a card too, so the renderer puts `draw_save_icon` instead.
+- `Whereabouts` knows if the player is in the menu, in a cutscene or playing, and how the game calls the level.
 - `CutsceneSkip` skips a cutscene as the game itself does, so that whatever comes after it still happens.
 
 ## `src/formats`
@@ -129,6 +130,12 @@ Large copies are shown instead of them:
 - `GxRenderer::add_video_picture` puts it instead of the game's three textures: brightness and two colours.
 
 The game goes on decoding its own videos, and decides when each picture is shown. That keeps the sound in time.
+
+## `src/presence`
+`DiscordLink` tells Discord what the player is doing. It needs no library: Discord listens to the programs of the same PC, in a
+pipe, and each message is a size and a text in JSON. It works in its own thread, so the game never waits for it, and it looks
+again every 15 seconds if Discord is not open. `src/app/main.cpp` has the number of our application there, which gives it
+its name and its icon. `tests/test_discord.cpp` has a pretended Discord that it talks to.
 
 ## `src/saves`
 `MemoryCard` keeps each saved file as a `.gci` in a folder. A file is written under another name
@@ -284,7 +291,7 @@ The command line changes some of them for that time only. Others are for tests:
 | `--saves <folder>` | Keeps saved games and settings somewhere else, so that tests never touch yours |
 
 ## `assets` and `tools/icon`
-`icon.svg` is the drawing, and `icon.ico` has it in nine sizes, each drawn on its own so that the small ones are sharp. If you
+`icon.png` is for Discord. `icon.svg` is the drawing, and `icon.ico` has it in nine sizes, each drawn on its own so that the small ones are sharp. If you
 change the drawing, run `tools/icon/make_icon.ps1`: it only needs Windows. It understands paths with a colour, and nothing
 else of SVG. `src/app/icon.rc` puts it in the program, and the window takes it from there.
 

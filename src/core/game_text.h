@@ -20,4 +20,21 @@ inline std::string to_game_text(std::string_view text) {
     return out;
 }
 
+// The other way.
+inline std::string from_game_text(std::string_view text) {
+    std::string out;
+    for (const char c : text) {
+        const auto byte = static_cast<unsigned char>(c);
+        if (byte < 0x80) {
+            out += c;
+        } else if (byte == 0x91 || byte == 0x92) {
+            out += '\'';
+        } else if (byte >= 0xA0) {  // the others are signs that no name has
+            out += static_cast<char>(0xC0 | byte >> 6);
+            out += static_cast<char>(0x80 | (byte & 0x3F));
+        }
+    }
+    return out;
+}
+
 }  // namespace purple

@@ -75,6 +75,9 @@ You can connect a controller at any moment, and use it together with the keyboar
 changes between a window and the whole screen. It vibrates when the game wants it to: **Options → Rumble Feature**, which is
 an option of the original, turns that off.
 
+If Discord is open, it shows that you are playing and in which level. Only the Discord of your own PC is told. To hide it,
+use the activity privacy settings of Discord itself.
+
 ### Options
 
 Go to **Options → PC Options**, in the main menu or in the pause:
@@ -170,7 +173,8 @@ Left and right change model, the mouse turns it, its wheel zooms and `Space` pau
 | `src/game` | Functions of the game written again in readable C++ |
 | `src/runtime` | What the translated game needs around it: memory, threads, disc, video |
 | `src/graphics` | Draws the game's own graphics commands with Direct3D 12 |
-| `src/sound`, `src/video`, `src/saves` | Mixes the sound, decodes the videos, keeps the memory card |
+| `src/sound`, `src/video`, `src/saves` | Mixes the sound, decodes the videos, keeps the saved games |
+| `src/presence` | Tells Discord what the player is doing |
 | `src/app` | The game: window, controls and options |
 | `src/hd`, `src/model` | `purple-hd-maker`, which makes the HD textures and videos, and the models that it runs |
 | `src/renderer`, `tools/viewer` | The model viewer |

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -36,8 +37,10 @@
 #include "game/rumble.h"
 #include "game/shade_casters.h"
 #include "game/video_watch.h"
+#include "game/whereabouts.h"
 #include "graphics/gx_renderer.h"
 #include "graphics/gx_thread.h"
+#include "presence/discord_link.h"
 #include "runtime/console.h"
 #include "video/video_player.h"
 
@@ -237,6 +240,7 @@ struct Port {
     ButtonPrompts prompts;
     VideoWatch videos;
     Rumble rumble;
+    Whereabouts place;
 
     Port(Console& console, const OptionsPage& page)
         : loop(console),
@@ -248,8 +252,24 @@ struct Port {
                   [&page](std::string_view language) { return make_options_pages(page, language); }),
           prompts(console.machine()),
           videos(console.machine()),
-          rumble(console.machine()) {}
+          rumble(console.machine()),
+          place(console.machine()) {}
 };
+
+// The number that Discord gave to this game, which is not a secret. Its name and its icon there come from it. Without one,
+// we say nothing.
+constexpr std::string_view kDiscordApplication = "1588739010770108489";
+
+Activity activity(const Whereabouts::Now& now, std::int64_t since) {
+    using enum Whereabouts::Doing;
+    switch (now.doing) {
+    case Starting: return {"Starting the game", "", since};
+    case InMenu: return {"In the menu", "", since};
+    case Playing: return {now.level, "Exploring", since};
+    case Watching: return {now.level, "Watching a cutscene", since};
+    }
+    return {};
+}
 
 // Whose buttons the game has to show.
 PadKind shown_buttons(ShownButtons choice, PadKind used) {
@@ -323,6 +343,7 @@ void run(const Options& options) {
     const OptionsPage page{settings, [&](const auto& how) { file->change(how); }, display.resolutions(),
                            display.screen_size(), display.refresh_rate(), renderer.has_fsr(),
                            textures.has_any()};
+    const std::int64_t started = std::time(nullptr);
     std::optional<Port> port;
     if (!options.original) port.emplace(console, page);
     GxCommands commands(memory, renderer);
@@ -397,6 +418,10 @@ void run(const Options& options) {
             if (port) port->skip.ask();
         };
         driver->shaking = [&] { return port ? port->rumble.now() : Shaking{}; };
+        driver->doing = [&] {
+            const Activity now = activity(port ? port->place.now() : Whereabouts::Now{}, started);
+            return now.what + " / " + now.more;
+        };
     }
     const auto handle_events = [&] {
         SDL_Event event;
@@ -433,8 +458,11 @@ void run(const Options& options) {
         renderer.replace_texture(IconPainter::kReplaced, icons->picture);
         port->prompts.show(pad, icons->places);
     };
+    std::optional<DiscordLink> discord;
+    if (port && !kDiscordApplication.empty()) discord.emplace(std::string(kDiscordApplication));
     const auto follow_settings = [&] {
         follow_pad();
+        if (discord) discord->show(activity(port->place.now(), started));
         if (const auto new_size = display.new_window_size()) {
             file->change([&](Settings& s) { s.window = *new_size; });
         }
