@@ -68,6 +68,7 @@ void set_mix(Cpu* c, std::uint32_t mix) {
     store32(c, kQueue, mix);
 }
 
+// The game sets its own mix just before this, for the first shape of a material.
 void start_shape(Cpu* c) {
     constexpr std::uint32_t kFactors = 0x7E0, kTakeAway = 3 << 5;  // nothing, and what the colour leaves
     if (g_drawing) set_mix(c, (read_mix(c) & ~kFactors) | kTakeAway);
@@ -115,7 +116,7 @@ void install_wing_trails(Machine& machine) {
     machine.replace(kUpdate, update_glide);
     machine.replace(kExit, exit_glide);
     constexpr const char* kDraw = "Draw__16LineSegmentTrailFv";
-    constexpr const char* kStartShape = "MKBegin__Fi";
+    constexpr const char* kStartShape = "MKMaterial_RenderVerticesBegin__Fi";
     g_draw = machine.original(kDraw);
     g_start_shape = machine.original(kStartShape);
     machine.replace(kDraw, draw_trail);

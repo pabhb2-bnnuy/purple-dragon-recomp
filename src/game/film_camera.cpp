@@ -145,4 +145,6 @@ Focus film_focus() {
     return Console::current().seconds() - g_time < kLongest ? g_focus : Focus{};
 }
 
+bool is_cutscene() { return g_playing; }
+
 }  // namespace purple

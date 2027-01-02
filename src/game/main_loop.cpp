@@ -6,8 +6,10 @@
 #include "game/drawing_marks.h"
 #include "game/far_view.h"
 #include "game/film_camera.h"
+#include "game/finished_jump.h"
 #include "game/ground_marks.h"
 #include "game/living_ground.h"
+#include "game/loose_bones.h"
 #include "game/shade_casters.h"
 #include "game/spyro_speed.h"
 #include "game/trails.h"
@@ -48,6 +50,8 @@ MainLoop::MainLoop(Console& console) : console_(console) {
     install_trails(m);
     install_wing_trails(m);
     install_spyro_speed(m);
+    install_loose_bones(m);
+    install_finished_jump(m);
     g_loop = this;
 }
 

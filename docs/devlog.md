@@ -805,3 +805,27 @@ it is not in the roadmap any more.
 option off, nothing. A real Xbox controller took the orders in both ways.
 
 **Not checked:** how it feels, which only a person can say. Controllers of PlayStation and Nintendo.
+
+## 2 January 2027: four things that looked broken
+
+**Asked for:** characters that were a little transparent in the cutscenes that the game draws. Spyro in the air for ever, if one
+pressed jump without stopping at the start of a new game, and then the camera could not find Sparx. A white trail besides the
+violet one. The crest of Spyro going into his body at 180 frames a second.
+
+**What worked**
+- Looking at the order in which things are drawn. The shade was worked out before the characters of a cutscene were there, so
+  it had the shape of what was behind them.
+- Trying the jump with a script, 26 times in a row. It was a mistake of the original: the level takes the control away from him,
+  and that also stopped his fall. Now he lands first.
+- Measuring the crest at 30 and at 180 frames a second. It bent twice as much.
+
+**What didn't**
+- For the characters, doing all of that after them. They were solid, but darker than before, because the sun's shadows fell on them
+  twice. Now only the shade waits.
+- Taking the other colours away from the trail just before the game chose its own way of mixing them, for the first shape. That
+  was the white one.
+
+**Checked by script:** two cutscenes before and after, with the same light. The jumps, and that the camera then looks up and down and
+finds Sparx. Two glides, with both wings violet. The crest: its numbers are in [timing](timing.md).
+
+**Not checked:** all the cutscenes of the game.

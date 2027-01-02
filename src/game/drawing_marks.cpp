@@ -40,6 +40,9 @@ void mark(Cpu* c, std::uint8_t setting, std::uint32_t value) {
     store32(c, kQueue, static_cast<std::uint32_t>(setting) << 24 | (value & 0xFFFFFF));
 }
 
+// It counts below the two that say where the characters are, so that it never looks like one of them.
+void mark_scene(Cpu* c, std::uint32_t characters) { mark(c, kSceneMark, (++g_levels & (kBeforeCharacters - 1)) | characters); }
+
 void mark_sun(Cpu* c, const Sun& sun) {
     mark(c, kTimeMark, static_cast<std::uint32_t>(Console::current().seconds() * 100));
     for (std::uint8_t i = 0; i < 3; ++i) {
@@ -101,14 +104,16 @@ void mark_world(Cpu* c, const Sun& sun) {
 // The game draws the level, then what the cutscene adds, if there is one, and then the particles.
 void draw_cutscene(Cpu* c) {
     const std::uint32_t cutscene = c->r[3];
+    const bool has_characters = g_wanted && is_cutscene();
     if (g_wanted) {
         const Sun sun = std::exchange(g_sun, {});
         mark_sun(c, sun);
         mark_world(c, sun);
-        mark(c, kSceneMark, ++g_levels);
+        mark_scene(c, has_characters ? kBeforeCharacters : 0);
     }
     c->r[3] = cutscene;
     g_draw_cutscene(c);
+    if (has_characters) mark_scene(c, kAfterCharacters);
 }
 
 // After it come the glow, the hot air and what goes over the picture.

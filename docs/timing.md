@@ -67,6 +67,17 @@ speed, and the game also limits how much a speed can change in a second. Spyro c
 past the ledge and back, and started to climb with a speed of thousands of units a second instead of 300. Now
 he goes as fast as in the original, and "at once" means one frame, however short it is.
 
+What hangs from Spyro, his crest above all, moves with springs. How far a spring swings depends on how long its steps
+are, so no sum can correct that: with many frames the crest went through his body. `src/game/loose_bones.cpp` moves it as
+many times a second as the original, and shows a smooth curve between one step and the next. How much it bends while he
+runs, turns and jumps, in degrees:
+
+| | Mean | 95% of the time, less than | Most |
+|---|---:|---:|---:|
+| The original, at 30 fps | 25–32 | 56–66 | 65–117 |
+| Before, at 180 fps | 51 | 114–121 | 174–176 |
+| Now, at 180 fps | 18–20 | 44–45 | 55–56 |
+
 They were found in three ways: looking in the translated code for functions that never ask how long
 the frame was; counting how often each function is called at different frame rates; and playing the same
 moves at several and comparing where Spyro ends.

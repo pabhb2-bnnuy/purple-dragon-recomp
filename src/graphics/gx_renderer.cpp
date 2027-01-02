@@ -1043,13 +1043,22 @@ struct GxRenderer::Impl {
         const bool is_over = std::exchange(over_mark, state.bp[kOverMark]) != state.bp[kOverMark];
         if (state.bp[kCastMark]) gives_shade = false;  // the characters come after this
         if (about.slope == 0) return;
-        if (is_scene) {
+        // The light that goes from some things to others uses what the shade finds out, so that has to know the
+        // characters. If not, what is behind them would be seen on them.
+        const bool after = is_scene && (state.bp[kSceneMark] & kAfterCharacters);
+        const bool before = is_scene && (state.bp[kSceneMark] & kBeforeCharacters);
+        if (after && has_shadows()) {
+            add_effect(Item::Shade);
+            measured = true;
+        }
+        if (is_scene && !after) {
             if (has_living_ground()) add_ground(state);
-            if (has_shadows()) add_effect(Item::Shade);
+            if (has_shadows() && !before) add_effect(Item::Shade);
             if (has_sun_shadows() || has_live_air()) add_sunlight(state);
             const bool has_rays = has_sun_rays() && look_at_sun(state);
             if (has_rays) add_effect(Item::Shine);
-            if (has_shadows() || has_rays || has_sun_shadows() || has_live_air()) measured = true;  // for that
+            // For that, what is there has been measured, unless more is drawn now.
+            if (!before && (has_shadows() || has_rays || has_sun_shadows() || has_live_air())) measured = true;
         }
         if (is_level) {
             const bool reflects = polished && has_reflections();

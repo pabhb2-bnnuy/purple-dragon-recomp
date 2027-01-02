@@ -26,6 +26,8 @@ constexpr std::uint8_t kLightsMark = 0x7B;    // one bit for each light that is 
 constexpr std::uint8_t kCastMark = 0x7C;      // not 0 while it darkens what is in the shadow of something
 constexpr std::uint8_t kGlowMark = 0x7D;      // not 0 while it works out the glow and adds it
 constexpr std::uint8_t kSceneMark = 0x7E;     // it changes when only particles and the like are left to draw
+// With one of these, in a cutscene: when its characters are left too, and after them.
+constexpr std::uint32_t kBeforeCharacters = 0x400000, kAfterCharacters = 0x800000;
 constexpr std::uint8_t kParticleMark = 0x7F;  // not 0 while fire, smoke and the like are drawn
 
 // The part of the chip that has the matrices also has places that nothing uses, for whole numbers with

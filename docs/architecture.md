@@ -55,8 +55,9 @@ that take a while to make. `SlowNote` notes what may have held up a frame, for `
 
 ## `src/game`
 The game's own functions, written again. `MainLoop` drives it at any frame rate, `trails.cpp` and
-`spyro_speed.cpp` do what cannot be corrected with a simple rule. [Timing](timing.md) explains why.
+`spyro_speed.cpp` do what cannot be corrected with a simple rule, and so does `loose_bones.cpp` for his crest. [Timing](timing.md) explains why.
 `ground_marks.cpp` corrects a mistake of the original: footprints, and the earth of each step, covered the fire.
+`finished_jump.cpp` corrects another: if a level told Spyro not to move while he was jumping, he stayed in the air.
 `drawing_marks.cpp` tells the renderer when the level is complete and which shapes are particles, shadows or glow, with
 settings that the graphics chip did not have. It writes them only if an enhancement needs them.
 `far_view.cpp` makes things be seen from farther away, and moves the fog. The game decides with the same numbers
@@ -220,7 +221,9 @@ frame it waits until the one before has been sent.
 - The trail of his wings is `game/wing_trails.cpp`. The model already has places for it at the tips, and the game has the
   ribbons, which it uses for his attacks. Ours are drawn twice: what is behind first loses the colours that violet does
   not have, or before a pale sky they would be white.
-- The game says when each part of the picture is done with marks: see `core/drawing_marks.h`.
+- The game says when each part of the picture is done with marks: see `core/drawing_marks.h`. In its cutscenes, the
+  characters are drawn after everything else. Shade and global light have to wait for them, or what is behind would be
+  seen through them, but sun shadows and the ground go before, as they are not for them.
 
 Shaders are HLSL, compiled during the build with the Windows SDK's `dxc`.
 

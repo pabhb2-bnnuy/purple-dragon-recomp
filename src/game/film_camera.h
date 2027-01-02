@@ -12,5 +12,6 @@ struct Focus {
 // Follows the camera and the characters of the cutscenes that are drawn by the game.
 void install_film_camera(Machine& machine);
 Focus film_focus();
+bool is_cutscene();
 
 }  // namespace purple
