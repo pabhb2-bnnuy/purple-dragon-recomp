@@ -70,7 +70,8 @@ What it makes from your disc stays in `build`. That part is the game's: please d
 | Skip a cutscene | `Esc` | View (the one on the left of Menu) |
 
 You can connect a controller at any moment, and use it together with the keyboard. `F11` or `Alt+Enter`
-changes between a window and the whole screen.
+changes between a window and the whole screen. It vibrates when the game wants it to: **Options → Rumble Feature**, which is
+an option of the original, turns that off.
 
 ### Options
 

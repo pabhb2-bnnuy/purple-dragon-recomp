@@ -46,7 +46,7 @@ Yes, with a change of plan. [What we found](feasibility.md).
 - [x] How fast the camera turns, to taste: for the stick, and in finer steps for the mouse
 - [x] FSR instead of antialiasing, for any brand of graphics card, and with pictures in between for who wants them
 - [x] The buttons of the player's controller, in all the game: Xbox, PlayStation, Switch or GameCube
-- [ ] Choose which key or button does each thing, and show the keys to who plays with the keyboard
+- [x] The controller vibrates, if the game's own option is on
 - [ ] Things that the original also leaves in the middle of a wide picture: the icon of the automatic
       saving, and the glare of the sun near the edges
 

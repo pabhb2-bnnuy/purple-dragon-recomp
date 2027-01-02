@@ -11,6 +11,7 @@
 
 #include "app/call_counter.h"
 #include "app/path.h"
+#include "core/shaking.h"
 #include "runtime/console.h"
 
 namespace purple {
@@ -18,6 +19,8 @@ namespace purple {
 // Plays the game by orders, for tests: `--drive <file>`. It obeys the file line by line, and when
 // there are no more lines it stops the game's clock until somebody adds one. After each order it
 // says where the hero is and which texts have appeared.
+//
+// It also says how much the controller has had to shake at most.
 //
 //   wait <seconds>
 //   hold <seconds> <button>...        a b x y z l r start up down left right, and for the sticks
@@ -53,6 +56,7 @@ public:
     std::function<void(std::uint32_t frames_per_second)> set_limit;
     std::function<void(float right, float down)> move_mouse;
     std::function<void()> skip_cutscene;
+    std::function<Shaking()> shaking;
 
 private:
     using Vector = Place;
@@ -93,6 +97,7 @@ private:
     int stuck_ = 0;
     Vector to_, last_;
     PadState held_;
+    Shaking shaken_;
 
     std::unique_ptr<CallCounter> counter_;
 

@@ -790,3 +790,18 @@ before. The 580 textures against those of the other program: 52 dB, and 38 the w
 and a folder with some videos of before and some of now. The logos, the menu and the prologue, in the game.
 
 **Not checked:** graphics cards of NVIDIA and Intel, or with little memory: the textures need about 1 GB. Windows 10.
+
+## 2 January 2027: the controller vibrates
+
+**Asked for:** the game has an option for the vibration, and it did nothing. Also, to forget about choosing keys and buttons:
+it is not in the roadmap any more.
+
+**What worked**
+- Reading what the game does before the console's library. It had already worked out the strength of two motors, as it was
+  made for other consoles too. On a GameCube that became "on" or "off". Now modern controllers get the real strengths.
+- Giving the orders ourselves to an Xbox controller by Bluetooth, because the library that reads it cannot make it vibrate.
+
+**Checked by script:** charging gives all of both motors, and other things less, the same at 30 and 180 frames a second. With the
+option off, nothing. A real Xbox controller took the orders in both ways.
+
+**Not checked:** how it feels, which only a person can say. Controllers of PlayStation and Nintendo.

@@ -118,6 +118,7 @@ bool xbox_pad_present() {
 }  // namespace
 
 Input::~Input() {
+    shaker_.shake(nullptr, {});
     for (SDL_Gamepad* pad : pads_) SDL_CloseGamepad(pad);
 }
 
@@ -154,19 +155,31 @@ void Input::handle(const SDL_Event& event) {
     } else if (event.type == SDL_EVENT_GAMEPAD_REMOVED) {
         std::erase_if(pads_, [&](SDL_Gamepad* pad) {
             if (SDL_GetGamepadID(pad) != event.gdevice.which) return false;
+            shaker_.forget(pad);
             SDL_CloseGamepad(pad);
             return true;
         });
         if (event.gdevice.which == used_) now_uses(pads_.empty() ? 0 : SDL_GetGamepadID(pads_.back()));
     } else if (event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION) {
         // Sticks also move a little on their own.
-        if (std::abs(event.gaxis.value) > 16000) now_uses(event.gaxis.which);
+        if (std::abs(event.gaxis.value) <= 16000) return;
+        now_uses(event.gaxis.which);
+        is_in_hand_ = true;
     } else if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
         now_uses(event.gbutton.which);
+        is_in_hand_ = true;
         if (event.gbutton.button == kSkipButton) asked_to_skip_ = true;
     } else if (event.type == SDL_EVENT_KEY_DOWN) {
+        is_in_hand_ = false;
         if (event.key.scancode == kSkipKey && !event.key.repeat) asked_to_skip_ = true;
     }
+}
+
+void Input::shake(const Shaking& how) {
+    const auto pad = std::ranges::find_if(pads_, [&](SDL_Gamepad* p) { return SDL_GetGamepadID(p) == used_; });
+    // Not while the player is in another window.
+    const bool can = pad != pads_.end() && is_in_hand_ && SDL_GetKeyboardFocus();
+    shaker_.shake(can ? *pad : nullptr, how);
 }
 
 void Input::look_for_lost_pads() {

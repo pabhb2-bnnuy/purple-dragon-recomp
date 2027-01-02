@@ -33,6 +33,7 @@
 #include "game/pc_menu.h"
 #include "game/picture.h"
 #include "game/player_camera.h"
+#include "game/rumble.h"
 #include "game/shade_casters.h"
 #include "game/video_watch.h"
 #include "graphics/gx_renderer.h"
@@ -235,6 +236,7 @@ struct Port {
     PcMenu options;
     ButtonPrompts prompts;
     VideoWatch videos;
+    Rumble rumble;
 
     Port(Console& console, const OptionsPage& page)
         : loop(console),
@@ -245,7 +247,8 @@ struct Port {
           options(console.machine(), menus,
                   [&page](std::string_view language) { return make_options_pages(page, language); }),
           prompts(console.machine()),
-          videos(console.machine()) {}
+          videos(console.machine()),
+          rumble(console.machine()) {}
 };
 
 // Whose buttons the game has to show.
@@ -393,6 +396,7 @@ void run(const Options& options) {
         driver->skip_cutscene = [&] {
             if (port) port->skip.ask();
         };
+        driver->shaking = [&] { return port ? port->rumble.now() : Shaking{}; };
     }
     const auto handle_events = [&] {
         SDL_Event event;
@@ -414,6 +418,7 @@ void run(const Options& options) {
         }
         if (input.asked_to_skip() && port) port->skip.ask();
         input.look_for_lost_pads();
+        if (port) input.shake(port->rumble.now());
     };
     IconPainter painter;
     PadKind shown_pad = PadKind::GameCube;

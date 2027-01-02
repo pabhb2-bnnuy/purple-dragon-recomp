@@ -75,6 +75,9 @@ The rest is for the options:
   choices from `src/app/options_page.cpp`. **To add an option**, put it in `Settings` and in that list.
 - `Picture` makes the game draw for any shape of picture, and widens the view.
 - `PlayerCamera` turns the camera as far as the mouse has moved, and changes how fast the stick turns it.
+- `Rumble` knows how much the game wants the controller to vibrate. The game works it out for two motors, as it was made
+  for several consoles, though a GameCube controller has only one. `PadShaker`, in `src/app`, gives it to the controller in
+  short orders, so that it stops by itself if the game does.
 - `CutsceneSkip` skips a cutscene as the game itself does, so that whatever comes after it still happens.
 
 ## `src/formats`

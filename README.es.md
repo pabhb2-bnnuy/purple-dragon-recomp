@@ -72,7 +72,8 @@ compartas.
 | Saltar una cinemática | `Esc` | Vista (el que está a la izquierda de Menú) |
 
 Puedes conectar un mando en cualquier momento y usarlo a la vez que el teclado. `F11` o `Alt+Intro`
-cambian entre ventana y pantalla completa.
+cambian entre ventana y pantalla completa. Vibra cuando el juego lo pide, y se apaga en **Options → Rumble Feature**, que es una
+opción del original.
 
 ### Opciones
 

@@ -54,6 +54,10 @@ std::string Driver::next_order() {
 }
 
 std::string Driver::update() {
+    if (shaking) {
+        const Shaking now = shaking();
+        shaken_ = {std::max(shaken_.strong, now.strong), std::max(shaken_.weak, now.weak)};
+    }
     if (!order_.empty() && !obey()) return {};
     if (!order_.empty()) report();
     order_.clear();
@@ -420,6 +424,8 @@ void Driver::report() {
     const Vector here = hero();
     std::printf("  %.1f s: at %.0f %.0f %.0f, took %.1f s\n", console_.seconds(), here.x, here.y, here.z,
                 console_.seconds() - started_);
+    if (shaken_ != Shaking{}) std::printf("  shook %.2f strong, %.2f weak\n", shaken_.strong, shaken_.weak);
+    shaken_ = {};
     if (counter_) {
         for (const auto& [name, calls] : counter_->counts()) {
             std::printf("  called %u %s\n", calls, name.c_str());
