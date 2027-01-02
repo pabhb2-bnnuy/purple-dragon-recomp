@@ -283,6 +283,11 @@ The command line changes some of them for that time only. Others are for tests:
 | `--record <file.wav>`, `--mute` | Saves the sound, or does not play it |
 | `--saves <folder>` | Keeps saved games and settings somewhere else, so that tests never touch yours |
 
+## `assets` and `tools/icon`
+`icon.svg` is the drawing, and `icon.ico` has it in nine sizes, each drawn on its own so that the small ones are sharp. If you
+change the drawing, run `tools/icon/make_icon.ps1`: it only needs Windows. It understands paths with a colour, and nothing
+else of SVG. `src/app/icon.rc` puts it in the program, and the window takes it from there.
+
 ## `src/renderer` and `tools/viewer`
 The model viewer from phase 1, which reads models by itself, without the game's code. It is useful to
 check formats, and for the texture packs later.

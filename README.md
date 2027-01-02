@@ -1,5 +1,7 @@
 # Purple Dragon Recomp
 
+<img src="assets/icon.svg" width="96" alt="">
+
 *[Leer en español](README.es.md)*
 
 An unofficial **native PC port** of *The Legend of Spyro: A New Beginning* (GameCube, 2006), and an
@@ -175,6 +177,7 @@ Left and right change model, the mouse turns it, its wheel zooms and `Space` pau
 | `tools/extract` | `purple-extract`, the command-line extractor |
 | `tools/recompile` | Translates the program on your disc to C |
 | `tools/run` | `purple-run`, the game without a window, for development |
+| `assets`, `tools/icon` | The icon, and what makes it from its drawing |
 | `tests` | Automated tests; they need no game files |
 | `docs` | [Architecture](docs/architecture.md), [decisions](docs/decisions.md), [roadmap](docs/roadmap.md), [timing](docs/timing.md), [feasibility](docs/feasibility.md), formats ([RKV](docs/formats/rkv.md), [TEX](docs/formats/tex.md), [MIN](docs/formats/min.md), [MDL](docs/formats/mdl.md), [BNI](docs/formats/bni.md)), [devlog](docs/devlog.md) |
 

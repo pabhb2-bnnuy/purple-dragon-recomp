@@ -845,3 +845,18 @@ that it saves by itself.
 game, saving, loading, going on without saving, the icon while it saves, and the message when the file cannot be written.
 
 **Not checked:** the other five languages on the screen, as the American disc does not let you choose them.
+
+## 2 January 2027: an icon
+
+**Asked for:** an icon, minimalist and violet.
+
+**What worked**
+- A dragonfly, seen from above, in two violets. It is a drawing of our own, and not one of the game's characters, because those
+  have an owner.
+- Showing three at a time, in the real sizes and over light and dark.
+
+**What didn't**
+- Dragons. With facets it was too much, a flat one looked like a demon, and a round one like a cow.
+- A tail. When it is small, it is an arrow.
+
+**Checked:** that Windows gives it for the program's file and for its window, large and small.

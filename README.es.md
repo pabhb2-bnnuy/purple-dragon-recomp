@@ -1,5 +1,7 @@
 # Purple Dragon Recomp
 
+<img src="assets/icon.svg" width="96" alt="">
+
 *[Read in English](README.md)*
 
 Un **port nativo a PC**, no oficial, de *The Legend of Spyro: A New Beginning* (GameCube, 2006), y un
