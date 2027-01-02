@@ -47,7 +47,7 @@ struct Enhancements {
     bool round_models = false;     // characters with curves instead of corners
     bool deep_light = false;       // the light goes from some things to others, and is missing where it does not fit
     bool fine_spyro = false;       // Spyro shines, and his wings let the light through and leave a trail
-    bool hd_textures = false;      // the game's textures, four times larger: see TextureMaker
+    bool hd_textures = false;      // the game's textures, four times larger: see make_textures
 
     bool operator==(const Enhancements&) const = default;
 };

@@ -221,8 +221,8 @@ With all eighteen:
 
 Nearly all of it is the work of the graphics card at 16x, so FSR gives back more than half.
 
-HD textures add 0.25 ms: 123 to 119 fps in `earth_03`, and 135 to 130 in `ice_06`, with all the others on and at 16x. Making
-them took 69 s with the game at 180 fps in a window of 1280x720, and it did not lose any. The first picture of a level takes
+HD textures add 0.25 ms: 123 to 119 fps in `earth_03`, and 135 to 130 in `ice_06`, with all the others on and at 16x. They are
+made before, when the game is installed. The first picture of a level takes
 longer: 24 ms instead of 12 in `earth_03`. It was 42 until `TextureStock` had large ones ready too.
 
 ### The slowest frames

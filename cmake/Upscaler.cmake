@@ -1,6 +1,6 @@
 # What makes the large textures and videos, once, on the player's PC: a program that runs a model on any graphics card,
-# HDcube, a model for GameCube and Wii textures, and one for videos that comes with the program, from Real-ESRGAN. All
-# can be passed on with their licenses, and as they are. The game starts without them, but has nothing in HD, unless it
+# for the textures, HDcube, its model, for GameCube and Wii textures, and a model for videos that comes with that
+# program, from Real-ESRGAN, and that we run ourselves. All can be passed on with their licenses, and as they are. The game starts without them, but has nothing in HD, unless it
 # is already made.
 set(UPSCALER_FOLDER ${CMAKE_BINARY_DIR}/_deps/upscaler)
 
@@ -26,7 +26,7 @@ fetch_upscaler(https://raw.githubusercontent.com/Venomalia/HDcube/dbbe8c0fbf348d
   c04ef6a59c90d51a1ffa66bc8711ba455130e4e3ace7e68ffa4e1865c21d6136 hdcube-license.txt)
 if(NOT EXISTS ${UPSCALER_FOLDER}/program/models/realesr-animevideov3-x3.bin)
   file(ARCHIVE_EXTRACT INPUT ${UPSCALER_FOLDER}/program.zip DESTINATION ${UPSCALER_FOLDER}/program
-    PATTERNS realesrgan-ncnn-vulkan.exe vcomp140.dll *realesr-animevideov3-x3.*)
+    PATTERNS realesrgan-ncnn-vulkan.exe vcomp140.dll *realesr-animevideov3-x3.bin)
 endif()
 if(NOT EXISTS ${UPSCALER_FOLDER}/hdcube/fp16.bin)
   file(ARCHIVE_EXTRACT INPUT ${UPSCALER_FOLDER}/hdcube.zip DESTINATION ${UPSCALER_FOLDER}/hdcube)
@@ -44,7 +44,6 @@ function(purple_copy_upscaler target)
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             ${UPSCALER_FOLDER}/hdcube/fp16.bin ${UPSCALER_FOLDER}/hdcube/fp16.param
             ${UPSCALER_FOLDER}/program/models/realesr-animevideov3-x3.bin
-            ${UPSCALER_FOLDER}/program/models/realesr-animevideov3-x3.param
             ${PROJECT_SOURCE_DIR}/cmake/realesrgan-license.txt
             ${UPSCALER_FOLDER}/hdcube-license.txt ${to}/models
     VERBATIM)

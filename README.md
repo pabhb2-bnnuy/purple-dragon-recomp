@@ -38,14 +38,20 @@ share links to one here.
 
 ## Make the game and play
 
-On Windows 10 or 11, with a processor from 2013 or later (it has to have AVX2), you need [Python](https://www.python.org) 3, [Git](https://git-scm.com), [CMake](https://cmake.org) 3.25+,
-[Ninja](https://ninja-build.org) and
-[Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/) with the C++
-workload.
+You need Windows 10 or 11, with a processor from 2013 or later (it has to have AVX2), and 4 GB free on the disk.
 
-Then **drag your disc image onto `play.cmd`**. It takes the program from your disc, translates it to
-C, compiles it for PC and starts it. The first time takes a few minutes and downloads SDL3 and FSR. After
-that, double-click `play.cmd`. Or, in PowerShell:
+**Drag your disc image onto `play.cmd`**, and it installs the game. The first time it does all this:
+
+1. It looks for what it needs to build the game: [Python](https://www.python.org) 3, [CMake](https://cmake.org) 3.25+,
+   [Ninja](https://ninja-build.org) and [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/)
+   with the C++ tools. If something is missing, it tells you what it is, how much it takes and its license, and if you say
+   yes, it installs it with Windows' own `winget`. The compiler is the large one: about 5 GB.
+2. It takes the program from your disc, translates it to C and compiles it for PC. It downloads 100 MB: SDL3, FSR, and what
+   makes the HD textures and videos.
+3. It makes all the textures and videos in HD from your disc, with all the power of your PC. That takes about 7 minutes with a
+   Radeon RX 6800 XT. If you close the window, it goes on the next time.
+
+And then it starts the game. After that, double-click `play.cmd`. Or, in PowerShell:
 
 ```powershell
 .\play.cmd "path\to\your image.ciso"
@@ -110,25 +116,23 @@ only change with HD Textures:
 | Living Ground | Grass moves out of the way, snow keeps the tracks, and water makes waves |
 | Rounder Models | Spyro, his enemies and his friends have curves instead of corners |
 | Global Light | Each thing lights up and darkens those around it. It takes the place of Contact Shadows and Bounced Light |
-| HD Textures | All the textures are four times larger and sharp from near: the world, the characters, the energy, the menus and the letters. They are made once, from your disc, while you play |
+| HD Textures | All the textures are four times larger and sharp from near: the world, the characters, the energy, the menus and the letters. They are made when the game is installed, from your disc |
 | Deluxe Spyro | His skin and his gold shine, his wings let the light through, and they leave a violet trail when he glides |
 
 They are kept in `settings.ini`, next to your saved games: `Saved Games\Purple Dragon Recomp`, in your user
 folder. Those are ordinary `.gci` files, one kind that GameCube tools use for copies of a memory card.
 `shaders.bin` is only there to avoid stutters: if you delete it, it is made again as you play.
 
-The HD textures are in `hd-textures.bin`, also there, and take 250 MB. The first time that you choose Enhanced or HD
-Textures, your graphics card makes them in a minute or two, and the title of the window says how many there are. You can go
-on playing, and if you close the game it goes on the next time. They come from your own copy of the game, so please do not
-pass them on.
+The HD textures are in `hd-textures.bin`, also there, and take 250 MB. They come from your own copy of the game, so please
+do not pass them on.
 
 ### Videos
 
 The game's videos were small and had marks of squares everywhere. Here they are three times larger, and clean. This is
-not an option: the first time that you play, your graphics card starts to make them from your disc, and they are used as
-they are made. The logos, the main menu and the prologue come first. It takes about half an hour, once, and the
-title of the window says how far it is. Meanwhile the game goes first on the graphics card, and if you close it, it goes on
-the next time. They are in `hd-videos`, next to your saved games, and take about 2 GB. Please do not pass them on either.
+not an option: they are made from your disc when the game is installed. They are in `hd-videos`, next to your saved games,
+and take about 2 GB. Please do not pass them on either.
+
+If you delete them, or the textures, `play.cmd` makes them again. Without them, the game shows its own.
 
 ## Tools
 

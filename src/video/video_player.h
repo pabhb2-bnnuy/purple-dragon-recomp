@@ -20,6 +20,7 @@ public:
     static constexpr std::uint32_t kPart = 300;  // pictures
     explicit VideoFolder(std::filesystem::path folder) : folder_(std::move(folder)) {}
 
+    [[nodiscard]] const std::filesystem::path& folder() const { return folder_; }
     [[nodiscard]] std::filesystem::path part(const std::string& video, std::uint32_t number) const;
     [[nodiscard]] bool has_part(const std::string& video, std::uint32_t number) const;
 

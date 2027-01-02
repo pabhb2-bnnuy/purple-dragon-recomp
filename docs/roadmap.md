@@ -91,14 +91,14 @@ already has. It has to work with any antialiasing, FSR, picture shape and brand 
 
 ## Phase 7: HD textures
 - [x] Load larger textures instead of the game's: up to 4096x2048, for those of 1024x512
-- [x] Make them from the player's own copy, while they play
+- [x] Make them from the player's own copy, when the game is installed
 - [x] Also for the energy, the menus and the letters
 - [x] The videos, three times larger, for everybody
 - [ ] Load textures that other people draw
 
 ## Phase 8: 1.0
 - [ ] The whole game finished from start to end
-- [ ] An installer that asks for the player's disc image
+- [x] An installer that asks for the player's disc image, brings what is missing in the PC, and makes all the HD
 
 ## Later
 Mods, Linux and Steam Deck, more languages.

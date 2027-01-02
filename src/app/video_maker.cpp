@@ -5,21 +5,24 @@
 
 #include <algorithm>
 #include <array>
-#include <cstdio>
-#include <fstream>
+#include <condition_variable>
 #include <functional>
-#include <future>
+#include <fstream>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <vector>
 
-#include "app/upscaler.h"
 #include "formats/ciso.h"
 #include "formats/gamecube_disc.h"
 #include "formats/safe_path.h"
 #include "video/enlarge_video.h"
+#include "video/thp_file.h"
+#include "video/video_enlarger.h"
 
 namespace purple {
 namespace {
@@ -34,253 +37,245 @@ std::size_t place_in_line(std::string_view name) {
         kFirst.begin());
 }
 
-// Does things with a few threads, which only use what the game leaves. What one of them throws comes out of end().
-class Helpers {
-public:
-    Helpers(unsigned count, const std::function<void()>& work) {
-        for (unsigned i = 0; i < count; ++i) {
-            threads_.emplace_back([this, work] {
-                SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
-                try {
-                    work();
-                } catch (const std::exception& error) {
-                    const std::scoped_lock lock(mutex_);
-                    if (!failed_) why_ = error.what();
-                    failed_ = true;
-                }
-            });
-        }
-    }
-    ~Helpers() { join(); }
-    Helpers(const Helpers&) = delete;
-    Helpers& operator=(const Helpers&) = delete;
-
-    [[nodiscard]] bool have_failed() const { return failed_; }
-    void end() {
-        join();
-        if (failed_) throw std::runtime_error(why_);
-    }
-
-private:
-    void join() {
-        for (std::thread& thread : threads_) {
-            if (thread.joinable()) thread.join();
-        }
-    }
-    std::atomic<bool> failed_ = false;
-    std::mutex mutex_;
-    std::string why_;
-    std::vector<std::thread> threads_;
-};
-
-std::string file_of(std::uint32_t i) {
-    std::array<char, 16> name{};
-    std::snprintf(name.data(), name.size(), "%04u.png", i);
-    return name.data();
+fs::path program_folder() {
+    const std::string_view folder = SDL_GetBasePath() ? SDL_GetBasePath() : "";
+    return std::u8string(folder.begin(), folder.end());
 }
+fs::path model_file() { return program_folder() / "upscaler" / "models" / "realesr-animevideov3-x3.bin"; }
 
 constexpr std::uintmax_t kNeededSpace = 4'000'000'000;
 
-unsigned helper_count() { return std::clamp(std::thread::hardware_concurrency() / 4, 1u, 4u); }
+// Some threads leave things here, in any order, and another takes them in theirs. There is only room for a few.
+template <typename Thing>
+class Line {
+public:
+    explicit Line(std::size_t room) : room_(room) {}
+    // Both wait if they have to, and are false if everything has to stop.
+    bool put(std::size_t place, Thing thing) {
+        std::unique_lock lock(mutex_);
+        changed_.wait(lock, [&] { return is_closed_ || place < taken_ + room_; });
+        if (is_closed_) return false;
+        things_.emplace(place, std::move(thing));
+        changed_.notify_all();
+        return true;
+    }
+    bool take(Thing& thing) {
+        std::unique_lock lock(mutex_);
+        changed_.wait(lock, [&] { return is_closed_ || things_.contains(taken_); });
+        if (is_closed_) return false;
+        thing = std::move(things_.extract(taken_++).mapped());
+        changed_.notify_all();
+        return true;
+    }
+    void close() {
+        const std::scoped_lock lock(mutex_);
+        is_closed_ = true;
+        changed_.notify_all();
+    }
 
-}  // namespace
+private:
+    std::size_t room_, taken_ = 0;
+    std::map<std::size_t, Thing> things_;
+    bool is_closed_ = false;
+    std::mutex mutex_;
+    std::condition_variable changed_;
+};
 
-struct VideoMaker::Part {
+struct Video {
+    std::string name;
+    ThpFile file;
+};
+// Some pictures, one after another, which go to one file.
+struct Part {
     const ThpFile* video;
     std::uint32_t first, count;
     fs::path to;
 };
+// Each picture that is missing. There is nothing in it if it is the same as the one before.
+struct Place {
+    const Part* part;
+    std::uint32_t number;
+};
+using Small = std::optional<Image>;
+using Large = std::shared_ptr<const VideoPicture>;
 
-VideoMaker::VideoMaker(fs::path disc, VideoFolder videos, fs::path work_folder)
-    : disc_(std::move(disc)), folder_(std::move(work_folder)), videos_(std::move(videos)) {}
-
-VideoMaker::~VideoMaker() {
-    {
-        const std::scoped_lock lock(mutex_);
-        ended_ = true;
+// Nobody sees the file until it is whole.
+class PartWriter {
+public:
+    PartWriter(const Part& part, std::uint32_t width, std::uint32_t height) : part_(part), making_(part.to) {
+        making_ += ".making";
+        fs::create_directories(part.to.parent_path());
+        writer_.emplace(making_, width, height);
     }
-    changed_.notify_all();
-    if (thread_.joinable()) thread_.join();
-}
-
-bool VideoMaker::is_possible() { return has_video_files() && Upscaler::has(EnlargeModel::Videos); }
-
-void VideoMaker::want(bool wanted) {
-    if (wanted_ == wanted) return;
-    {
-        const std::scoped_lock lock(mutex_);
-        wanted_ = wanted;
+    ~PartWriter() {
+        writer_.reset();
+        std::error_code ignored;
+        if (!is_whole_) fs::remove(making_, ignored);  // ours
     }
-    changed_.notify_all();
-    if (wanted && !thread_.joinable() && is_possible()) thread_ = std::thread([this] { work(); });
-}
+    PartWriter(const PartWriter&) = delete;
+    PartWriter& operator=(const PartWriter&) = delete;
 
-// What the upscaler needs: each picture, in a file.
-void VideoMaker::prepare(const Part& part, const fs::path& folder) const {
-    fs::remove_all(folder);  // ours, with only what is below
-    fs::create_directories(folder);
-    std::atomic<std::uint32_t> next = 0;
-    std::mutex mutex;
-    Helpers helpers(helper_count(), [&] {
-        for (std::uint32_t i = next++; i < part.count && !must_stop(); i = next++) {
-            std::vector<std::uint8_t> data;
-            {
-                const std::scoped_lock lock(mutex);
-                data = part.video->read(part.first + i);
-            }
-            Image image = picture_of_thp(data);
-            write_png(image, folder / file_of(i));
-        }
-    });
-    helpers.end();
-}
-
-bool VideoMaker::make(const Part& part, const fs::path& from) {
-    const fs::path to = folder_ / "large", making = folder_ / "making.mp4";
-    fs::remove_all(to);  // ours too
-    fs::create_directories(to);
-    std::mutex mutex;
-    Upscaler upscaler(EnlargeModel::Videos, from, to);
-    constexpr std::uint32_t kAhead = 24;  // so that they do not fill the memory
-    std::map<std::uint32_t, VideoPicture> ready;
-    std::condition_variable changed;
-    std::uint32_t written = 0;
-    std::atomic<std::uint32_t> next = 0;
-    std::atomic<bool> has_ended = false, is_over = false;
-    Helpers readers(helper_count(), [&] {
-        for (std::uint32_t i = next++; i < part.count; i = next++) {
-            {
-                std::unique_lock lock(mutex);
-                changed.wait(lock, [&] { return is_over || i < written + kAhead; });
-            }
-            const fs::path path = to / file_of(i);
-            while (!is_over) {
-                const bool is_last_look = has_ended;
-                if (is_whole_png(path)) break;
-                if (is_last_look) throw std::runtime_error("the upscaler could not make it larger");
-                SDL_Delay(20);
-            }
-            if (is_over) return;
-            VideoPicture picture = video_picture_of(read_png(path));
-            fs::remove(path);
-            fs::remove(from / file_of(i));
-            const std::scoped_lock lock(mutex);
-            ready.emplace(i, std::move(picture));
-            changed.notify_all();
-        }
-    });
-    const auto give_up = [&] {
-        {
-            const std::scoped_lock lock(mutex);
-            is_over = true;
-        }
-        changed.notify_all();
-    };
-    try {
-        std::optional<VideoWriter> writer;
-        while (written < part.count && !must_stop() && !readers.have_failed()) {
-            has_ended = upscaler.has_ended();
-            VideoPicture picture;
-            {
-                std::unique_lock lock(mutex);
-                const auto is_ready = [&] { return ready.contains(written); };
-                if (!changed.wait_for(lock, std::chrono::milliseconds(50), is_ready)) continue;
-                picture = std::move(ready.extract(written).mapped());
-            }
-            if (!writer) writer.emplace(making, picture.width, picture.height);
-            writer->add(picture);
-            {
-                const std::scoped_lock lock(mutex);
-                ++written;
-            }
-            changed.notify_all();
-        }
-        if (written == part.count) writer->finish();
-    } catch (...) {
-        give_up();
-        throw;
+    void add(const VideoPicture& picture) { writer_->add(picture); }
+    void finish() {
+        writer_->finish();
+        writer_.reset();
+        fs::rename(making_, part_.to);
+        is_whole_ = true;
     }
-    give_up();
-    readers.end();
-    if (written < part.count) return false;
-    fs::create_directories(part.to.parent_path());
-    fs::rename(making, part.to);
-    return true;
-}
 
-void VideoMaker::make_all() {
-    const Uint64 start = SDL_GetTicks();
-    const GameCubeDisc disc(open_disc_image(disc_));
-    struct Video {
-        std::string name;
-        ThpFile file;
-    };
+private:
+    const Part& part_;
+    fs::path making_;
+    std::optional<VideoWriter> writer_;
+    bool is_whole_ = false;
+};
+
+}  // namespace
+
+// Everything goes at once: some threads take pictures from the disc, this one gives them to the graphics card, and
+// another writes the large ones.
+void make_videos(const fs::path& disc_image, const VideoFolder& large_videos, const Progress& progress) {
+    const GameCubeDisc disc(open_disc_image(disc_image));
     std::vector<Video> videos;
-    std::uint64_t all = 0, done = 0, made = 0;
     for (const DiscFile& file : disc.files()) {
         if (!matches_pattern("*.thp", file.path)) continue;
         videos.push_back({fs::path(file.path).stem().string(), ThpFile(disc.open(file))});
-        all += videos.back().file.count();
     }
     std::ranges::stable_sort(videos, {}, [](const Video& video) { return place_in_line(video.name); });
     std::vector<Part> parts;
+    std::uint32_t all = 0, missing = 0;
     for (const Video& video : videos) {
+        all += video.file.count();
         for (std::uint32_t first = 0; first < video.file.count(); first += VideoFolder::kPart) {
             const std::uint32_t count = std::min(VideoFolder::kPart, video.file.count() - first);
-            const fs::path to = videos_.part(video.name, first / VideoFolder::kPart);
-            if (fs::exists(to)) done += count;
-            else parts.push_back({&video.file, first, count, to});
+            const fs::path to = large_videos.part(video.name, first / VideoFolder::kPart);
+            if (fs::exists(to)) continue;
+            parts.push_back({&video.file, first, count, to});
+            missing += count;
         }
     }
     if (parts.empty()) return;
-    if (fs::space(folder_).available < kNeededSpace) throw std::runtime_error("they need 4 GB free on the disk");
-    // While one is made larger, the next one is prepared.
-    const auto prepare_soon = [&](std::size_t i) {
-        fs::path folder = folder_ / (i % 2 ? "small-1" : "small-0");
-        return std::async(std::launch::async, [&, i, folder] {
-            prepare(parts[i], folder);
-            return folder;
+    if (!has_video_files()) throw std::runtime_error("this Windows has no videos (N editions need the media pack)");
+    const fs::path& folder = large_videos.folder();
+    fs::create_directories(folder);
+    // The game may be open twice, and only one of them can do this.
+    std::ofstream in_use(folder / "in-use", std::ios::out, _SH_DENYRW);
+    if (!in_use) throw std::runtime_error("another program is making them");
+    if (fs::space(folder).available < kNeededSpace) throw std::runtime_error("they need 4 GB free on the disk");
+    std::vector<Place> places;
+    for (const Part& part : parts) {
+        for (std::uint32_t i = 0; i < part.count; ++i) places.push_back({&part, i});
+    }
+
+    const unsigned count = std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
+    Line<Small> small(count * 2);
+    Line<Large> large(16);
+    std::mutex mutex;
+    std::string why;
+    const auto stop = [&] {
+        small.close();
+        large.close();
+    };
+    // What goes wrong in a thread stops the others.
+    const auto safely = [&](const std::function<void()>& work) {
+        return std::thread([&, work] {
+            try {
+                work();
+            } catch (const std::exception& error) {
+                {
+                    const std::scoped_lock lock(mutex);
+                    if (why.empty()) why = error.what();
+                }
+                stop();
+            }
         });
     };
-    std::future<fs::path> coming = prepare_soon(0);
-    for (std::size_t i = 0; i < parts.size(); ++i) {
-        progress_ = static_cast<int>((done + made) * 100 / all);
-        const fs::path prepared = coming.get();
-        if (must_stop()) return;
-        if (i + 1 < parts.size()) coming = prepare_soon(i + 1);
-        if (!make(parts[i], prepared)) return;
-        made += parts[i].count;
-    }
-    std::printf("made %llu of %llu pictures of large videos in %.0f s\n", static_cast<unsigned long long>(made),
-                static_cast<unsigned long long>(all), static_cast<double>(SDL_GetTicks() - start) / 1000);
-}
 
-void VideoMaker::work() {
-    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
+    std::size_t next = 0;
+    std::vector<std::uint8_t> last;
+    const auto read = [&] {
+        while (true) {
+            std::size_t i = 0;
+            std::vector<std::uint8_t> data;
+            bool is_same = false;
+            {
+                const std::scoped_lock lock(mutex);  // one at a time, in order
+                if (next == places.size()) return;
+                i = next++;
+                data = places[i].part->video->read(places[i].part->first + places[i].number);
+                is_same = places[i].number > 0 && data == last;
+                last = data;
+            }
+            if (!small.put(i, is_same ? Small{} : Small{picture_of_thp(data)})) return;
+        }
+    };
+    const auto write = [&] {
+        std::size_t done = all - missing;
+        std::optional<PartWriter> writer;
+        for (const Place& place : places) {
+            Large picture;
+            if (!large.take(picture)) return;
+            if (!writer) writer.emplace(*place.part, picture->width, picture->height);
+            writer->add(*picture);
+            ++done;
+            if (done % 30 == 0) progress(done, all);
+            if (place.number + 1 < place.part->count) continue;
+            writer->finish();
+            writer.reset();
+        }
+    };
+    const auto enlarge = [&] {
+        std::optional<VideoEnlarger> enlarger;
+        std::uint32_t width = 0, height = 0;
+        std::size_t started = 0, finished = 0;  // places
+        std::vector<bool> is_new(places.size());
+        Large newest;
+        std::size_t at_once = 0;
+        // Gives the writer the first that it does not have.
+        const auto pass_on = [&] {
+            if (is_new[finished]) {  // or else it is the same again
+                newest = std::make_shared<const VideoPicture>(enlarger->finish());
+                --at_once;
+            }
+            return large.put(finished++, newest);
+        };
+        for (; started < places.size(); ++started) {
+            Small picture;
+            if (!small.take(picture)) return;
+            if (!picture) continue;
+            while (at_once == VideoEnlarger::kAtOnce) {
+                if (!pass_on()) return;
+            }
+            if (picture->width != width || picture->height != height) {
+                while (finished < started) {
+                    if (!pass_on()) return;
+                }
+                width = picture->width;
+                height = picture->height;
+                enlarger.emplace(model_file(), width, height);
+            }
+            enlarger->start(*picture);
+            is_new[started] = true;
+            ++at_once;
+        }
+        while (finished < started) {
+            if (!pass_on()) return;
+        }
+    };
+
+    std::vector<std::thread> threads;
+    for (unsigned i = 0; i < count; ++i) threads.push_back(safely(read));
+    std::thread writer = safely(write);
+    threads.push_back(safely(enlarge));
+    threads.back().join();
+    threads.pop_back();
+    writer.join();
+    stop();
+    for (std::thread& thread : threads) thread.join();
+    in_use.close();
     std::error_code ignored;
-    while (!ended_) {
-        {
-            std::unique_lock lock(mutex_);
-            changed_.wait(lock, [this] { return ended_ || wanted_; });
-        }
-        if (ended_) break;
-        bool is_done = false;
-        // The game may be open twice, and only one of them can use this folder.
-        fs::create_directories(folder_, ignored);
-        std::ofstream lock_file(folder_ / "in-use", std::ios::out, _SH_DENYRW);
-        if (!lock_file) break;
-        try {
-            make_all();
-            is_done = !must_stop();
-        } catch (const std::exception& error) {
-            std::printf("large videos: %s\n", error.what());
-            is_done = true;  // it would fail again
-        }
-        progress_ = -1;
-        lock_file.close();
-        fs::remove_all(folder_, ignored);  // ours
-        if (is_done) break;
-    }
+    fs::remove(folder / "in-use", ignored);
+    if (!why.empty()) throw std::runtime_error(why);
 }
 
 }  // namespace purple

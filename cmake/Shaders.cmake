@@ -1,5 +1,5 @@
 # Compiles shaders during the build with the compiler that comes with the Windows SDK.
-#   purple_add_shader(target file.hlsl entry_point vertex|pixel)
+#   purple_add_shader(target file.hlsl entry_point vertex|pixel|compute)
 # Then: #include "shaders/<file>_<entry_point>.h", which defines k_<file>_<entry_point>.
 find_program(DXC dxc REQUIRED)
 

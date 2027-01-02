@@ -109,9 +109,13 @@ console's decoder has a small mistake that draws faint vertical lines, and ours 
 
 Large copies are shown instead of them:
 
-- `VideoMaker`, in `src/app`, makes them, in parts of ten seconds. `ThpFile` reads the pictures of each video from the
-  disc, `Upscaler` runs the program that makes them larger, and `VideoWriter` keeps them in H.264. That and `VideoReader` are
-  Media Foundation, which is part of Windows. If an edition of Windows does not have it, the game shows its own videos.
+- `make_videos`, in `src/app`, makes them when the game is installed, in parts of ten seconds. Everything goes at once:
+  some threads read pictures from the disc (`ThpFile`), one gives them to the graphics card, and another writes them.
+- `VideoEnlarger` makes them larger. It runs a small model of 18 layers with DirectML, which is part of Windows and uses
+  the best way that the driver of each card knows. The step between two layers is a shader of ours, because with
+  DirectML it took more than a third of the time. So are the last ones, which leave the picture as a video wants it.
+- `VideoWriter` keeps them in H.264. That and `VideoReader` are Media Foundation, which is part of Windows. If an edition of
+  Windows does not have it, the game shows its own videos.
 - `VideoWatch`, in `src/game`, says which picture of which video the game has just decoded.
 - `VideoPlayer` has that one ready. It reads some ahead, in another thread.
 - `GxRenderer::add_video_picture` puts it instead of the game's three textures: brightness and two colours.
@@ -219,8 +223,8 @@ Shaders are HLSL, compiled during the build with the Windows SDK's `dxc`.
 ## `src/textures`
 HD textures. Nothing of this is used with the original look.
 
-- `TextureMaker`, in `src/app`, works while the game goes on. It reads the 583 textures from the disc, gives them to another
-  program (`upscaler/`, next to ours), and takes each one as soon as it is made. First those of menus, letters and Spyro.
+- `make_textures`, in `src/app`, makes them when the game is installed. It reads the 583 textures from the disc, gives them
+  to another program (`upscaler/`, next to ours), and takes each one as soon as it is made.
   The program runs HDcube, a model that has learnt from GameCube and Wii textures, and works with any brand of card.
 - `enlarge.cpp` does what the model does not know. Most textures go on at the other side, so each one gets a margin with
   what comes next, or a mirror of itself if it does not go on: that is found by looking at the edges. Alpha goes apart. What
@@ -236,6 +240,9 @@ because it looks at the points next to each one.
 What is not a texture stays as it is: the videos.
 
 ## `src/app`
+`play.cmd` runs it twice: with `--prepare`, which makes the HD textures and videos that are missing (`prepare.cpp`), and then to
+play.
+
 Owns the window, the speaker, the controls and the options. `Display` makes the window and the picture
 follow the settings, and `SettingsFile` keeps them in `settings.ini`.
 

@@ -38,14 +38,21 @@ pidas ni compartas enlaces aquí.
 
 ## Crear el juego y jugar
 
-En Windows 10 u 11, con un procesador de 2013 o posterior (tiene que tener AVX2), necesitas [Python](https://www.python.org) 3, [Git](https://git-scm.com), [CMake](https://cmake.org) 3.25 o
-posterior, [Ninja](https://ninja-build.org) y
-[Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/) con las
-herramientas de C++.
+Necesitas Windows 10 u 11, con un procesador de 2013 o posterior (tiene que tener AVX2), y 4 GB libres en el disco.
 
-Después, **arrastra la imagen de tu disco sobre `play.cmd`**. Saca el programa de tu disco, lo
-traduce a C, lo compila para PC y lo abre. La primera vez tarda unos minutos y descarga SDL3 y FSR.
-Luego basta con hacer doble clic en `play.cmd`. O, en PowerShell:
+**Arrastra la imagen de tu disco sobre `play.cmd`** y se instala el juego. La primera vez hace todo esto:
+
+1. Busca lo que hace falta para compilar el juego: [Python](https://www.python.org) 3, [CMake](https://cmake.org) 3.25 o
+   posterior, [Ninja](https://ninja-build.org) y
+   [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/) con las herramientas de C++. Si falta algo,
+   te dice qué es, cuánto ocupa y su licencia y, si dices que sí, lo instala con `winget`, que viene con Windows. Lo que más
+   ocupa es el compilador: unos 5 GB.
+2. Saca el programa de tu disco, lo traduce a C y lo compila para PC. Descarga 100 MB: SDL3, FSR y lo que crea las texturas
+   y los vídeos HD.
+3. Crea todas las texturas y los vídeos en HD desde tu disco, con toda la potencia de tu PC. Tarda unos 7 minutos con una
+   Radeon RX 6800 XT. Si cierras la ventana, sigue la próxima vez.
+
+Y entonces abre el juego. Luego basta con hacer doble clic en `play.cmd`. O, en PowerShell:
 
 ```powershell
 .\play.cmd "ruta\a\tu imagen.ciso"
@@ -105,7 +112,7 @@ los textos solo cambian con HD Textures:
 | Living Ground | La hierba se aparta, la nieve guarda las huellas y el agua hace ondas |
 | Rounder Models | Spyro, los enemigos y los amigos tienen curvas en vez de esquinas |
 | Global Light | Cada cosa ilumina y oscurece a las que tiene alrededor. Sustituye a Contact Shadows y Bounced Light |
-| HD Textures (texturas HD) | Todas las texturas son cuatro veces más grandes y se ven nítidas de cerca: el mundo, los personajes, la vida, los menús y las letras. Se crean una sola vez, desde tu disco, mientras juegas |
+| HD Textures (texturas HD) | Todas las texturas son cuatro veces más grandes y se ven nítidas de cerca: el mundo, los personajes, la vida, los menús y las letras. Se crean al instalar el juego, desde tu disco |
 | Deluxe Spyro | Su piel y su oro brillan, sus alas dejan pasar la luz y, al planear, dejan una estela morada |
 
 Se guardan en `settings.ini`, junto a tus partidas: `Juegos guardados\Purple Dragon Recomp` (`Saved
@@ -113,17 +120,16 @@ Games`), en tu carpeta de usuario. Las partidas son archivos `.gci` normales, un
 GameCube para copiar tarjetas de memoria. `shaders.bin` solo está para evitar tirones: si lo borras, se vuelve a
 hacer mientras juegas.
 
-Las texturas HD están en `hd-textures.bin`, en la misma carpeta, y ocupan 250 MB. La primera vez que eliges Enhanced o HD
-Textures, tu tarjeta gráfica las crea en uno o dos minutos, y el título de la ventana dice cuántas lleva. Puedes seguir
-jugando y, si cierras el juego, sigue la próxima vez. Salen de tu propia copia del juego, así que no las compartas.
+Las texturas HD están en `hd-textures.bin`, en la misma carpeta, y ocupan 250 MB. Salen de tu propia copia del juego, así que
+no las compartas.
 
 ### Vídeos
 
 Los vídeos del juego eran pequeños y estaban llenos de marcas de cuadraditos. Aquí son el triple de grandes y se ven limpios.
-No es una opción: la primera vez que juegas, tu tarjeta gráfica empieza a crearlos desde tu disco, y los usa según
-los va teniendo. Primero van los logos, el menú principal y el prólogo. Tarda una media hora, una sola vez, y el título de la
-ventana dice cuánto lleva. Mientras tanto, el juego tiene preferencia en la gráfica y, si lo cierras, sigue la próxima vez.
-Están en `hd-videos`, junto a tus partidas, y ocupan unos 2 GB. Tampoco los compartas.
+No es una opción: se crean desde tu disco al instalar el juego. Están en `hd-videos`, junto a tus partidas, y ocupan unos
+2 GB. Tampoco los compartas.
+
+Si los borras, o las texturas, `play.cmd` los vuelve a crear. Sin ellos, el juego muestra los suyos.
 
 ## Herramientas
 

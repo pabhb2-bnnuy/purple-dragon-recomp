@@ -1,8 +1,5 @@
 #include "app/upscaler.h"
 
-#define NOMINMAX
-#include <windows.h>
-//
 #include <SDL3/SDL.h>
 #include <share.h>
 
@@ -15,7 +12,6 @@
 #include <string_view>
 
 #include "textures/enlarge.h"
-#include "video/enlarge_video.h"
 
 namespace purple {
 namespace {
@@ -37,50 +33,24 @@ struct Destroy {
 };
 using Surface = std::unique_ptr<SDL_Surface, Destroy>;
 
-// Windows shares the graphics card between programs like this one and the game.
-void let_others_go_first(SDL_Process* process) {
-    const auto id = static_cast<DWORD>(
-        SDL_GetNumberProperty(SDL_GetProcessProperties(process), SDL_PROP_PROCESS_PID_NUMBER, 0));
-    const HANDLE handle = id ? OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, id) : nullptr;
-    if (!handle) return;
-    SetPriorityClass(handle, IDLE_PRIORITY_CLASS);
-    using SetGpuPriority = LONG(APIENTRY*)(HANDLE, int);
-    constexpr int kIdle = 0;  // D3DKMT_SCHEDULINGPRIORITYCLASS_IDLE
-    const HMODULE gdi = LoadLibraryExW(L"gdi32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    const auto set = gdi ? reinterpret_cast<SetGpuPriority>(
-                               reinterpret_cast<void*>(GetProcAddress(gdi, "D3DKMTSetProcessSchedulingPriorityClass")))
-                         : nullptr;
-    if (set) set(handle, kIdle);
-    CloseHandle(handle);
-}
-
-struct Model {
-    const char* name;  // what the program calls it
-    const char* file;
-    std::uint32_t larger;
-};
-Model about(EnlargeModel model) {
-    static_assert(kLarger == 4 && kLargerVideo == 3, "each model is for one size");
-    if (model == EnlargeModel::Textures) return {"fp16", "fp16.bin", kLarger};
-    return {"realesr-animevideov3", "realesr-animevideov3-x3.bin", kLargerVideo};
-}
+constexpr const char* kModel = "fp16";  // what the program calls it: also the name of its files
+static_assert(kLarger == 4, "the model is for one size");
 
 }  // namespace
 
-bool Upscaler::has(EnlargeModel model) {
+bool Upscaler::is_there() {
     std::error_code ignored;
     const fs::path folder = tool_folder();
     return fs::exists(folder / "realesrgan-ncnn-vulkan.exe", ignored) &&
-           fs::exists(folder / "models" / about(model).file, ignored);
+           fs::exists(folder / "models" / (std::string(kModel) + ".bin"), ignored);
 }
 
-Upscaler::Upscaler(EnlargeModel model, const fs::path& from, const fs::path& to) {
+Upscaler::Upscaler(const fs::path& from, const fs::path& to) {
     const fs::path folder = tool_folder();
-    const auto [name, file, larger] = about(model);
-    // The last ones are how many files it reads, makes larger and writes at once: writing is what takes longest.
+    // The last ones are how many files it reads, makes larger and writes at once.
     const std::array<std::string, 13> words{to_text(folder / "realesrgan-ncnn-vulkan.exe"), "-i", to_text(from), "-o",
-                                            to_text(to), "-m", to_text(folder / "models"), "-n", name, "-s",
-                                            std::to_string(larger), "-j", model == EnlargeModel::Videos ? "2:2:6" : "1:2:2"};
+                                            to_text(to), "-m", to_text(folder / "models"), "-n", kModel, "-s",
+                                            std::to_string(kLarger), "-j", "2:2:4"};
     std::array<const char*, words.size() + 1> arguments{};
     for (std::size_t i = 0; i < words.size(); ++i) arguments[i] = words[i].c_str();
     const SDL_PropertiesID how = SDL_CreateProperties();
@@ -89,7 +59,6 @@ Upscaler::Upscaler(EnlargeModel model, const fs::path& from, const fs::path& to)
     process_ = SDL_CreateProcessWithProperties(how);
     SDL_DestroyProperties(how);
     if (!process_) throw std::runtime_error(SDL_GetError());
-    let_others_go_first(process_);
 }
 
 Upscaler::~Upscaler() {

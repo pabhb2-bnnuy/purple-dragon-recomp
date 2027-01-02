@@ -739,3 +739,28 @@ While they are made, a heavy level with all the enhancements goes from 205 frame
 stutters.
 
 **Not checked:** graphics cards of NVIDIA and Intel, and editions of Windows without videos.
+
+## 2 January 2027: everything when the game is installed
+
+**Asked for:** making the HD videos much faster, and all of it, with the textures, in the same moment that the game is
+installed. Nothing while playing. And that the installer brings whatever is missing in the PC, telling first.
+
+**What worked**
+- Measuring where the time went. It was not the disc nor writing the videos, but the graphics card, and how the other program
+  used it: 37 pictures each second. DirectML, which Windows already has, gave 92 with the same model.
+- Looking inside that, too. More than a third of the time went to the simplest step, the one between two layers. Written by
+  hand, it takes the speed to 122.
+- Keeping everything in memory. Before, each picture was written twice as a PNG file.
+- Saying no to an option. Making them while the game goes on needed priorities, another process, and a text in the title. All
+  that code is gone.
+
+**What didn't**
+- A newer version of the other program's library. Windows Defender deleted it as a virus. It was never opened, and we did not
+  look for a way around.
+- Adding a margin to each picture, for its edges. It did not come closer to the result of before, and took longer.
+
+**Checked by script:** the pictures against those of the other program: 54 dB, which is only rounding. All the videos, against
+the disc. An installation from nothing: 112 s to download and compile, 70 s for the textures, and the rest for the videos.
+The list of missing tools, with pretend ones: all missing, saying no, and one that fails.
+
+**Not checked:** really installing the tools, on a PC that does not have them. Graphics cards of NVIDIA and Intel. Windows 10.

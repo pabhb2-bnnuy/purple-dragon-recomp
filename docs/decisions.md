@@ -85,9 +85,23 @@ The price is 75 MB more to download when the game is built.
 **January 2027.** All that changes how the game looks is an option, except this. The videos are the same ones, and nobody
 would choose to see the marks of their compression.
 
-They are made once and kept, because the best model for it makes about 30 pictures each second with a good graphics card, with
-nothing left for the game. It is one that learnt from videos, comes with the program that we already had, and does not tremble
-from one picture to the next. Three times larger and not four: from near they can hardly be told apart, and take a third less.
-Windows already knows how to write and read H.264, so there is nothing else to download.
+They are made once and kept, when the game is installed, because nobody wants to play with half of it. The best model for
+it makes about 120 pictures each second with a good graphics card and nothing else to do. It is one that learnt from
+videos, comes with the program that we already had, and does not tremble from one picture to the next. Three times larger
+and not four: from near they can hardly be told apart, and take a third less. Windows already knows how to write and read
+H.264, so there is nothing else to download.
 
-The price is 2 GB of disk, and half an hour of work the first time.
+The price is 2 GB of disk, and some minutes more to install the game.
+
+## 13. The model for the videos runs in our program
+**January 2027.** The program that makes the textures also made the videos at first, with 37 pictures each second. A newer
+version of its library could have been faster, but Windows Defender took its download for a virus. That may well be wrong, but
+nobody should have to turn off their antivirus to play. DirectML is already in Windows 10 and 11, and gave 92. With some
+shaders of our own it gives 122, and no picture goes through a file.
+
+The price is some code that is hard to read: [`video_enlarger.cpp`](../src/video/video_enlarger.cpp). It only knows this model.
+
+## 14. The installer asks for the tools, and winget brings them
+**January 2027.** The game has to be compiled on each PC, because what comes from the disc cannot be passed on. That needs a
+compiler and three tools more, and it was up to each person to find them. Now `play.cmd` looks for them, says what is missing,
+and asks. winget is in Windows, brings each one from its maker and checks it, so we do not keep addresses nor files.
