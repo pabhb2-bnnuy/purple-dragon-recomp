@@ -7,78 +7,11 @@
 #include <numbers>
 #include <string_view>
 
-#include "textures/enlarge.h"
+#include "textures/canvas.h"
 
 namespace purple {
 namespace {
 
-// Everything is drawn from shapes that say how far each point is from their edge: less than 0 is inside. From that
-// come the smooth edges, the outlines and the light. The unit is a pixel of the game's texture, and the middle of each
-// icon is 0, 0.
-struct Point {
-    float x = 0, y = 0;
-};
-Point operator-(Point a, Point b) { return {a.x - b.x, a.y - b.y}; }
-float dot(Point a, Point b) { return a.x * b.x + a.y * b.y; }
-float length(Point p) { return std::hypot(p.x, p.y); }
-
-using Shape = std::function<float(Point)>;
-using Line = std::vector<Point>;
-
-Shape circle(float radius) {
-    return [=](Point p) { return length(p) - radius; };
-}
-
-// A box with a radius for each corner: top left, top right, bottom right and bottom left.
-Shape box(float width, float height, std::array<float, 4> corners) {
-    return [=](Point p) {
-        const float r = p.y < 0 ? (p.x < 0 ? corners[0] : corners[1]) : (p.x < 0 ? corners[3] : corners[2]);
-        const Point q{std::abs(p.x) - width / 2 + r, std::abs(p.y) - height / 2 + r};
-        return std::min(std::max(q.x, q.y), 0.0f) + length({std::max(q.x, 0.0f), std::max(q.y, 0.0f)}) - r;
-    };
-}
-
-float distance_to_line(Point p, Point a, Point b) {
-    const Point along = b - a, from = p - a;
-    const float t = std::clamp(dot(from, along) / dot(along, along), 0.0f, 1.0f);
-    return length({from.x - along.x * t, from.y - along.y * t});
-}
-
-Shape strokes(std::vector<Line> lines, float thickness) {
-    return [lines = std::move(lines), thickness](Point p) {
-        float nearest = 1000;
-        for (const Line& line : lines) {
-            for (std::size_t i = 1; i < line.size(); ++i) {
-                nearest = std::min(nearest, distance_to_line(p, line[i - 1], line[i]));
-            }
-        }
-        return nearest - thickness / 2;
-    };
-}
-
-// What is inside some corners, with round ones.
-Shape polygon(Line corners, float round) {
-    return [corners = std::move(corners), round](Point p) {
-        float nearest = 1000;
-        bool inside = false;
-        for (std::size_t i = 0, j = corners.size() - 1; i < corners.size(); j = i++) {
-            const Point a = corners[i], b = corners[j];
-            nearest = std::min(nearest, distance_to_line(p, a, b));
-            if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
-        }
-        return (inside ? -nearest : nearest) - round;
-    };
-}
-
-Shape edge_of(Shape shape, float thickness) {
-    return [shape = std::move(shape), thickness](Point p) { return std::abs(shape(p)) - thickness / 2; };
-}
-Shape larger(Shape shape, float by) {
-    return [shape = std::move(shape), by](Point p) { return shape(p) - by; };
-}
-Shape both(Shape a, Shape b) {
-    return [a = std::move(a), b = std::move(b)](Point p) { return std::min(a(p), b(p)); };
-}
 // 0 is up, and each one more is a quarter of a turn to the right.
 Point turned(Point p, int quarters) {
     for (int i = 0; i < quarters; ++i) p = {-p.y, p.x};
@@ -152,100 +85,10 @@ Shape word(std::string_view text, float height, Point middle = {}) {
     return strokes(std::move(lines), height * 0.22f);
 }
 
-// ---- Painting ----
-
-struct Colour {
-    float r, g, b;
-};
-constexpr Colour kWhite{0.97f, 0.97f, 0.97f}, kDark{0.02f, 0.02f, 0.03f}, kCharcoal{0.31f, 0.32f, 0.37f},
-    kGrey{0.40f, 0.41f, 0.45f};
-
-class Canvas {
-public:
-    Canvas(Image& image, const ButtonIcon& place)
-        : image_(image), left_(static_cast<int>(place.x) * kScale), top_(static_cast<int>(place.y) * kScale),
-          width_(static_cast<int>(place.width) * kScale), height_(static_cast<int>(kIconHeight) * kScale) {}
-
-    // As if it were flat.
-    void fill(const Shape& shape, Colour colour, float alpha = 1) { paint(shape, colour, alpha, 0); }
-    // As if its edges went down, in the last `slope`, and light came from the top left. With all its radius, a circle
-    // is a ball.
-    void mould(const Shape& shape, Colour colour, float slope) { paint(shape, colour, 1, slope); }
-    // Something that can be seen over any picture.
-    void button(const Shape& shape, Colour colour, float slope) {
-        fill(larger(shape, 1), kDark, 0.9f);
-        mould(shape, colour, slope);
-    }
-    void mark(const Shape& shape, Colour colour) {
-        fill(larger(shape, 0.7f), kDark, 0.45f);
-        fill(shape, colour);
-    }
-
-private:
-    static constexpr int kScale = static_cast<int>(kLarger);
-
-    void paint(const Shape& shape, Colour colour, float alpha, float slope) {
-        // With one more on each side, for the light.
-        const int across = width_ + 2;
-        distances_.resize(static_cast<std::size_t>(across) * static_cast<std::size_t>(height_ + 2));
-        const auto distance = [&](int x, int y) -> float& {
-            return distances_[static_cast<std::size_t>((y + 1) * across + x + 1)];
-        };
-        constexpr float kPixel = 1.0f / kScale;
-        for (int y = -1; y <= height_; ++y) {
-            for (int x = -1; x <= width_; ++x) {
-                distance(x, y) = shape({(static_cast<float>(x) + 0.5f - static_cast<float>(width_) / 2) * kPixel,
-                                        (static_cast<float>(y) + 0.5f - static_cast<float>(height_) / 2) * kPixel});
-            }
-        }
-        for (int y = 0; y < height_; ++y) {
-            for (int x = 0; x < width_; ++x) {
-                const float d = distance(x, y);
-                const float covered = std::clamp(0.5f - d * kScale, 0.0f, 1.0f) * alpha;
-                if (covered <= 0) continue;
-                Colour lit = colour;
-                if (slope > 0) {
-                    const Point away{distance(x + 1, y) - distance(x - 1, y), distance(x, y + 1) - distance(x, y - 1)};
-                    lit = light(colour, away, std::clamp(-d / slope, 0.0f, 1.0f));
-                }
-                blend(x, y, lit, covered);
-            }
-        }
-    }
-
-    // `away` points to the nearest edge, and `up` is 0 there and 1 where it is flat.
-    static Colour light(Colour colour, Point away, float up) {
-        constexpr std::array kLight{-0.45f, -0.65f, 0.612f};
-        constexpr std::array kBetween{-0.25f, -0.362f, 0.898f};  // that and who looks: where it shines
-        const float tall = std::sin(up * std::numbers::pi_v<float> / 2), flat = std::sqrt(std::max(0.0f, 1 - tall * tall));
-        const float size = std::max(length(away), 1e-6f);
-        const float x = away.x / size * flat, y = away.y / size * flat;
-        const float bright = 0.42f + 0.95f * std::max(0.0f, x * kLight[0] + y * kLight[1] + tall * kLight[2]);
-        const float shine =
-            0.38f * std::pow(std::max(0.0f, x * kBetween[0] + y * kBetween[1] + tall * kBetween[2]), 40.0f) * flat * 2;
-        const auto one = [&](float c) { return std::min(1.0f, c * bright + shine); };
-        return {one(colour.r), one(colour.g), one(colour.b)};
-    }
-
-    void blend(int x, int y, Colour colour, float alpha) {
-        const std::size_t at = (static_cast<std::size_t>(top_ + y) * image_.width + static_cast<std::size_t>(left_ + x)) * 4;
-        std::uint8_t* const to = &image_.rgba[at];
-        const float below = static_cast<float>(to[3]) / 255 * (1 - alpha), all = alpha + below;
-        const auto one = [&](std::uint8_t& out, float c) {
-            out = static_cast<std::uint8_t>(std::lround((c * 255 * alpha + static_cast<float>(out) * below) / all));
-        };
-        one(to[0], colour.r);
-        one(to[1], colour.g);
-        one(to[2], colour.b);
-        to[3] = static_cast<std::uint8_t>(std::lround(all * 255));
-    }
-
-    Image& image_;
-    int left_, top_, width_, height_;
-    std::vector<float> distances_;
-};
-
 // ---- Buttons ----
+
+constexpr Colour kWhite{0.97f, 0.97f, 0.97f}, kCharcoal{0.31f, 0.32f, 0.37f},
+    kGrey{0.40f, 0.41f, 0.45f};
 
 constexpr float kRadius = 15;  // of a round button
 
@@ -394,7 +237,8 @@ ButtonIcons draw_button_icons(PadKind kind) {
             y += kIconHeight + kGap;
         }
         const ButtonIcon place{button.letter, x, y, button.width};
-        Canvas canvas(out.picture, place);
+        Canvas canvas(out.picture, static_cast<int>(x), static_cast<int>(y), static_cast<int>(button.width),
+                      static_cast<int>(kIconHeight));
         button.draw(canvas);
         out.places.push_back(place);
         x += button.width + kGap;

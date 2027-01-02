@@ -6,6 +6,11 @@
 
 namespace purple {
 
+std::shared_ptr<const LargeTexture> IconPainter::save_icon() {
+    const Image picture = draw_save_icon();
+    return std::make_shared<LargeTexture>(LargeTexture{picture.width, picture.height, pack_bc7(picture)});
+}
+
 const IconPainter::Icons* IconPainter::icons_of(PadKind kind) {
     std::shared_future<Icons>& icons = icons_[kind];
     if (!icons.valid()) {

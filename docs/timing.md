@@ -78,7 +78,7 @@ runs, turns and jumps, in degrees:
 | Before, at 180 fps | 51 | 114–121 | 174–176 |
 | Now, at 180 fps | 18–20 | 44–45 | 55–56 |
 
-They were found in three ways: looking in the translated code for functions that never ask how long
+All of these were found in three ways: looking in the translated code for functions that never ask how long
 the frame was; counting how often each function is called at different frame rates; and playing the same
 moves at several and comparing where Spyro ends.
 

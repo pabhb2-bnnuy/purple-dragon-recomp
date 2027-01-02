@@ -36,7 +36,7 @@ void write_number(std::span<std::uint8_t> to, std::uint32_t at, float number) {
 
 ButtonPrompts::ButtonPrompts(Machine& machine)
     : machine_(machine), create_font_(machine.original(kCreate)), destroy_font_(machine.original(kDestroy)),
-      set_language_(machine.original(kSetLanguage)) {
+      set_language_(machine.running(kSetLanguage)) {
     machine.replace(kCreate, create_font);
     machine.replace(kDestroy, destroy_font);
     machine.replace(kSetLanguage, set_language);

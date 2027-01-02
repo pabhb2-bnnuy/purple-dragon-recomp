@@ -421,6 +421,7 @@ void run(const Options& options) {
         if (port) input.shake(port->rumble.now());
     };
     IconPainter painter;
+    renderer.replace_texture(IconPainter::kSaveIconReplaced, IconPainter::save_icon());
     PadKind shown_pad = PadKind::GameCube;
     const auto follow_pad = [&] {
         const PadKind pad = shown_buttons(settings().buttons, input.pad_kind());

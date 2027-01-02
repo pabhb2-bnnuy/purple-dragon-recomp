@@ -47,6 +47,7 @@ Yes, with a change of plan. [What we found](feasibility.md).
 - [x] FSR instead of antialiasing, for any brand of graphics card, and with pictures in between for who wants them
 - [x] The buttons of the player's controller, in all the game: Xbox, PlayStation, Switch or GameCube
 - [x] The controller vibrates, if the game's own option is on
+- [x] Saving as on a PC: the game does not talk about memory cards, in any of its languages
 - [ ] Things that the original also leaves in the middle of a wide picture: the icon of the automatic
       saving, and the glare of the sun near the edges
 

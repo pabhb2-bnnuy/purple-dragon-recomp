@@ -820,8 +820,8 @@ violet one. The crest of Spyro going into his body at 180 frames a second.
 - Measuring the crest at 30 and at 180 frames a second. It bent twice as much.
 
 **What didn't**
-- For the characters, doing all of that after them. They were solid, but darker than before, because the sun's shadows fell on them
-  twice. Now only the shade waits.
+- For the characters, doing all of that after them. They were solid, but darker than before, because what is only for the
+  level, such as the sun's shadows, then went over them too. Now only the shade waits.
 - Taking the other colours away from the trail just before the game chose its own way of mixing them, for the first shape. That
   was the white one.
 
@@ -829,3 +829,19 @@ violet one. The crest of Spyro going into his body at 180 frames a second.
 finds Sparx. Two glides, with both wings violet. The crest: its numbers are in [timing](timing.md).
 
 **Not checked:** all the cutscenes of the game.
+
+## 2 January 2027: no memory cards
+
+**Asked for:** not to see anything about memory cards, because this is a PC. Only the notice that the game already has, which says
+that it saves by itself.
+
+**What worked**
+- Changing the texts where the game keeps them, after it has read them. Of its 489 texts, 35 talked about cards, slots or taking the
+  card out. Changing them in the six languages is one function that can be tested without the game.
+- Looking at the icon from near. It was a small drawing of a GameCube Memory Card. Now it is a violet and gold floppy disk, drawn
+  from shapes as the buttons are.
+
+**Checked by script:** no mention is left in the six languages, and no text is longer than before. In the game, in English: a new
+game, saving, loading, going on without saving, the icon while it saves, and the message when the file cannot be written.
+
+**Not checked:** the other five languages on the screen, as the American disc does not let you choose them.

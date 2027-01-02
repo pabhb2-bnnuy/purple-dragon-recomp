@@ -4,6 +4,8 @@
 #include <array>
 #include <cmath>
 
+#include "core/game_text.h"
+
 namespace purple {
 namespace {
 
@@ -89,20 +91,6 @@ constexpr Text kBouncedLight{"Bounced Light", "Luz que rebota", "Lumière réfl�
                              "Luce riflessa", "Weerkaatst licht"};
 constexpr Text kOn{"On", "Sí", "Oui", "Ein", "Sì", "Aan"};
 constexpr Text kOff{"Off", "No", "Non", "Aus", "No", "Uit"};
-
-// The game's font has the letters of Windows-1252, which for these texts are those of Unicode.
-std::string to_game_text(std::string_view text) {
-    std::string out;
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        const auto byte = static_cast<unsigned char>(text[i]);
-        if (byte < 0x80 || i + 1 == text.size()) {
-            out += text[i];
-        } else {
-            out += static_cast<char>((byte & 3) << 6 | (static_cast<unsigned char>(text[++i]) & 0x3F));
-        }
-    }
-    return out;
-}
 
 // From small to large.
 bool is_before(const Resolution& a, const Resolution& b) {

@@ -10,6 +10,7 @@
 #include "game/ground_marks.h"
 #include "game/living_ground.h"
 #include "game/loose_bones.h"
+#include "game/save_notices.h"
 #include "game/shade_casters.h"
 #include "game/spyro_speed.h"
 #include "game/trails.h"
@@ -52,6 +53,7 @@ MainLoop::MainLoop(Console& console) : console_(console) {
     install_spyro_speed(m);
     install_loose_bones(m);
     install_finished_jump(m);
+    install_save_notices(m);
     g_loop = this;
 }
 

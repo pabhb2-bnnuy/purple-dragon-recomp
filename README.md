@@ -122,7 +122,8 @@ only change with HD Textures:
 | Deluxe Spyro | His skin and his gold shine, his wings let the light through, and they leave a violet trail when he glides |
 
 They are kept in `settings.ini`, next to your saved games: `Saved Games\Purple Dragon Recomp`, in your user
-folder. Those are ordinary `.gci` files, one kind that GameCube tools use for copies of a memory card.
+folder. Those are ordinary `.gci` files, which GameCube tools and emulators also use.
+The game saves by itself as you play, and shows a small floppy disk while it does. There are no memory cards any more.
 `shaders.bin` is only there to avoid stutters: if you delete it, it is made again as you play.
 
 The HD textures are in `hd-textures.bin`, also there, and take 250 MB. They come from your own copy of the game, so please

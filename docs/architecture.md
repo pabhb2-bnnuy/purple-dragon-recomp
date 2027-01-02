@@ -79,6 +79,9 @@ The rest is for the options:
 - `Rumble` knows how much the game wants the controller to vibrate. The game works it out for two motors, as it was made
   for several consoles, though a GameCube controller has only one. `PadShaker`, in `src/app`, gives it to the controller in
   short orders, so that it stops by itself if the game does.
+- `save_notices.cpp` changes what the game says about memory cards, once it has read its texts. The new ones are in
+  `src/saves/save_texts.cpp`, in six languages. None is longer than the one it replaces, as there is no more room.
+  The icon of the automatic saving was a card too, so the renderer puts `draw_save_icon` instead.
 - `CutsceneSkip` skips a cutscene as the game itself does, so that whatever comes after it still happens.
 
 ## `src/formats`
@@ -129,7 +132,8 @@ The game goes on decoding its own videos, and decides when each picture is shown
 
 ## `src/saves`
 `MemoryCard` keeps each saved file as a `.gci` in a folder. A file is written under another name
-first, so a power cut cannot leave half of it, and deleting one keeps it as `.bak`.
+first, so a power cut cannot leave half of it, and deleting one keeps it as `.bak`. The name is for the game, which still
+thinks that it has a card. The player never sees one.
 
 ## `src/graphics`
 The console's processor and its graphics chip worked at the same time, and so do these, each in its own

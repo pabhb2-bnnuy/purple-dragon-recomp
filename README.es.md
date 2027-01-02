@@ -118,8 +118,9 @@ los textos solo cambian con HD Textures:
 | Deluxe Spyro | Su piel y su oro brillan, sus alas dejan pasar la luz y, al planear, dejan una estela morada |
 
 Se guardan en `settings.ini`, junto a tus partidas: `Juegos guardados\Purple Dragon Recomp` (`Saved
-Games`), en tu carpeta de usuario. Las partidas son archivos `.gci` normales, un formato que usan las herramientas de
-GameCube para copiar tarjetas de memoria. `shaders.bin` solo está para evitar tirones: si lo borras, se vuelve a
+Games`), en tu carpeta de usuario. Las partidas son archivos `.gci` normales, que también usan las herramientas y los
+emuladores de GameCube. El juego guarda solo mientras juegas, y entonces enseña un pequeño disquete. Ya no hay tarjetas de
+memoria. `shaders.bin` solo está para evitar tirones: si lo borras, se vuelve a
 hacer mientras juegas.
 
 Las texturas HD están en `hd-textures.bin`, en la misma carpeta, y ocupan 250 MB. Salen de tu propia copia del juego, así que
